@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Django
+db.sqlite3
+db.sqlite3-journal
+/media/
+/staticfiles/
+.env
+
+# Private notes (design, mockups, roadmap, journal): local only
+.claude/documenti_utili/
+.claude/roadmap.md
+.claude/learning_journal.md
+.claude/settings.local.json
+
+# Recordings are never in the repository
+*.bin
+*.eit
+*.asc
+
+# Editors
+.vscode/
+.idea/
