@@ -126,12 +126,14 @@ def edit_recording(request, pk):
     # Decided on the recording as it is saved, before the form changes it: moving it to another study, or to the
     # unassigned files, needs the same rights as deleting it.
     can_delete = recording.can_be_deleted_by(request.user)
-    form = RecordingForm(request.POST or None, instance=recording, user=request.user, can_move=can_delete)
+    # The form gets its own copy: when it is not valid, the page still shows the recording as it is saved.
+    editable = Recording.objects.get(pk=recording.pk)
+    form = RecordingForm(request.POST or None, instance=editable, user=request.user, can_move=can_delete)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
-        messages.success(request, f"{recording.filename} saved.")
-        return back_to_table(recording)
+        messages.success(request, f"{editable.filename} saved.")
+        return back_to_table(editable)
     context = {
         "recording": recording,
         "form": form,
@@ -163,7 +165,8 @@ def delete_recordings(request):
     back = request.POST.get("back", "")
     if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
         back = resolve_url("cybreath:home")  # never a redirect to another site
-    chosen = Recording.objects.visible_to(request.user).filter(pk__in=request.POST.getlist("recording"))
+    ids = [value for value in request.POST.getlist("recording") if value.isdigit()]  # a forged "abc" is ignored
+    chosen = Recording.objects.visible_to(request.user).filter(pk__in=ids)
     deletable = chosen.deletable_by(request.user)
     if not deletable.exists():
         messages.warning(request, "Tick the recordings you can delete first.")

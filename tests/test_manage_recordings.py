@@ -237,3 +237,17 @@ def test_the_administrator_deletes_any_recording(admin_client, colleague, study,
     admin_client.post(f"/recordings/{recording.pk}/delete/")
 
     assert not Recording.objects.exists()
+
+
+def test_after_an_error_the_page_still_shows_the_saved_recording(client, member, study, make_recording):
+    other_study = Study.objects.create(name="I-RESP")
+    StudyMembership.objects.create(study=other_study, user=member)
+    stranger = Patient.objects.create(study=other_study, code="P01")
+    recording = make_recording(member, study=study, filename="saved_name.bin")
+
+    response = client.post(
+        f"/recordings/{recording.pk}/", form_data(recording, filename="typed_name.bin", patient=stranger.pk)
+    )
+
+    assert "<h1>saved_name.bin</h1>" in response.text  # the title: the saved name, not the one just typed
+    assert 'value="typed_name.bin"' in response.text  # the form keeps what was typed

@@ -129,3 +129,29 @@ def test_the_upload_page_ignores_the_study_of_someone_else(client, member):
     response = client.get(f"/upload/?study={other_study.pk}")
 
     assert response.context["chosen"] == ""  # the unassigned files
+
+
+def test_a_file_larger_than_the_memory_limit_goes_through_the_temporary_folder(client, member, study, synthetic_bin):
+    # Above 2.5 MB Django writes the arriving file in FILE_UPLOAD_TEMP_DIR, created when the app starts.
+    large = synthetic_bin("large.bin", n_frames=700)  # 700 frames of 4358 bytes: about 3 MB
+    assert large.stat().st_size > 2.5 * 1024 * 1024
+
+    response = upload(client, large, study)
+
+    assert response.status_code == 201
+
+
+def test_an_unexpected_error_leaves_no_file_behind(member, study, synthetic_bin, media_root, monkeypatch):
+    from django.core.files import File
+
+    from cybreath import importing
+
+    def broken_reader(path):
+        raise RuntimeError("something unexpected")
+
+    monkeypatch.setattr(importing, "read_header", broken_reader)
+    with open(synthetic_bin(), "rb") as handle, pytest.raises(RuntimeError):
+        importing.import_file(File(handle), "P01_T0.bin", member, study)
+
+    assert not Recording.objects.exists()
+    assert not any((media_root / "recordings").glob("*"))

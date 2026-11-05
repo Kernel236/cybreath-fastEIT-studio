@@ -39,6 +39,10 @@ def read_header(path):
     except (ParserError, ValueError, NotImplementedError) as error:
         raise UnreadableFile(str(error)) from error
 
+    if not (raw.fs and raw.fs > 0 and raw.n_frames > 0 and raw.duration > 0):
+        # The timeline and the segments need a time axis: a file without frames is refused at the upload.
+        raise UnreadableFile("the file has no frames, or no sampling frequency.")
+
     analysable = isinstance(raw, ReconstructedFrameData)  # .eit (raw impedances) and Dräger .asc are not
     signals = []
     if analysable:

@@ -114,3 +114,15 @@ def test_a_file_that_cannot_be_analysed_has_no_missing_inputs(user, make_recordi
     recording.signals = []
 
     assert missing_inputs(recording) == []
+
+
+def test_a_file_without_frames_is_refused(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from cybreath import fasteit_bridge
+
+    empty = SimpleNamespace(fs=50.0, n_frames=0, duration=0.0, vendor="draeger", file_format="bin")
+    monkeypatch.setattr(fasteit_bridge, "load_data", lambda path: empty)
+
+    with pytest.raises(UnreadableFile, match="no frames"):
+        read_header(tmp_path / "empty.bin")

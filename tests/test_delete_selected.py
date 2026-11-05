@@ -87,3 +87,10 @@ def test_the_way_back_never_leads_to_another_site(client, member, study, make_re
     response = client.post(URL, {"recording": [recording.pk], "back": "https://example.com/", "confirm": "yes"})
 
     assert response.url == "/studies/"
+
+
+def test_an_id_that_is_not_a_number_is_ignored(client, member, study):
+    response = client.post(URL, {"recording": ["abc"], "back": f"/studies/{study.pk}/"}, follow=True)
+
+    assert response.status_code == 200  # not an error 500
+    assert "Tick the recordings you can delete first." in response.text
