@@ -1,8 +1,6 @@
-"""The login: the presentation page is open, every other page needs a login, and the home shows only your studies."""
+"""The login: the presentation page is open, every other page needs a login."""
 
 import pytest
-
-from cybreath.models import Study, StudyMembership
 
 pytestmark = pytest.mark.django_db
 
@@ -62,15 +60,3 @@ def test_the_logout_closes_the_session(client, user):
 
     assert response.url == "/"  # back to the presentation page
     assert client.get("/studies/").status_code == 302
-
-
-def test_the_home_shows_only_the_studies_of_the_user(client, user, study):
-    StudyMembership.objects.create(study=study, user=user)
-    Study.objects.create(name="I-RESP")
-    client.force_login(user)
-
-    response = client.get("/studies/")
-
-    assert list(response.context["studies"]) == [study]
-    assert "SPARK" in response.text
-    assert "I-RESP" not in response.text

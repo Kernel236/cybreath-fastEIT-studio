@@ -8,4 +8,6 @@ app_name = "cybreath"
 urlpatterns = [
     path("", views.landing, name="landing"),
     path("studies/", views.home, name="home"),
+    path("studies/<int:pk>/", views.study, name="study"),
+    path("studies/unassigned/", views.unassigned, name="unassigned"),
 ]

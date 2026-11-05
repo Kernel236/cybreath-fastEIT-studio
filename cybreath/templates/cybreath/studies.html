@@ -1,0 +1,95 @@
+{% extends "cybreath/base.html" %}
+
+{% block title %}{% if selected %}{{ selected.name }}{% elif unassigned %}Unassigned files{% else %}Studies{% endif %} - CyBreath - fastEIT Studio{% endblock %}
+
+{% block content %}
+<div class="wrap studies-page">
+  <aside class="study-list" aria-label="Studies">
+    <ul>
+      {% for s in studies %}
+        <li>
+          <a class="study{% if s.pk == selected.pk %} is-selected{% endif %}" href="{% url 'cybreath:study' s.pk %}">
+            <span class="study-name">{{ s.name }}</span>
+            <span class="study-meta">
+              {{ s.n_patients }} patient{{ s.n_patients|pluralize }}, {{ s.n_recordings }} recording{{ s.n_recordings|pluralize }},
+              {% if s.n_members == 1 %}1 person{% else %}{{ s.n_members }} people{% endif %}
+            </span>
+            <span class="bar" aria-hidden="true">
+              <span class="seg-approved" style="flex-grow: {{ s.n_approved }}"></span>
+              <span class="seg-missing" style="flex-grow: {{ s.n_missing }}"></span>
+              <span class="seg-todo" style="flex-grow: {{ s.n_to_do }}"></span>
+            </span>
+            <span class="counts">
+              <span class="c-approved" title="approved">✓ {{ s.n_approved }} approved</span>
+              <span class="c-missing" title="missing data">● {{ s.n_missing }} missing data</span>
+              <span class="c-todo" title="to do">○ {{ s.n_to_do }} to do</span>
+            </span>
+            {% if s.missing %}
+              <span class="study-missing">No {% for name, n in s.missing %}{{ name }} in {{ n }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>
+            {% elif s.n_recordings and s.n_recordings == s.n_approved %}
+              <span class="study-missing">Complete</span>
+            {% endif %}
+          </a>
+        </li>
+      {% endfor %}
+      <li>
+        <a class="study{% if unassigned %} is-selected{% endif %}" href="{% url 'cybreath:unassigned' %}">
+          <span class="study-name">Unassigned files</span>
+          <span class="study-meta">{{ n_unassigned }} recording{{ n_unassigned|pluralize }}, to assign to a study</span>
+        </a>
+      </li>
+    </ul>
+    {% if user.is_staff %}
+      <a class="button quiet new-study" href="{% url 'admin:cybreath_study_add' %}">New study</a>
+    {% endif %}
+  </aside>
+
+  <section class="recordings">
+    {% if selected %}
+      <h1>{{ selected.name }}</h1>
+      {% if selected.description %}<p class="about">{{ selected.description }}</p>{% endif %}
+      {% with levels=selected.analysis_settings.peep_levels %}
+        {% if levels %}<p class="about">PEEP levels of the protocol: {{ levels|join:", " }} cmH2O</p>{% endif %}
+      {% endwith %}
+    {% elif unassigned %}
+      <h1>Unassigned files</h1>
+      <p class="about">Files not assigned to a study yet. Only who uploaded them, and the administrator, can see them.</p>
+    {% else %}
+      <h1>No studies yet</h1>
+      <p class="about">The administrator adds you to the studies you work on.</p>
+    {% endif %}
+
+    {% if selected or unassigned %}
+      {% if recordings %}
+        <div class="table-scroll">
+          <table class="recordings-table">
+            <thead>
+              <tr><th>Patient</th><th>Label</th><th>Phases</th><th>File</th><th>State</th></tr>
+            </thead>
+            <tbody>
+              {% for r in recordings %}
+                <tr>
+                  <td>{{ r.patient.code|default:"-" }}</td>
+                  <td>{{ r.label|default:"-" }}</td>
+                  <td>{{ r.phases|default:"-" }}</td>
+                  <td class="file">{{ r.filename }}</td>
+                  <td class="state-cell">
+                    {% if r.analysable %}
+                      <span class="state {{ r.status }}">{{ r.get_status_display }}</span>
+                      {% for name in r.missing %}<span class="missing">no {{ name }}</span>{% endfor %}
+                    {% else %}
+                      <span class="state cannot">cannot be analysed</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="empty">No recordings yet.</p>
+      {% endif %}
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,9 +1,13 @@
 """The pages of the app."""
 
-from django.contrib.auth.decorators import login_not_required
-from django.shortcuts import render
+from collections import Counter
 
-from .models import Study
+from django.contrib.auth.decorators import login_not_required
+from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
+
+from .fasteit_bridge import missing_inputs
+from .models import Recording, Segment, Study
 
 
 @login_not_required
@@ -13,6 +17,71 @@ def landing(request):
 
 
 def home(request):
-    """The studies of the user. For now only their names: the real home comes in lesson 5."""
-    studies = Study.objects.visible_to(request.user)
-    return render(request, "cybreath/home.html", {"studies": studies})
+    """The studies: open the first one, or say that there is none yet."""
+    first = Study.objects.visible_to(request.user).first()
+    if first is not None:
+        return redirect("cybreath:study", pk=first.pk)
+    return render(request, "cybreath/studies.html", column(request.user))
+
+
+def study(request, pk):
+    """One study: the column of the studies and the table of its recordings."""
+    # visible_to first: the study of someone else is "not found" (404), even with its id in the address bar.
+    selected = get_object_or_404(Study.objects.visible_to(request.user), pk=pk)
+    recordings = selected.recordings.select_related("patient").prefetch_related("segments")
+    context = column(request.user) | {
+        "selected": selected,
+        "recordings": rows(recordings.order_by("patient__code", "label", "filename")),
+    }
+    return render(request, "cybreath/studies.html", context)
+
+
+def unassigned(request):
+    """The files not assigned to a study: those the user uploaded (every one for the administrator)."""
+    recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
+    context = column(request.user) | {"unassigned": True, "recordings": rows(recordings.order_by("filename"))}
+    return render(request, "cybreath/studies.html", context)
+
+
+def column(user):
+    """The left column: the studies of the user, each with its counts, and the number of unassigned files."""
+    approved = Q(recordings__status=Recording.Status.APPROVED)
+    # pk__in and not visible_to(user).annotate(...): for a member, visible_to joins the memberships and keeps only
+    # the user's one, and Count("memberships") would count on that same join, always 1 person.
+    visible = Study.objects.visible_to(user).values("pk")
+    studies = list(
+        Study.objects.filter(pk__in=visible).annotate(
+            n_patients=Count("patients", distinct=True),
+            n_recordings=Count("recordings", distinct=True),
+            n_members=Count("memberships", distinct=True),
+            n_approved=Count("recordings", filter=approved, distinct=True),
+        )
+    )
+    # The missing inputs come from the signals of each recording, so they are counted here and not by the database.
+    by_id = {s.pk: s for s in studies}
+    for s in studies:
+        s.n_missing, s.missing = 0, Counter()
+    to_do = Recording.objects.filter(study__in=studies).exclude(status=Recording.Status.APPROVED)
+    for recording in to_do:
+        missing = missing_inputs(recording)
+        if missing:
+            by_id[recording.study_id].n_missing += 1
+            by_id[recording.study_id].missing.update(missing)
+    for s in studies:
+        s.n_to_do = s.n_recordings - s.n_approved - s.n_missing
+        # A list of (input, count), the most frequent first. Not the Counter itself: in a template
+        # s.missing.items is first tried as s.missing["items"], and a Counter answers 0 for a missing key.
+        s.missing = s.missing.most_common()
+
+    n_unassigned = Recording.objects.visible_to(user).filter(study=None).count()
+    return {"studies": studies, "n_unassigned": n_unassigned}
+
+
+def rows(recordings):
+    """The recordings of a table, each with its phases and its missing inputs."""
+    rows = list(recordings)
+    for recording in rows:
+        phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
+        recording.phases = " + ".join(s.phase_name or s.label for s in phases)
+        recording.missing = missing_inputs(recording)
+    return rows
