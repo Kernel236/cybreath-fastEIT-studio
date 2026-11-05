@@ -30,7 +30,7 @@ def make_recording():
             fs=50.0,
             n_frames=15000,
             duration=300.0,
-            signals=["pressure", "flow", "volume"],
+            signals=["airway_pressure", "flow", "volume"],
         )
 
     return make

@@ -111,7 +111,7 @@ class Recording(models.Model):
     fs = models.FloatField()  # sampling frequency, Hz
     n_frames = models.PositiveIntegerField()
     duration = models.FloatField()  # seconds
-    signals = models.JSONField(default=list, blank=True)  # the signals with data, e.g. ["pressure", "flow"]
+    signals = models.JSONField(default=list, blank=True)  # as fastEIT names them, e.g. ["airway_pressure", "flow"]
 
     # Information typed by the user, all optional (fastEIT RecordingContext and the heart rate).
     # Nothing is deduced from the file name, which can be wrong. Tidal or PEEP trial is the label of each phase.
