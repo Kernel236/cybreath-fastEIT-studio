@@ -46,6 +46,21 @@ def test_the_example_file_of_the_ventilator_software():
     assert header["signals"] == []  # recorded without a ventilator
 
 
+# Every file put in test_files/ by hand: real recordings to try the whole pipeline. Never in git, and never named in
+# the code (a real file name can hold a patient code); the test id is only its number.
+LOCAL_FILES = sorted(EXAMPLE_FILE.parent.glob("*.bin")) if EXAMPLE_FILE.parent.exists() else []
+
+
+@pytest.mark.skipif(not LOCAL_FILES, reason="no files in test_files/")
+@pytest.mark.parametrize("path", LOCAL_FILES, ids=[f"file{i}" for i in range(1, len(LOCAL_FILES) + 1)])
+def test_every_local_file_is_read(path):
+    header = read_header(path)
+
+    assert header["analysable"] is True
+    assert header["fs"] > 0
+    assert header["n_frames"] > 0
+
+
 def test_nothing_is_missing_with_all_the_signals_and_the_heart_rate(user, make_recording):
     recording = make_recording(user)  # airway_pressure, flow, volume
     recording.heart_rate_bpm = 75
