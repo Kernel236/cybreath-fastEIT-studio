@@ -5,14 +5,17 @@ import logging
 from collections import Counter
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .fasteit_bridge import UnreadableFile, missing_inputs, read_header
-from .forms import UploadForm
+from .forms import RecordingForm, UploadForm
 from .models import Recording, Segment, Study
 
 logger = logging.getLogger(__name__)
@@ -85,14 +88,61 @@ def column(user):
     return {"studies": studies, "n_unassigned": n_unassigned}
 
 
+PHASE_TYPES = {"tidal": "tidal", "peep_trial": "PEEP trial"}
+
+
+def phase_text(segment):
+    """A phase as the table shows it: its name for the export and its type, e.g. "trial (PEEP trial)"."""
+    kind = PHASE_TYPES.get(segment.label, segment.label)
+    return f"{segment.phase_name} ({kind})" if segment.phase_name and segment.phase_name != segment.label else kind
+
+
 def rows(recordings):
-    """The recordings of a table, each with its phases and its missing inputs."""
+    """The recordings of a table, each with its phases (marked in Segment) and its missing inputs."""
     rows = list(recordings)
     for recording in rows:
         phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
-        recording.phases = " + ".join(s.phase_name or s.label for s in phases)
+        recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)
     return rows
+
+
+def back_to_table(recording):
+    """The table a recording is listed in: its study, or the unassigned files."""
+    if recording.study_id:
+        return redirect("cybreath:study", pk=recording.study_id)
+    return redirect("cybreath:unassigned")
+
+
+def edit_recording(request, pk):
+    """The information of a recording: name, study, patient, label and the rest. Any member of its study."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    form = RecordingForm(request.POST or None, instance=recording, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
+            form.save()
+        messages.success(request, f"{recording.filename} saved.")
+        return back_to_table(recording)
+    context = {
+        "recording": recording,
+        "form": form,
+        "missing": missing_inputs(recording),
+        "can_delete": recording.can_be_deleted_by(request.user),
+    }
+    return render(request, "cybreath/edit_recording.html", context)
+
+
+def delete_recording(request, pk):
+    """Delete a recording, with its file, segments and results: GET asks, POST deletes."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    if not recording.can_be_deleted_by(request.user):
+        raise PermissionDenied("Only who uploaded the file, the lead of the study and the administrator can delete it.")
+    if request.method == "POST":
+        back = back_to_table(recording)
+        recording.delete()  # the file goes too, once the deletion is saved (models.delete_the_file)
+        messages.success(request, f"{recording.filename} deleted.")
+        return back
+    return render(request, "cybreath/delete_recording.html", {"recording": recording})
 
 
 def upload_page(request):

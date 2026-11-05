@@ -149,6 +149,13 @@ class Recording(models.Model):
         if self.patient is not None and self.patient.study_id != self.study_id:
             raise ValidationError({"patient": "The patient belongs to another study."})
 
+    def can_be_deleted_by(self, user):
+        """Deleting takes the segments and the results with it: only who uploaded the file, the lead of the study
+        and the administrator. Any member of the study can change the information."""
+        if user.is_superuser or self.uploaded_by_id == user.pk:
+            return True
+        return self.study is not None and self.study.memberships.filter(user=user, role="lead").exists()
+
 
 @receiver(post_delete, sender=Recording)
 def delete_the_file(sender, instance, **kwargs):

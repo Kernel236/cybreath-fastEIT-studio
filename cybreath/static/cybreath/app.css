@@ -199,6 +199,40 @@ input:focus-visible { border-color: var(--used); }
 .missing { margin-left: 0.35rem; background: #fff3cf; color: var(--warn-ink); }
 
 .recordings-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+
+/* Messages after an action: "saved", "deleted" */
+
+.messages { padding-top: 1.25rem; }
+.message { margin: 0; padding: 0.6rem 0.9rem; border-radius: 6px; background: #e5f4ea; color: #1f6b3a; }
+.message.error, .message.warning { background: #fff3cf; color: var(--warn-ink); }
+
+/* A recording: its information and what fastEIT read from the file */
+
+.edit-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2.5rem; align-items: start; }
+.edit-form { max-width: 32rem; }
+.edit-form select, .edit-form textarea, .edit-form input[type="number"] {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.edit-form textarea { min-height: 5rem; }
+.helptext { display: block; color: var(--muted); font-size: 0.85rem; margin-top: 0.25rem; }
+.form-actions { display: flex; align-items: center; gap: 1rem; margin-top: 1rem; }
+.file-facts { border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.1rem; background: var(--wash); }
+.file-facts h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+.file-facts dl { margin: 0 0 1rem; display: grid; gap: 0.55rem; }
+.file-facts dt { font-size: 0.8rem; color: var(--muted); }
+.file-facts dd { margin: 0; overflow-wrap: anywhere; }
+.note-small { color: var(--muted); font-size: 0.85rem; }
+.button.danger { background: #b3261e; border-color: #b3261e; }
+.button.danger:hover { background: #8f1e18; border-color: #8f1e18; }
+.narrow-page { max-width: 40rem; }
+.warning { padding: 0.6rem 0.9rem; border-radius: 6px; background: #fff3cf; color: var(--warn-ink); }
 
 /* Upload: one row per file, its state as the breath marks of the app */
 
@@ -245,4 +279,5 @@ input:focus-visible { border-color: var(--used); }
   .hero .wrap { grid-template-columns: 1fr; gap: 2rem; padding-block: 2.5rem 2rem; }
   .steps ol { grid-template-columns: 1fr; }
   .studies-page { grid-template-columns: 1fr; gap: 1.5rem; }
+  .edit-layout { grid-template-columns: 1fr; }
 }

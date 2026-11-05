@@ -4,10 +4,13 @@ from pathlib import Path
 
 from django import forms
 
-from .models import Study
+from .models import Analysis, Patient, Recording, Study
 
 # The files fastEIT can open: Dräger .bin (and .eit, kept but not analysable), Timpel .csv, .txt and .asc.
 EIT_EXTENSIONS = {".bin", ".eit", ".csv", ".txt", ".asc"}
+
+# The information that changes the analysis: changed on a processed recording, it brings it back to "To review".
+ANALYSIS_FIELDS = {"study", "patient", "label", "position", "interface", "tidal_volume_ml", "heart_rate_bpm"}
 
 
 class UploadForm(forms.Form):
@@ -26,3 +29,66 @@ class UploadForm(forms.Form):
         if Path(uploaded.name).suffix.lower() not in EIT_EXTENSIONS:
             raise forms.ValidationError("Not an EIT file: fastEIT reads .bin, .eit, .csv, .txt and .asc files.")
         return uploaded
+
+
+class RecordingForm(forms.ModelForm):
+    """The information of a recording that the user types: Django builds the fields from the model."""
+
+    new_patient = forms.CharField(
+        max_length=50,
+        required=False,
+        label="Or a new patient code",
+        help_text="Pseudonymised, e.g. P01. It is added to the study of the recording.",
+    )
+
+    class Meta:
+        model = Recording
+        fields = [
+            "filename",
+            "study",
+            "patient",
+            "label",
+            "position",
+            "interface",
+            "tidal_volume_ml",
+            "heart_rate_bpm",
+            "notes",
+        ]
+        labels = {
+            "filename": "File name shown",
+            "tidal_volume_ml": "Tidal volume (mL)",
+            "heart_rate_bpm": "Heart rate (beats/min)",
+        }
+        help_texts = {
+            "label": "The time point of the patient, e.g. T0. Typed by you, never taken from the file name.",
+            "tidal_volume_ml": "Only if the file has no tidal volume: if typed, fastEIT uses it instead.",
+        }
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        visible = Study.objects.visible_to(user)
+        self.fields["study"].queryset = visible
+        self.fields["study"].empty_label = "Unassigned files"
+        self.fields["patient"].queryset = Patient.objects.filter(study__in=visible).select_related("study")
+        self.fields["patient"].label_from_instance = lambda patient: f"{patient.study.name}: {patient.code}"
+
+    def clean(self):
+        cleaned = super().clean()
+        code = cleaned.get("new_patient", "").strip()
+        if code and cleaned.get("study") is None:
+            self.add_error("new_patient", "Assign the recording to a study first: a patient belongs to a study.")
+        elif code and cleaned.get("patient") is not None:
+            self.add_error("new_patient", "Choose a patient or type a new code, not both.")
+        return cleaned
+
+    def save(self, commit=True):
+        recording = self.instance
+        code = self.cleaned_data.get("new_patient", "").strip()
+        if code:
+            # An existing code of the study is reused: the same patient is never written twice.
+            recording.patient, _ = Patient.objects.get_or_create(study=recording.study, code=code)
+        processed = recording.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED)
+        if processed and (ANALYSIS_FIELDS.intersection(self.changed_data) or code):
+            recording.status = Recording.Status.TO_REVIEW
+            Analysis.objects.filter(recording=recording).update(approved_by=None, approved_at=None)
+        return super().save(commit)

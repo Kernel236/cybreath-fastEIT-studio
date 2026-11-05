@@ -74,8 +74,8 @@
                 <tr>
                   <td>{{ r.patient.code|default:"-" }}</td>
                   <td>{{ r.label|default:"-" }}</td>
-                  <td>{{ r.phases|default:"-" }}</td>
-                  <td class="file">{{ r.filename }}</td>
+                  <td>{% if r.phases %}{{ r.phases }}{% else %}<span class="muted">not marked yet</span>{% endif %}</td>
+                  <td class="file"><a href="{% url 'cybreath:edit_recording' r.pk %}">{{ r.filename }}</a></td>
                   <td class="state-cell">
                     {% if r.analysable %}
                       <span class="state {{ r.status }}">{{ r.get_status_display }}</span>

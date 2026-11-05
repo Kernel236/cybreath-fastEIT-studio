@@ -84,7 +84,7 @@ def test_the_table_shows_patient_label_phases_and_missing_data(client, member, s
     response = client.get(f"/studies/{study.pk}/")
 
     row = response.context["recordings"][0]
-    assert row.phases == "baseline + trial"  # the exclusion is not a phase
+    assert row.phases == "baseline (tidal) + trial (PEEP trial)"  # the exclusion is not a phase
     assert row.missing == ["heart rate"]
     assert "no heart rate" in response.text
     assert "P01" in response.text
