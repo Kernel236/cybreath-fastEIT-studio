@@ -7,7 +7,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "django>=6.1,<6.2",
-    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.6.0a1",
+    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a1",
 ]
 
 [dependency-groups]
