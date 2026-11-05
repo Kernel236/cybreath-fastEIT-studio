@@ -4,6 +4,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.db.models import ProtectedError
 from django.utils import timezone
 
 from studies.models import Analysis, Patient, Recording, ResultTable, Segment, Study, StudyMembership
@@ -135,3 +136,46 @@ def test_an_approval_has_both_who_and_when(user):
         Analysis.objects.create(
             recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now(), approved_by=user
         )
+
+
+def test_a_study_with_patients_cannot_be_deleted(study):
+    Patient.objects.create(study=study, code="P01")
+
+    with pytest.raises(ProtectedError):
+        study.delete()
+
+
+def test_a_user_who_uploaded_files_cannot_be_deleted(user):
+    make_recording(user)
+
+    with pytest.raises(ProtectedError):
+        user.delete()
+
+
+def test_deleting_a_recording_deletes_its_segments_and_results(user):
+    recording = make_recording(user)
+    Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=12)
+    analysis = Analysis.objects.create(recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now())
+    ResultTable.objects.create(analysis=analysis, name="breaths", content="patient_id,label\n")
+
+    recording.delete()
+
+    assert Segment.objects.count() == 0
+    assert Analysis.objects.count() == 0
+    assert ResultTable.objects.count() == 0
+
+
+def test_a_patient_without_a_study_is_refused(user, study):
+    patient = Patient.objects.create(study=study, code="P01")
+    recording = make_recording(user, study=None, patient=patient)
+
+    with pytest.raises(ValidationError) as error:
+        recording.full_clean()
+    assert "patient" in error.value.message_dict
+
+
+def test_a_segment_cannot_be_empty(user):
+    recording = make_recording(user)
+
+    with pytest.raises(IntegrityError):
+        Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=10)
