@@ -1,0 +1,42 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+
+{% block title %}Upload files - CyBreath - fastEIT Studio{% endblock %}
+
+{% block content %}
+<div class="wrap page upload-page">
+  <h1>Upload files</h1>
+  <p class="about">
+    Each file is sent on its own and becomes a recording as soon as it arrives: you can open it in another tab while
+    the others upload. Keep this tab open until the end.
+  </p>
+
+  <form id="upload-form" class="upload-form" data-url="{% url 'cybreath:upload' %}">
+    {% csrf_token %}
+    <p>
+      <label for="study">Upload to</label>
+      <select id="study" name="study">
+        <option value="">Unassigned files</option>
+        {% for study in studies %}
+          <option value="{{ study.pk }}"{% if chosen == study.pk|stringformat:"d" %} selected{% endif %}>{{ study.name }}</option>
+        {% endfor %}
+      </select>
+    </p>
+    <div class="choose">
+      <label class="button" for="pick-files">Choose files</label>
+      <input id="pick-files" type="file" multiple accept=".bin,.eit,.csv,.txt,.asc" hidden>
+      <label class="button quiet" for="pick-folder">Choose a folder</label>
+      <input id="pick-folder" type="file" webkitdirectory hidden>
+      <label class="check"><input id="with-eit" type="checkbox"> also the .eit files of a folder</label>
+    </div>
+  </form>
+
+  <p id="summary" class="summary" aria-live="polite"></p>
+  <ul id="queue" class="queue"></ul>
+  <p id="done" class="done" hidden>
+    <a class="button" id="open-study" href="{% url 'cybreath:home' %}"
+       data-study-url="{% url 'cybreath:study' 0 %}" data-unassigned-url="{% url 'cybreath:unassigned' %}">Open the recordings</a>
+  </p>
+</div>
+<script src="{% static 'cybreath/upload.js' %}"></script>
+{% endblock %}

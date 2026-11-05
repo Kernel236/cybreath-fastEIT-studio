@@ -71,6 +71,7 @@ def test_a_file_fasteit_cannot_read_is_refused_and_not_kept(client, member, stud
 
     assert response.status_code == 422
     assert "fastEIT cannot read this file" in response.json()["error"]
+    assert str(media_root) not in response.json()["error"]  # never the path of the file on the server
     assert Recording.objects.count() == 0
     assert not any((media_root / "recordings").glob("*"))  # no file left behind
 
@@ -103,3 +104,28 @@ def test_a_visitor_who_is_not_logged_in_cannot_upload(client, synthetic_bin):
 
 def test_the_upload_accepts_only_post(client, member):
     assert client.get(URL).status_code == 405
+
+
+def test_the_upload_page_offers_only_the_studies_of_the_user(client, member, study):
+    Study.objects.create(name="I-RESP")
+
+    response = client.get("/upload/")
+
+    assert response.status_code == 200
+    assert list(response.context["studies"]) == [study]
+    assert "I-RESP" not in response.text
+
+
+def test_the_upload_page_can_open_on_a_study(client, member, study):
+    response = client.get(f"/upload/?study={study.pk}")
+
+    assert response.context["chosen"] == str(study.pk)
+    assert f'<option value="{study.pk}" selected>' in response.text
+
+
+def test_the_upload_page_ignores_the_study_of_someone_else(client, member):
+    other_study = Study.objects.create(name="I-RESP")
+
+    response = client.get(f"/upload/?study={other_study.pk}")
+
+    assert response.context["chosen"] == ""  # the unassigned files

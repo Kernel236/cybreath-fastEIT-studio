@@ -198,6 +198,38 @@ input:focus-visible { border-color: var(--used); }
 .state.cannot { padding-inline: 0; color: var(--muted); font-weight: 400; }
 .missing { margin-left: 0.35rem; background: #fff3cf; color: var(--warn-ink); }
 
+.recordings-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+
+/* Upload: one row per file, its state as the breath marks of the app */
+
+.upload-page { max-width: 52rem; }
+.upload-form { margin-top: 1.5rem; }
+.upload-form select { font: inherit; padding: 0.45rem 0.6rem; border: 1px solid var(--rule); border-radius: 6px; min-width: 16rem; }
+.choose { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.choose .check { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 400; color: var(--muted); margin: 0; }
+.summary { margin: 1.5rem 0 0.5rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.queue { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.queue li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr) 5.5rem minmax(8rem, 1.2fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.queue .mark { font-weight: 700; text-align: center; }
+.queue .mark.waiting, .queue .mark.uploading { color: var(--muted); }
+.queue .mark.ready { color: var(--ok); }
+.queue .mark.refused { color: #b3261e; }
+.queue .name { overflow-wrap: anywhere; }
+.queue .size { color: var(--muted); text-align: right; }
+.queue progress { width: 100%; accent-color: var(--used); }
+.queue .note { color: var(--muted); font-size: 0.9rem; }
+.queue .note:empty { display: none; }
+.queue li:has(.mark.refused) .note { color: #b3261e; }
+.done { margin-top: 1.5rem; }
+
 /* Footer */
 
 .footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }

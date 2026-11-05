@@ -46,7 +46,10 @@
 
   <section class="recordings">
     {% if selected %}
-      <h1>{{ selected.name }}</h1>
+      <div class="recordings-head">
+        <h1>{{ selected.name }}</h1>
+        <a class="button quiet" href="{% url 'cybreath:upload_page' %}?study={{ selected.pk }}">Upload files to this study</a>
+      </div>
       {% if selected.description %}<p class="about">{{ selected.description }}</p>{% endif %}
       {% with levels=selected.analysis_settings.peep_levels %}
         {% if levels %}<p class="about">PEEP levels of the protocol: {{ levels|join:", " }} cmH2O</p>{% endif %}

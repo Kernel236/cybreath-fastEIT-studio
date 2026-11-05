@@ -1,8 +1,10 @@
 """The pages of the app."""
 
 import hashlib
+import logging
 from collections import Counter
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
 from django.db.models import Count, Q
 from django.http import JsonResponse
@@ -12,6 +14,8 @@ from django.views.decorators.http import require_POST
 from .fasteit_bridge import UnreadableFile, missing_inputs, read_header
 from .forms import UploadForm
 from .models import Recording, Segment, Study
+
+logger = logging.getLogger(__name__)
 
 
 @login_not_required
@@ -91,6 +95,15 @@ def rows(recordings):
     return rows
 
 
+def upload_page(request):
+    """The upload page: choose files or a folder and where they go; its JavaScript sends them one by one."""
+    studies = Study.objects.visible_to(request.user)
+    chosen = request.GET.get("study", "")
+    if not studies.filter(pk=chosen if chosen.isdigit() else None).exists():
+        chosen = ""  # an unknown study, or none: the unassigned files
+    return render(request, "cybreath/upload.html", {"studies": studies, "chosen": chosen})
+
+
 @require_POST
 def upload(request):
     """Receive one file (the upload page sends them one by one) and create its recording.
@@ -124,8 +137,11 @@ def upload(request):
             setattr(recording, field, value)
         recording.save()
     except UnreadableFile as error:
+        # The message of fastEIT can hold the path of the file on the server: the browser gets the original name.
+        reason = str(error).replace(recording.file.path, uploaded.name).replace(str(settings.MEDIA_ROOT), "")
+        logger.info("Upload refused, fastEIT cannot read %s: %s", uploaded.name, error)
         recording.file.delete(save=False)
-        return JsonResponse({"error": f"fastEIT cannot read this file: {error}"}, status=422)
+        return JsonResponse({"error": f"fastEIT cannot read this file: {reason}"}, status=422)
     except Exception:
         recording.file.delete(save=False)  # never a file without its recording
         raise
