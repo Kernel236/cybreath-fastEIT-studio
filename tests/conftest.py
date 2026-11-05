@@ -2,7 +2,7 @@
 
 import pytest
 
-from studies.models import Recording, Study
+from cybreath.models import Recording, Study
 
 
 @pytest.fixture

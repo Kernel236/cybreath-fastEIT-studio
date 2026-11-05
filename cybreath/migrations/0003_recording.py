@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studies', '0002_patient'),
+        ('cybreath', '0002_patient'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -35,8 +35,8 @@ class Migration(migrations.Migration):
                 ('notes', models.TextField(blank=True)),
                 ('analysis_settings', models.JSONField(blank=True, default=dict)),
                 ('status', models.CharField(choices=[('to_segment', 'To segment'), ('processing', 'Processing'), ('to_review', 'To review'), ('approved', 'Approved')], default='to_segment', max_length=20)),
-                ('patient', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='recordings', to='studies.patient')),
-                ('study', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='recordings', to='studies.study')),
+                ('patient', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='recordings', to='cybreath.patient')),
+                ('study', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='recordings', to='cybreath.study')),
                 ('uploaded_by', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='uploaded_recordings', to=settings.AUTH_USER_MODEL)),
             ],
         ),

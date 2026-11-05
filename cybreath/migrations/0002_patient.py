@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studies', '0001_initial'),
+        ('cybreath', '0001_initial'),
     ]
 
     operations = [
@@ -16,7 +16,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('code', models.CharField(max_length=50)),
-                ('study', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='patients', to='studies.study')),
+                ('study', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='patients', to='cybreath.study')),
             ],
             options={
                 'ordering': ['code'],

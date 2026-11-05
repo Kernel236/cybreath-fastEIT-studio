@@ -2,7 +2,7 @@
 
 import pytest
 
-from studies.models import Study, StudyMembership
+from cybreath.models import Study, StudyMembership
 
 pytestmark = pytest.mark.django_db
 

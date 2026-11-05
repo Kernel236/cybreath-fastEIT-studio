@@ -11,11 +11,11 @@ pytestmark = pytest.mark.django_db
     [
         "/admin/",
         "/admin/auth/user/",
-        "/admin/studies/study/",
-        "/admin/studies/study/add/",
-        "/admin/studies/patient/",
-        "/admin/studies/recording/",
-        "/admin/studies/analysis/",
+        "/admin/cybreath/study/",
+        "/admin/cybreath/study/add/",
+        "/admin/cybreath/patient/",
+        "/admin/cybreath/recording/",
+        "/admin/cybreath/analysis/",
     ],
 )
 def test_the_admin_pages_open(admin_client, url):
@@ -23,8 +23,8 @@ def test_the_admin_pages_open(admin_client, url):
 
 
 def test_recordings_are_not_added_by_hand(admin_client):
-    assert admin_client.get("/admin/studies/recording/add/").status_code == 403
+    assert admin_client.get("/admin/cybreath/recording/add/").status_code == 403
 
 
 def test_analyses_are_not_added_by_hand(admin_client):
-    assert admin_client.get("/admin/studies/analysis/add/").status_code == 403
+    assert admin_client.get("/admin/cybreath/analysis/add/").status_code == 403

@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studies', '0004_segment'),
+        ('cybreath', '0004_segment'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -22,7 +22,7 @@ class Migration(migrations.Migration):
                 ('processed_at', models.DateTimeField()),
                 ('approved_at', models.DateTimeField(blank=True, null=True)),
                 ('approved_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='approved_analyses', to=settings.AUTH_USER_MODEL)),
-                ('recording', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='analysis', to='studies.recording')),
+                ('recording', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='analysis', to='cybreath.recording')),
             ],
             options={
                 'verbose_name_plural': 'analyses',
@@ -35,7 +35,7 @@ class Migration(migrations.Migration):
                 ('phase', models.CharField(blank=True, max_length=50)),
                 ('name', models.CharField(max_length=50)),
                 ('content', models.TextField()),
-                ('analysis', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='tables', to='studies.analysis')),
+                ('analysis', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='tables', to='cybreath.analysis')),
             ],
             options={
                 'constraints': [models.UniqueConstraint(fields=('analysis', 'phase', 'name'), name='one_table_per_phase_and_name')],

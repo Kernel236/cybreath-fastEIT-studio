@@ -37,7 +37,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
-    "studies",
+    "cybreath",
 ]
 
 MIDDLEWARE = [
@@ -125,7 +125,7 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/6.1/topics/auth/default/#module-django.contrib.auth.views
 
 LOGIN_URL = "login"  # where a visitor who is not logged in is sent
-LOGIN_REDIRECT_URL = "studies:home"  # where you land after the login
+LOGIN_REDIRECT_URL = "cybreath:home"  # where you land after the login
 LOGOUT_REDIRECT_URL = "login"  # where you land after the logout
 
 

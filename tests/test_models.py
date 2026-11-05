@@ -6,7 +6,7 @@ from django.db import IntegrityError
 from django.db.models import ProtectedError
 from django.utils import timezone
 
-from studies.models import Analysis, Patient, Recording, ResultTable, Segment, Study, StudyMembership
+from cybreath.models import Analysis, Patient, Recording, ResultTable, Segment, Study, StudyMembership
 
 # Every test here reads or writes the database.
 pytestmark = pytest.mark.django_db

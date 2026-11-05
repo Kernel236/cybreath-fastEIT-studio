@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studies', '0005_analysis_and_results'),
+        ('cybreath', '0005_analysis_and_results'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

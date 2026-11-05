@@ -3,7 +3,7 @@
 import pytest
 from django.contrib.auth.models import AnonymousUser
 
-from studies.models import Recording, Study, StudyMembership
+from cybreath.models import Recording, Study, StudyMembership
 
 pytestmark = pytest.mark.django_db
 

@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('studies', '0003_recording'),
+        ('cybreath', '0003_recording'),
     ]
 
     operations = [
@@ -22,7 +22,7 @@ class Migration(migrations.Migration):
                 ('phase_name', models.CharField(blank=True, max_length=50)),
                 ('source', models.CharField(default='manual', max_length=20)),
                 ('parameters', models.JSONField(blank=True, default=dict)),
-                ('recording', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='segments', to='studies.recording')),
+                ('recording', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='segments', to='cybreath.recording')),
             ],
             options={
                 'ordering': ['start'],

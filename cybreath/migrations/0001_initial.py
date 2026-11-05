@@ -33,14 +33,14 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('role', models.CharField(choices=[('lead', 'Study lead'), ('member', 'Member')], default='member', max_length=10)),
-                ('study', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='memberships', to='studies.study')),
+                ('study', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='memberships', to='cybreath.study')),
                 ('user', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='memberships', to=settings.AUTH_USER_MODEL)),
             ],
         ),
         migrations.AddField(
             model_name='study',
             name='members',
-            field=models.ManyToManyField(related_name='studies', through='studies.StudyMembership', to=settings.AUTH_USER_MODEL),
+            field=models.ManyToManyField(related_name='studies', through='cybreath.StudyMembership', to=settings.AUTH_USER_MODEL),
         ),
         migrations.AddConstraint(
             model_name='studymembership',

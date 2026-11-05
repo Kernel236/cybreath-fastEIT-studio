@@ -1,4 +1,4 @@
-"""The URLs of the project: the admin, the login and logout pages, and the pages of the studies app."""
+"""The URLs of the project: the admin, the login and logout pages, and the pages of the cybreath app."""
 
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
@@ -9,5 +9,5 @@ urlpatterns = [
     # Ready-made views of Django; the login page uses our template registration/login.html.
     path("login/", auth_views.LoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
-    path("", include("studies.urls")),
+    path("", include("cybreath.urls")),
 ]
