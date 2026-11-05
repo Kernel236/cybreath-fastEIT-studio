@@ -101,7 +101,7 @@ class Recording(models.Model):
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="uploaded_recordings"
     )
-    filename = models.CharField(max_length=255)  # the name shown in the app, can be renamed
+    filename = models.CharField(max_length=255)  # imported as it is; the user can rename it in the app
     created_at = models.DateTimeField(auto_now_add=True)
 
     # What is in the file, read by fastEIT (load_data) when the file is imported.
@@ -114,9 +114,9 @@ class Recording(models.Model):
     signals = models.JSONField(default=list, blank=True)  # the signals with data, e.g. ["pressure", "flow"]
 
     # Information typed by the user, all optional (fastEIT RecordingContext and the heart rate).
+    # Nothing is deduced from the file name, which can be wrong. Tidal or PEEP trial is the label of each phase.
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, null=True, blank=True, related_name="recordings")
     label = models.CharField(max_length=100, blank=True)  # e.g. "T0"
-    protocol = models.CharField(max_length=100, blank=True)  # e.g. "peep_trial_supine"
     position = models.CharField(max_length=100, blank=True)
     interface = models.CharField(max_length=100, blank=True)
     tidal_volume_ml = models.FloatField(null=True, blank=True)  # asked only if the file has no tidal volume
