@@ -1,13 +1,58 @@
 """The only module of the app that talks to fastEIT.
 
 Every call to the library goes through here, so the rule "all the analysis is done by fastEIT" can be checked by
-reading one file. For now it only reads the names fastEIT gives to the ventilator signals.
+reading one file.
 """
 
+from fasteit.models.reconstructed_data import ReconstructedFrameData
+from fasteit.parsers.errors import ParserError
+from fasteit.parsers.loader import load_data
+from fasteit.preprocessing.auxiliary import DRAEGER_MARKERS, auxiliary_signals
 from fasteit.preprocessing.pipeline import FLOW_CHANNEL, PRESSURE_CHANNELS, TIDAL_VOLUME_VALUE_CHANNELS, VOLUME_CHANNEL
 
 # Where fastEIT finds the tidal volume of each breath, if no tidal volume is typed for the recording.
 TIDAL_VOLUME_CHANNELS = (VOLUME_CHANNEL, FLOW_CHANNEL, *TIDAL_VOLUME_VALUE_CHANNELS)
+
+
+class UnreadableFile(Exception):
+    """fastEIT could not read the file; the message says why."""
+
+
+def read_header(path):
+    """What the app saves about a file when it is uploaded, as fastEIT reads it.
+
+    load_data maps the file without loading its frames, so this is fast even for a large file. The signals are those
+    that the preprocessing will use: auxiliary_signals turns the "no data" values of Dräger into NaN and leaves out
+    the channels without any value (a file recorded without a ventilator has none).
+
+    Args:
+        path: The uploaded file.
+
+    Returns:
+        A dict with vendor, file_format, analysable, fs, n_frames, duration and signals: fields of Recording.
+
+    Raises:
+        UnreadableFile: if fastEIT does not recognise or cannot read the file.
+    """
+    try:
+        raw = load_data(path)
+    except (ParserError, ValueError, NotImplementedError) as error:
+        raise UnreadableFile(str(error)) from error
+
+    analysable = isinstance(raw, ReconstructedFrameData)  # .eit (raw impedances) and Dräger .asc are not
+    signals = []
+    if analysable:
+        table, _units = auxiliary_signals(raw)
+        signals = [name for name in table.columns if name not in DRAEGER_MARKERS]
+    return {
+        "vendor": raw.vendor,
+        "file_format": raw.file_format,
+        "analysable": analysable,
+        "fs": raw.fs,
+        "n_frames": raw.n_frames,
+        "duration": raw.duration,
+        "signals": signals,
+    }
 
 
 def missing_inputs(recording):
