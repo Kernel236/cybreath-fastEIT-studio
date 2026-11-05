@@ -5,6 +5,16 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 
+class StudyQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """The studies a user can see: every study for an administrator, otherwise the ones they are a member of."""
+        if not user.is_authenticated:
+            return self.none()
+        if user.is_superuser:
+            return self
+        return self.filter(members=user)
+
+
 class Study(models.Model):
     """A group of recordings, with its members and its default analysis settings."""
 
@@ -15,6 +25,8 @@ class Study(models.Model):
     analysis_settings = models.JSONField(default=dict, blank=True)
     members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="StudyMembership", related_name="studies")
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = StudyQuerySet.as_manager()
 
     class Meta:
         verbose_name_plural = "studies"
@@ -61,6 +73,20 @@ class Patient(models.Model):
         return self.code
 
 
+class RecordingQuerySet(models.QuerySet):
+    def visible_to(self, user):
+        """The recordings a user can see: those of their studies, and the unassigned files they uploaded.
+
+        Every page starts from here, never from Recording.objects.get(pk=...): a user who types the id of a
+        recording of another study in the address bar gets "not found".
+        """
+        if not user.is_authenticated:
+            return self.none()
+        if user.is_superuser:
+            return self
+        return self.filter(models.Q(study__members=user) | models.Q(study__isnull=True, uploaded_by=user))
+
+
 class Recording(models.Model):
     """One recording file: what fastEIT read from it, and the information typed by the user."""
 
@@ -100,6 +126,8 @@ class Recording(models.Model):
     # Settings and state.
     analysis_settings = models.JSONField(default=dict, blank=True)  # only what differs from the study
     status = models.CharField(max_length=20, choices=Status, default=Status.TO_SEGMENT)
+
+    objects = RecordingQuerySet.as_manager()
 
     def __str__(self):
         return self.filename
