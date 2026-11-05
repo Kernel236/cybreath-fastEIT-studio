@@ -126,7 +126,7 @@ STATIC_URL = "static/"
 
 LOGIN_URL = "login"  # where a visitor who is not logged in is sent
 LOGIN_REDIRECT_URL = "cybreath:home"  # where you land after the login
-LOGOUT_REDIRECT_URL = "login"  # where you land after the logout
+LOGOUT_REDIRECT_URL = "cybreath:landing"  # where you land after the logout
 
 
 # Email

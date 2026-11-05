@@ -6,5 +6,6 @@ from . import views
 
 app_name = "cybreath"
 urlpatterns = [
-    path("", views.home, name="home"),
+    path("", views.landing, name="landing"),
+    path("studies/", views.home, name="home"),
 ]

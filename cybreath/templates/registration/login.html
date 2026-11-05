@@ -1,19 +1,17 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in - CyBreath - fastEIT Studio</title>
-</head>
-<body>
-  <h1>CyBreath - fastEIT Studio</h1>
-  <p>Research use only - not a medical device.</p>
+{% extends "cybreath/base.html" %}
 
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit">Sign in</button>
-  </form>
-</body>
-</html>
+{% block title %}Sign in - CyBreath - fastEIT Studio{% endblock %}
+
+{% block content %}
+<div class="wrap page">
+  <div class="narrow">
+    <h1>Sign in</h1>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="button" type="submit">Sign in</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
