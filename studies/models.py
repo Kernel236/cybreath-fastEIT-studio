@@ -137,3 +137,44 @@ class Segment(models.Model):
 
     def __str__(self):
         return f"{self.get_category_display()} {self.start:g}-{self.end:g} s"
+
+
+class Analysis(models.Model):
+    """The result of "Process" for a recording: one per recording, "Rerun" replaces it."""
+
+    recording = models.OneToOneField(Recording, on_delete=models.CASCADE, related_name="analysis")
+    fasteit_version = models.CharField(max_length=50)  # e.g. "0.6.0a1"
+    settings_used = models.JSONField(default=dict)  # study + recording settings, as they were used
+    processed_at = models.DateTimeField()
+    # PROTECT: a user who approved analyses cannot be deleted (deactivate them instead).
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="approved_analyses",
+    )
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = "analyses"
+
+    def __str__(self):
+        return f"Analysis of {self.recording}"
+
+
+class ResultTable(models.Model):
+    """One table of the results of one phase, as CSV, exactly as fastEIT's write_csv writes it."""
+
+    analysis = models.ForeignKey(Analysis, on_delete=models.CASCADE, related_name="tables")
+    phase = models.CharField(max_length=50, blank=True)  # the phase name in the export, e.g. "baseline"
+    name = models.CharField(max_length=50)  # recordings, breaths, steps, settings or log
+    content = models.TextField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["analysis", "phase", "name"], name="one_table_per_phase_and_name"),
+        ]
+
+    def __str__(self):
+        return f"{self.phase} {self.name}".strip()

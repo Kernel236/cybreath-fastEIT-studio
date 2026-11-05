@@ -4,8 +4,9 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
+from django.utils import timezone
 
-from studies.models import Patient, Recording, Segment, Study, StudyMembership
+from studies.models import Analysis, Patient, Recording, ResultTable, Segment, Study, StudyMembership
 
 # Every test here reads or writes the database.
 pytestmark = pytest.mark.django_db
@@ -106,3 +107,22 @@ def test_a_segment_ends_after_it_starts(user):
 
     with pytest.raises(IntegrityError):
         Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=5)
+
+
+def test_a_recording_has_one_analysis(user):
+    recording = make_recording(user)
+    Analysis.objects.create(recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now())
+
+    with pytest.raises(IntegrityError):
+        Analysis.objects.create(recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now())
+
+
+def test_a_result_table_is_once_per_phase_and_name(user):
+    analysis = Analysis.objects.create(
+        recording=make_recording(user), fasteit_version="0.6.0a1", processed_at=timezone.now()
+    )
+    ResultTable.objects.create(analysis=analysis, phase="baseline", name="breaths", content="patient_id,label\n")
+    ResultTable.objects.create(analysis=analysis, phase="trial", name="breaths", content="patient_id,label\n")
+
+    with pytest.raises(IntegrityError):
+        ResultTable.objects.create(analysis=analysis, phase="trial", name="breaths", content="patient_id,label\n")
