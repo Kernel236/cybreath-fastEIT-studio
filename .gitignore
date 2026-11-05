@@ -14,11 +14,9 @@ db.sqlite3-journal
 /staticfiles/
 .env
 
-# Private notes (design, mockups, roadmap, journal): local only
-.claude/documenti_utili/
-.claude/roadmap.md
-.claude/learning_journal.md
-.claude/settings.local.json
+# Claude Code files (context, notes, settings): local only, never in git
+.claude/
+CLAUDE.md
 
 # Recordings are never in the repository
 *.bin
