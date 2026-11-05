@@ -126,3 +126,12 @@ def test_a_result_table_is_once_per_phase_and_name(user):
 
     with pytest.raises(IntegrityError):
         ResultTable.objects.create(analysis=analysis, phase="trial", name="breaths", content="patient_id,label\n")
+
+
+def test_an_approval_has_both_who_and_when(user):
+    recording = make_recording(user)
+
+    with pytest.raises(IntegrityError):
+        Analysis.objects.create(
+            recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now(), approved_by=user
+        )

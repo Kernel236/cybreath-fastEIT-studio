@@ -158,6 +158,14 @@ class Analysis(models.Model):
 
     class Meta:
         verbose_name_plural = "analyses"
+        constraints = [
+            # An approval always has both who and when, or neither.
+            models.CheckConstraint(
+                condition=models.Q(approved_by__isnull=True, approved_at__isnull=True)
+                | models.Q(approved_by__isnull=False, approved_at__isnull=False),
+                name="approved_with_who_and_when",
+            ),
+        ]
 
     def __str__(self):
         return f"Analysis of {self.recording}"
