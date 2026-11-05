@@ -18,10 +18,11 @@ db.sqlite3-journal
 .claude/
 CLAUDE.md
 
-# Recordings are never in the repository
+# Recordings are never in the repository (test_files/: example files to try the app by hand)
 *.bin
 *.eit
 *.asc
+/test_files/
 
 # Editors
 .vscode/

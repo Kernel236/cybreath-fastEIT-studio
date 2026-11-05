@@ -1,8 +1,18 @@
 """The tables of the app (lesson 2)."""
 
+import uuid
+from pathlib import Path
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+
+def recording_path(recording, filename):
+    """Where an uploaded file is saved, inside MEDIA_ROOT: a generated name, so no patient name reaches the disk."""
+    return f"recordings/{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
 
 
 class StudyQuerySet(models.QuerySet):
@@ -96,11 +106,13 @@ class Recording(models.Model):
         TO_REVIEW = "to_review", "To review"
         APPROVED = "approved", "Approved"
 
-    # The file. Empty study = "Unassigned files". The path to the file arrives in lesson 6.
+    # The file. Empty study = "Unassigned files".
     study = models.ForeignKey(Study, on_delete=models.PROTECT, null=True, blank=True, related_name="recordings")
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="uploaded_recordings"
     )
+    file = models.FileField(upload_to=recording_path, blank=True)  # the original file; empty only for demo data
+    sha256 = models.CharField(max_length=64, blank=True, db_index=True)  # fingerprint of the content, for duplicates
     filename = models.CharField(max_length=255)  # imported as it is; the user can rename it in the app
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -136,6 +148,17 @@ class Recording(models.Model):
         # Run by forms and the admin (full_clean), not by save().
         if self.patient is not None and self.patient.study_id != self.study_id:
             raise ValidationError({"patient": "The patient belongs to another study."})
+
+
+@receiver(post_delete, sender=Recording)
+def delete_the_file(sender, instance, **kwargs):
+    """A deleted recording takes its file with it: Django does not delete files by itself.
+
+    A signal and not a delete() method: it also runs when recordings are deleted in bulk (admin, demo_data).
+    on_commit: the file goes only if the deletion is really saved, not if its transaction is undone.
+    """
+    if instance.file:
+        transaction.on_commit(lambda: instance.file.delete(save=False))
 
 
 class Segment(models.Model):

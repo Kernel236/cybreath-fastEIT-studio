@@ -121,6 +121,16 @@ USE_TZ = True
 STATIC_URL = "static/"
 
 
+# Uploaded recordings
+# https://docs.djangoproject.com/en/6.1/topics/files/
+
+# The recordings are saved here with a generated name. Never in git (/media/ is in .gitignore), and never served by
+# a URL: only the views of the app read them, after checking who is asking.
+MEDIA_ROOT = BASE_DIR / "media"
+# A large upload is written to a temporary file while it arrives: on disk, not in /tmp (in RAM on this laptop).
+FILE_UPLOAD_TEMP_DIR = MEDIA_ROOT / "tmp"
+
+
 # Login
 # https://docs.djangoproject.com/en/6.1/topics/auth/default/#module-django.contrib.auth.views
 

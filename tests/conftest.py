@@ -5,6 +5,13 @@ import pytest
 from cybreath.models import Recording, Study
 
 
+@pytest.fixture(autouse=True)
+def media_root(settings, tmp_path):
+    """Every test saves its files in a temporary folder, never in the media/ of the project."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    return settings.MEDIA_ROOT
+
+
 @pytest.fixture
 def user(django_user_model):
     return django_user_model.objects.create_user(username="riccardo", password="test-password")
