@@ -41,3 +41,20 @@ class StudyMembership(models.Model):
 
     def __str__(self):
         return f"{self.user} in {self.study} ({self.get_role_display()})"
+
+
+class Patient(models.Model):
+    """A patient of a study, known only by a pseudonymised code."""
+
+    # PROTECT: a study with patients cannot be deleted by mistake.
+    study = models.ForeignKey(Study, on_delete=models.PROTECT, related_name="patients")
+    code = models.CharField(max_length=50)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.UniqueConstraint(fields=["study", "code"], name="one_code_per_study"),
+        ]
+
+    def __str__(self):
+        return self.code
