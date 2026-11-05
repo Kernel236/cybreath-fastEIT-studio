@@ -2,9 +2,10 @@
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from studies.models import Patient, Study, StudyMembership
+from studies.models import Patient, Recording, Study, StudyMembership
 
 # Every test here reads or writes the database.
 pytestmark = pytest.mark.django_db
@@ -18,6 +19,23 @@ def user():
 @pytest.fixture
 def study():
     return Study.objects.create(name="SPARK")
+
+
+def make_recording(user, study=None, patient=None):
+    # A synthetic Dräger .bin of 5 minutes at 50 Hz: what fastEIT would read from its header.
+    return Recording.objects.create(
+        study=study,
+        patient=patient,
+        uploaded_by=user,
+        filename="P01_T0.bin",
+        vendor="draeger",
+        file_format="bin",
+        analysable=True,
+        fs=50.0,
+        n_frames=15000,
+        duration=300.0,
+        signals=["pressure", "flow", "volume"],
+    )
 
 
 def test_a_person_is_once_in_a_study(user, study):
@@ -46,3 +64,26 @@ def test_the_same_code_can_be_in_two_studies(study):
     Patient.objects.create(study=other_study, code="P01")
 
     assert Patient.objects.filter(code="P01").count() == 2
+
+
+def test_a_new_recording_is_to_segment(user):
+    recording = make_recording(user)
+
+    assert recording.status == Recording.Status.TO_SEGMENT
+    assert recording.study is None  # an unassigned file
+
+
+def test_the_patient_of_a_recording_comes_from_its_study(user, study):
+    patient = Patient.objects.create(study=study, code="P01")
+
+    make_recording(user, study=study, patient=patient).full_clean()  # no error
+
+
+def test_a_patient_from_another_study_is_refused(user, study):
+    other_study = Study.objects.create(name="Other study")
+    patient = Patient.objects.create(study=other_study, code="P01")
+    recording = make_recording(user, study=study, patient=patient)
+
+    with pytest.raises(ValidationError) as error:
+        recording.full_clean()
+    assert "patient" in error.value.message_dict
