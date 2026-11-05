@@ -108,3 +108,32 @@ class Recording(models.Model):
         # Run by forms and the admin (full_clean), not by save().
         if self.patient is not None and self.patient.study_id != self.study_id:
             raise ValidationError({"patient": "The patient belongs to another study."})
+
+
+class Segment(models.Model):
+    """A part of a recording: a phase, an exclusion or a PEEP step. One row = one fasteit.models.Segment."""
+
+    class Category(models.TextChoices):
+        PHASE = "phase", "Phase"
+        EXCLUSION = "exclusion", "Exclusion"
+        PEEP_STEP = "peep_step", "PEEP step"
+
+    recording = models.ForeignKey(Recording, on_delete=models.CASCADE, related_name="segments")
+    category = models.CharField(max_length=20, choices=Category)
+    start = models.FloatField()  # seconds from the start of the file
+    end = models.FloatField()  # seconds from the start of the file
+    label = models.CharField(max_length=50, blank=True)  # for a phase: "tidal" or "peep_trial"
+    phase_name = models.CharField(max_length=50, blank=True)  # for a phase: its name in the export, e.g. "baseline"
+    source = models.CharField(max_length=20, default="manual")
+    # A PEEP step placed by hand: peep, plateau, driving_pressure, tidal_volume.
+    # The peep_trial phase: tidal_volumes, the tidal volume of each step found by fastEIT, in time order.
+    parameters = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["start"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(end__gt=models.F("start")), name="segment_ends_after_start"),
+        ]
+
+    def __str__(self):
+        return f"{self.get_category_display()} {self.start:g}-{self.end:g} s"

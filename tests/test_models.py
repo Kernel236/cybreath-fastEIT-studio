@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 
-from studies.models import Patient, Recording, Study, StudyMembership
+from studies.models import Patient, Recording, Segment, Study, StudyMembership
 
 # Every test here reads or writes the database.
 pytestmark = pytest.mark.django_db
@@ -87,3 +87,22 @@ def test_a_patient_from_another_study_is_refused(user, study):
     with pytest.raises(ValidationError) as error:
         recording.full_clean()
     assert "patient" in error.value.message_dict
+
+
+def test_the_segments_of_a_recording_come_in_time_order(user):
+    recording = make_recording(user)
+    trial = Segment.objects.create(
+        recording=recording, category=Segment.Category.PHASE, start=300, end=1500, label="peep_trial"
+    )
+    baseline = Segment.objects.create(
+        recording=recording, category=Segment.Category.PHASE, start=0, end=290, label="tidal", phase_name="baseline"
+    )
+
+    assert list(recording.segments.all()) == [baseline, trial]
+
+
+def test_a_segment_ends_after_it_starts(user):
+    recording = make_recording(user)
+
+    with pytest.raises(IntegrityError):
+        Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=5)
