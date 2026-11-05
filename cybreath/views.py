@@ -1,10 +1,8 @@
 """The pages of the app."""
 
-import hashlib
 import logging
 from collections import Counter
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
@@ -14,8 +12,9 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .fasteit_bridge import UnreadableFile, missing_inputs, read_header
+from .fasteit_bridge import UnreadableFile, missing_inputs
 from .forms import RecordingForm, UploadForm
+from .importing import AlreadyUploaded, import_file
 from .models import Recording, Segment, Study
 
 logger = logging.getLogger(__name__)
@@ -170,34 +169,13 @@ def upload(request):
         return JsonResponse({"error": " ".join(reasons)}, status=400)
     uploaded = form.cleaned_data["file"]
 
-    # The fingerprint of the content: the same file uploaded twice (even renamed) is refused.
-    digest = hashlib.sha256()
-    for chunk in uploaded.chunks():
-        digest.update(chunk)
-    twin = Recording.objects.visible_to(request.user).filter(sha256=digest.hexdigest()).first()
-    if twin is not None:
-        return JsonResponse({"error": f"Already uploaded, as {twin.filename}."}, status=409)
-
-    recording = Recording(
-        study=form.cleaned_data["study"],
-        uploaded_by=request.user,
-        filename=uploaded.name,
-        sha256=digest.hexdigest(),
-    )
-    recording.file.save(uploaded.name, uploaded, save=False)  # into MEDIA_ROOT/recordings/, with a generated name
     try:
-        for field, value in read_header(recording.file.path).items():
-            setattr(recording, field, value)
-        recording.save()
+        recording = import_file(uploaded, uploaded.name, request.user, form.cleaned_data["study"])
+    except AlreadyUploaded as refused:
+        return JsonResponse({"error": str(refused)}, status=409)
     except UnreadableFile as error:
-        # The message of fastEIT can hold the path of the file on the server: the browser gets the original name.
-        reason = str(error).replace(recording.file.path, uploaded.name).replace(str(settings.MEDIA_ROOT), "")
         logger.info("Upload refused, fastEIT cannot read %s: %s", uploaded.name, error)
-        recording.file.delete(save=False)
-        return JsonResponse({"error": f"fastEIT cannot read this file: {reason}"}, status=422)
-    except Exception:
-        recording.file.delete(save=False)  # never a file without its recording
-        raise
+        return JsonResponse({"error": f"fastEIT cannot read this file: {error}"}, status=422)
 
     return JsonResponse(
         {
