@@ -9,7 +9,8 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect, render, resolve_url
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .fasteit_bridge import UnreadableFile, missing_inputs
@@ -41,7 +42,7 @@ def study(request, pk):
     recordings = selected.recordings.select_related("patient").prefetch_related("segments")
     context = column(request.user) | {
         "selected": selected,
-        "recordings": rows(recordings.order_by("patient__code", "label", "filename")),
+        "recordings": rows(recordings.order_by("patient__code", "label", "filename"), request.user),
     }
     return render(request, "cybreath/studies.html", context)
 
@@ -49,7 +50,10 @@ def study(request, pk):
 def unassigned(request):
     """The files not assigned to a study: those the user uploaded (every one for the administrator)."""
     recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
-    context = column(request.user) | {"unassigned": True, "recordings": rows(recordings.order_by("filename"))}
+    context = column(request.user) | {
+        "unassigned": True,
+        "recordings": rows(recordings.order_by("filename"), request.user),
+    }
     return render(request, "cybreath/studies.html", context)
 
 
@@ -96,13 +100,16 @@ def phase_text(segment):
     return f"{segment.phase_name} ({kind})" if segment.phase_name and segment.phase_name != segment.label else kind
 
 
-def rows(recordings):
-    """The recordings of a table, each with its phases (marked in Segment) and its missing inputs."""
+def rows(recordings, user):
+    """The recordings of a table, each with its phases (marked in Segment), its missing inputs and whether the user
+    can delete it (one query for the whole table)."""
+    deletable = set(recordings.deletable_by(user).values_list("pk", flat=True))
     rows = list(recordings)
     for recording in rows:
         phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
         recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)
+        recording.can_delete = recording.pk in deletable
     return rows
 
 
@@ -145,6 +152,34 @@ def delete_recording(request, pk):
         messages.success(request, f"{recording.filename} deleted.")
         return back
     return render(request, "cybreath/delete_recording.html", {"recording": recording})
+
+
+@require_POST
+def delete_recordings(request):
+    """Delete the recordings ticked in a table: the first POST asks, the second (with "confirm") deletes.
+
+    Only the ones the user can delete; the others are listed as kept.
+    """
+    back = request.POST.get("back", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = resolve_url("cybreath:home")  # never a redirect to another site
+    chosen = Recording.objects.visible_to(request.user).filter(pk__in=request.POST.getlist("recording"))
+    deletable = chosen.deletable_by(request.user)
+    if not deletable.exists():
+        messages.warning(request, "Tick the recordings you can delete first.")
+        return redirect(back)
+
+    if "confirm" not in request.POST:
+        kept = chosen.exclude(pk__in=deletable.values("pk"))
+        context = {"deletable": deletable.order_by("filename"), "kept": kept.order_by("filename"), "back": back}
+        return render(request, "cybreath/delete_recordings.html", context)
+
+    with transaction.atomic():
+        recordings = list(deletable)
+        for recording in recordings:
+            recording.delete()  # one by one: each file goes too, once the deletion is saved
+    messages.success(request, f"{len(recordings)} recording{'s' if len(recordings) != 1 else ''} deleted.")
+    return redirect(back)
 
 
 def upload_page(request):

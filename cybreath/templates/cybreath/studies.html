@@ -64,14 +64,28 @@
 
     {% if selected or unassigned %}
       {% if recordings %}
+        <form method="post" action="{% url 'cybreath:delete_recordings' %}" id="table-form">
+          {% csrf_token %}
+          <input type="hidden" name="back" value="{{ request.get_full_path }}">
+          <div class="table-actions">
+            <button class="button quiet" type="submit">Delete selected</button>
+          </div>
         <div class="table-scroll">
           <table class="recordings-table">
             <thead>
-              <tr><th>Patient</th><th>Label</th><th>Phases</th><th>File</th><th>State</th></tr>
+              <tr>
+                <th class="pick"><input type="checkbox" id="pick-all" aria-label="Select every recording you can delete"></th>
+                <th>Patient</th><th>Label</th><th>Phases</th><th>File</th><th>State</th>
+              </tr>
             </thead>
             <tbody>
               {% for r in recordings %}
                 <tr>
+                  <td class="pick">
+                    {% if r.can_delete %}
+                      <input type="checkbox" name="recording" value="{{ r.pk }}" aria-label="Select {{ r.filename }}">
+                    {% endif %}
+                  </td>
                   <td>{{ r.patient.code|default:"-" }}</td>
                   <td>{{ r.label|default:"-" }}</td>
                   <td>{% if r.phases %}{{ r.phases }}{% else %}<span class="muted">not marked yet</span>{% endif %}</td>
@@ -89,6 +103,15 @@
             </tbody>
           </table>
         </div>
+        </form>
+        <script>
+          // "Select all" ticks every recording the user can delete (the others have no box).
+          document.getElementById("pick-all").addEventListener("change", (event) => {
+            for (const box of document.querySelectorAll('#table-form input[name="recording"]')) {
+              box.checked = event.target.checked;
+            }
+          });
+        </script>
       {% else %}
         <p class="empty">No recordings yet.</p>
       {% endif %}

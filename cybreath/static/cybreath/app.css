@@ -200,6 +200,11 @@ input:focus-visible { border-color: var(--used); }
 
 .recordings-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .muted { color: var(--muted); }
+.table-actions { display: flex; justify-content: flex-end; margin-top: 1.25rem; }
+.table-actions + .table-scroll { margin-top: 0.5rem; }
+.recordings-table .pick { width: 2.5rem; text-align: center; }
+.plain-list { padding-left: 1.2rem; }
+.plain-list li { margin: 0.2rem 0; }
 
 /* Messages after an action: "saved", "deleted" */
 

@@ -96,6 +96,18 @@ class RecordingQuerySet(models.QuerySet):
             return self
         return self.filter(models.Q(study__members=user) | models.Q(study__isnull=True, uploaded_by=user))
 
+    def deletable_by(self, user):
+        """The recordings a user can delete, or move to another study: those they uploaded and those of the studies
+        they lead; every one for the administrator. Deleting takes the segments and the results with it."""
+        if not user.is_authenticated:
+            return self.none()
+        if user.is_superuser:
+            return self
+        lead = StudyMembership.Role.LEAD
+        # One filter() for both conditions: the same membership is the user's and is a lead.
+        led = models.Q(study__memberships__user=user, study__memberships__role=lead)
+        return self.filter(models.Q(uploaded_by=user) | led).distinct()
+
 
 class Recording(models.Model):
     """One recording file: what fastEIT read from it, and the information typed by the user."""
@@ -150,15 +162,12 @@ class Recording(models.Model):
             raise ValidationError({"patient": "The patient belongs to another study."})
 
     def can_be_deleted_by(self, user):
-        """Deleting takes the segments and the results with it: only who uploaded the file, the lead of the study
-        and the administrator. The same rule for moving it to another study. Any member can change the rest."""
-        if user.is_superuser or self.uploaded_by_id == user.pk:
-            return True
-        lead = StudyMembership.Role.LEAD
-        return (
-            self.study_id is not None
-            and StudyMembership.objects.filter(study_id=self.study_id, user=user, role=lead).exists()
-        )
+        """Whether the user can delete this recording, or move it to another study (the rule: deletable_by).
+
+        Read from the database, not from this object: a form may already have changed its study in memory.
+        Any member of the study can change the rest of the information.
+        """
+        return Recording.objects.deletable_by(user).filter(pk=self.pk).exists()
 
 
 @receiver(post_delete, sender=Recording)

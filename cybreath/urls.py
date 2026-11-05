@@ -14,4 +14,5 @@ urlpatterns = [
     path("recordings/upload/", views.upload, name="upload"),
     path("recordings/<int:pk>/", views.edit_recording, name="edit_recording"),
     path("recordings/<int:pk>/delete/", views.delete_recording, name="delete_recording"),
+    path("recordings/delete/", views.delete_recordings, name="delete_recordings"),
 ]
