@@ -1,12 +1,16 @@
 """The pages of the app."""
 
+import hashlib
 from collections import Counter
 
 from django.contrib.auth.decorators import login_not_required
 from django.db.models import Count, Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
-from .fasteit_bridge import missing_inputs
+from .fasteit_bridge import UnreadableFile, missing_inputs, read_header
+from .forms import UploadForm
 from .models import Recording, Segment, Study
 
 
@@ -85,3 +89,53 @@ def rows(recordings):
         recording.phases = " + ".join(s.phase_name or s.label for s in phases)
         recording.missing = missing_inputs(recording)
     return rows
+
+
+@require_POST
+def upload(request):
+    """Receive one file (the upload page sends them one by one) and create its recording.
+
+    Answers in JSON, for the JavaScript of the upload page: 201 with the new recording, otherwise the reason:
+    400 not a valid upload, 409 already uploaded, 422 fastEIT cannot read the file.
+    """
+    form = UploadForm(request.POST, request.FILES, user=request.user)
+    if not form.is_valid():
+        reasons = [reason for field_errors in form.errors.values() for reason in field_errors]
+        return JsonResponse({"error": " ".join(reasons)}, status=400)
+    uploaded = form.cleaned_data["file"]
+
+    # The fingerprint of the content: the same file uploaded twice (even renamed) is refused.
+    digest = hashlib.sha256()
+    for chunk in uploaded.chunks():
+        digest.update(chunk)
+    twin = Recording.objects.visible_to(request.user).filter(sha256=digest.hexdigest()).first()
+    if twin is not None:
+        return JsonResponse({"error": f"Already uploaded, as {twin.filename}."}, status=409)
+
+    recording = Recording(
+        study=form.cleaned_data["study"],
+        uploaded_by=request.user,
+        filename=uploaded.name,
+        sha256=digest.hexdigest(),
+    )
+    recording.file.save(uploaded.name, uploaded, save=False)  # into MEDIA_ROOT/recordings/, with a generated name
+    try:
+        for field, value in read_header(recording.file.path).items():
+            setattr(recording, field, value)
+        recording.save()
+    except UnreadableFile as error:
+        recording.file.delete(save=False)
+        return JsonResponse({"error": f"fastEIT cannot read this file: {error}"}, status=422)
+    except Exception:
+        recording.file.delete(save=False)  # never a file without its recording
+        raise
+
+    return JsonResponse(
+        {
+            "id": recording.pk,
+            "filename": recording.filename,
+            "analysable": recording.analysable,
+            "missing": missing_inputs(recording),
+        },
+        status=201,
+    )

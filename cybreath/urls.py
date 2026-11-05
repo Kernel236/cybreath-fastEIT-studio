@@ -10,4 +10,5 @@ urlpatterns = [
     path("studies/", views.home, name="home"),
     path("studies/<int:pk>/", views.study, name="study"),
     path("studies/unassigned/", views.unassigned, name="unassigned"),
+    path("recordings/upload/", views.upload, name="upload"),
 ]
