@@ -1,6 +1,7 @@
 """manage.py demo_data: synthetic studies, patients and recordings, to look at the app. Never patient files.
 
     .venv/bin/python manage.py demo_data --user kernel236
+    .venv/bin/python manage.py demo_data --delete          # only delete the demo data
 
 Each run deletes the demo data of the previous run and creates it again; the other data is left alone.
 The demo analyses have fasteit_version "demo": they were not computed, they only give the recordings a state.
@@ -45,9 +46,18 @@ class Command(BaseCommand):
     help = "Create synthetic demo studies, patients and recordings (deleting the demo data of a previous run)."
 
     def add_arguments(self, parser):
-        parser.add_argument("--user", required=True, help="the user who uploads the recordings and leads the studies")
+        parser.add_argument("--user", help="the user who uploads the recordings and leads the studies")
+        parser.add_argument("--delete", action="store_true", help="only delete the demo data, create nothing")
 
     def handle(self, *args, **options):
+        if options["delete"]:
+            with transaction.atomic():
+                delete_demo_data()
+            self.stdout.write(self.style.SUCCESS("Demo data deleted; the other data is left alone."))
+            return
+        if not options["user"]:
+            raise CommandError("Give --user USERNAME to create the demo data, or --delete to delete it.")
+
         User = get_user_model()
         try:
             user = User.objects.get(username=options["user"])

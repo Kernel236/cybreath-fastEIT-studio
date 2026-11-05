@@ -51,3 +51,18 @@ def test_it_leaves_the_real_data_alone(user, study, make_recording):
 def test_an_unknown_user_is_an_error():
     with pytest.raises(CommandError):
         run_demo_data("nobody")
+
+
+def test_delete_removes_only_the_demo_data(user, study, make_recording):
+    make_recording(user, study=study)
+    run_demo_data()
+
+    call_command("demo_data", "--delete", stdout=io.StringIO())
+
+    assert list(Study.objects.values_list("name", flat=True)) == ["SPARK"]
+    assert Recording.objects.count() == 1
+
+
+def test_without_user_or_delete_it_says_what_to_give():
+    with pytest.raises(CommandError, match="--user"):
+        call_command("demo_data", stdout=io.StringIO())
