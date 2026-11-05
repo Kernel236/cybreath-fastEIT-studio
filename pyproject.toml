@@ -1,0 +1,29 @@
+[project]
+name = "cybreath-fasteit-studio"
+version = "0.1.0"
+description = "A web app to analyse EIT studies with the fastEIT library"
+readme = "README.md"
+# Django 6.1 needs Python 3.12 or newer; fastEIT 0.6 supports up to 3.12.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "django>=6.1,<6.2",
+    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.6.0a1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-django>=4.9",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "DJ"]
