@@ -1,7 +1,6 @@
 """The rules that the models and the database enforce."""
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError
 from django.db.models import ProtectedError
@@ -11,33 +10,6 @@ from studies.models import Analysis, Patient, Recording, ResultTable, Segment, S
 
 # Every test here reads or writes the database.
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def user():
-    return get_user_model().objects.create_user(username="riccardo", password="test-password")
-
-
-@pytest.fixture
-def study():
-    return Study.objects.create(name="SPARK")
-
-
-def make_recording(user, study=None, patient=None):
-    # A synthetic Dräger .bin of 5 minutes at 50 Hz: what fastEIT would read from its header.
-    return Recording.objects.create(
-        study=study,
-        patient=patient,
-        uploaded_by=user,
-        filename="P01_T0.bin",
-        vendor="draeger",
-        file_format="bin",
-        analysable=True,
-        fs=50.0,
-        n_frames=15000,
-        duration=300.0,
-        signals=["pressure", "flow", "volume"],
-    )
 
 
 def test_a_person_is_once_in_a_study(user, study):
@@ -68,20 +40,20 @@ def test_the_same_code_can_be_in_two_studies(study):
     assert Patient.objects.filter(code="P01").count() == 2
 
 
-def test_a_new_recording_is_to_segment(user):
+def test_a_new_recording_is_to_segment(user, make_recording):
     recording = make_recording(user)
 
     assert recording.status == Recording.Status.TO_SEGMENT
     assert recording.study is None  # an unassigned file
 
 
-def test_the_patient_of_a_recording_comes_from_its_study(user, study):
+def test_the_patient_of_a_recording_comes_from_its_study(user, study, make_recording):
     patient = Patient.objects.create(study=study, code="P01")
 
     make_recording(user, study=study, patient=patient).full_clean()  # no error
 
 
-def test_a_patient_from_another_study_is_refused(user, study):
+def test_a_patient_from_another_study_is_refused(user, study, make_recording):
     other_study = Study.objects.create(name="Other study")
     patient = Patient.objects.create(study=other_study, code="P01")
     recording = make_recording(user, study=study, patient=patient)
@@ -91,7 +63,7 @@ def test_a_patient_from_another_study_is_refused(user, study):
     assert "patient" in error.value.message_dict
 
 
-def test_the_segments_of_a_recording_come_in_time_order(user):
+def test_the_segments_of_a_recording_come_in_time_order(user, make_recording):
     recording = make_recording(user)
     trial = Segment.objects.create(
         recording=recording, category=Segment.Category.PHASE, start=300, end=1500, label="peep_trial"
@@ -103,14 +75,14 @@ def test_the_segments_of_a_recording_come_in_time_order(user):
     assert list(recording.segments.all()) == [baseline, trial]
 
 
-def test_a_segment_ends_after_it_starts(user):
+def test_a_segment_ends_after_it_starts(user, make_recording):
     recording = make_recording(user)
 
     with pytest.raises(IntegrityError):
         Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=5)
 
 
-def test_a_recording_has_one_analysis(user):
+def test_a_recording_has_one_analysis(user, make_recording):
     recording = make_recording(user)
     Analysis.objects.create(recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now())
 
@@ -118,7 +90,7 @@ def test_a_recording_has_one_analysis(user):
         Analysis.objects.create(recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now())
 
 
-def test_a_result_table_is_once_per_phase_and_name(user):
+def test_a_result_table_is_once_per_phase_and_name(user, make_recording):
     analysis = Analysis.objects.create(
         recording=make_recording(user), fasteit_version="0.6.0a1", processed_at=timezone.now()
     )
@@ -129,7 +101,7 @@ def test_a_result_table_is_once_per_phase_and_name(user):
         ResultTable.objects.create(analysis=analysis, phase="trial", name="breaths", content="patient_id,label\n")
 
 
-def test_an_approval_has_both_who_and_when(user):
+def test_an_approval_has_both_who_and_when(user, make_recording):
     recording = make_recording(user)
 
     with pytest.raises(IntegrityError):
@@ -145,14 +117,14 @@ def test_a_study_with_patients_cannot_be_deleted(study):
         study.delete()
 
 
-def test_a_user_who_uploaded_files_cannot_be_deleted(user):
+def test_a_user_who_uploaded_files_cannot_be_deleted(user, make_recording):
     make_recording(user)
 
     with pytest.raises(ProtectedError):
         user.delete()
 
 
-def test_deleting_a_recording_deletes_its_segments_and_results(user):
+def test_deleting_a_recording_deletes_its_segments_and_results(user, make_recording):
     recording = make_recording(user)
     Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=12)
     analysis = Analysis.objects.create(recording=recording, fasteit_version="0.6.0a1", processed_at=timezone.now())
@@ -165,7 +137,7 @@ def test_deleting_a_recording_deletes_its_segments_and_results(user):
     assert ResultTable.objects.count() == 0
 
 
-def test_a_patient_without_a_study_is_refused(user, study):
+def test_a_patient_without_a_study_is_refused(user, study, make_recording):
     patient = Patient.objects.create(study=study, code="P01")
     recording = make_recording(user, study=None, patient=patient)
 
@@ -174,7 +146,7 @@ def test_a_patient_without_a_study_is_refused(user, study):
     assert "patient" in error.value.message_dict
 
 
-def test_a_segment_cannot_be_empty(user):
+def test_a_segment_cannot_be_empty(user, make_recording):
     recording = make_recording(user)
 
     with pytest.raises(IntegrityError):
