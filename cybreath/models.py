@@ -151,10 +151,14 @@ class Recording(models.Model):
 
     def can_be_deleted_by(self, user):
         """Deleting takes the segments and the results with it: only who uploaded the file, the lead of the study
-        and the administrator. Any member of the study can change the information."""
+        and the administrator. The same rule for moving it to another study. Any member can change the rest."""
         if user.is_superuser or self.uploaded_by_id == user.pk:
             return True
-        return self.study is not None and self.study.memberships.filter(user=user, role="lead").exists()
+        lead = StudyMembership.Role.LEAD
+        return (
+            self.study_id is not None
+            and StudyMembership.objects.filter(study_id=self.study_id, user=user, role=lead).exists()
+        )
 
 
 @receiver(post_delete, sender=Recording)

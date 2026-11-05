@@ -64,11 +64,18 @@ class RecordingForm(forms.ModelForm):
             "tidal_volume_ml": "Only if the file has no tidal volume: if typed, fastEIT uses it instead.",
         }
 
-    def __init__(self, *args, user, **kwargs):
+    def __init__(self, *args, user, can_move, **kwargs):
         super().__init__(*args, **kwargs)
         visible = Study.objects.visible_to(user)
         self.fields["study"].queryset = visible
         self.fields["study"].empty_label = "Unassigned files"
+        if not can_move:
+            # Moving a recording takes it out of its study, like deleting it: the same people can do it.
+            # A disabled field ignores what the browser sends for it, even if someone forces a value.
+            self.fields["study"].disabled = True
+            self.fields[
+                "study"
+            ].help_text = "Only who uploaded the file, the lead of the study and the administrator can move it."
         self.fields["patient"].queryset = Patient.objects.filter(study__in=visible).select_related("study")
         self.fields["patient"].label_from_instance = lambda patient: f"{patient.study.name}: {patient.code}"
 

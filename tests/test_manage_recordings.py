@@ -140,6 +140,51 @@ def test_the_recording_of_another_study_is_not_found(client, member, make_record
     assert client.get(f"/recordings/{recording.pk}/").status_code == 404
 
 
+# Move to another study: the same rule as deleting
+
+
+def test_a_member_renames_the_recording_of_a_colleague(client, member, colleague, study, make_recording):
+    recording = make_recording(colleague, study=study)
+
+    client.post(f"/recordings/{recording.pk}/", form_data(recording, filename="renamed.bin", label="T1"))
+
+    recording.refresh_from_db()
+    assert (recording.filename, recording.label) == ("renamed.bin", "T1")
+
+
+def test_a_member_cannot_move_the_recording_of_a_colleague(client, member, colleague, study, make_recording):
+    led_study = Study.objects.create(name="I-RESP")
+    StudyMembership.objects.create(study=led_study, user=member, role=StudyMembership.Role.LEAD)
+    recording = make_recording(colleague, study=study)
+
+    client.post(f"/recordings/{recording.pk}/", form_data(recording, study=led_study.pk))
+    client.post(f"/recordings/{recording.pk}/", form_data(recording, study=""))  # to the unassigned files
+
+    recording.refresh_from_db()
+    assert recording.study == study  # the disabled field ignores what was sent
+
+
+def test_the_lead_moves_the_recording_of_a_colleague(client, member, colleague, study, make_recording):
+    StudyMembership.objects.filter(user=member).update(role=StudyMembership.Role.LEAD)
+    recording = make_recording(colleague, study=study)
+
+    client.post(f"/recordings/{recording.pk}/", form_data(recording, study=""))
+
+    recording.refresh_from_db()
+    assert recording.study is None
+
+
+def test_who_uploaded_the_file_moves_it(client, member, study, make_recording):
+    other_study = Study.objects.create(name="I-RESP")
+    StudyMembership.objects.create(study=other_study, user=member)
+    recording = make_recording(member, study=study)
+
+    client.post(f"/recordings/{recording.pk}/", form_data(recording, study=other_study.pk))
+
+    recording.refresh_from_db()
+    assert recording.study == other_study
+
+
 # Delete
 
 

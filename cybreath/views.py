@@ -117,7 +117,10 @@ def back_to_table(recording):
 def edit_recording(request, pk):
     """The information of a recording: name, study, patient, label and the rest. Any member of its study."""
     recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
-    form = RecordingForm(request.POST or None, instance=recording, user=request.user)
+    # Decided on the recording as it is saved, before the form changes it: moving it to another study, or to the
+    # unassigned files, needs the same rights as deleting it.
+    can_delete = recording.can_be_deleted_by(request.user)
+    form = RecordingForm(request.POST or None, instance=recording, user=request.user, can_move=can_delete)
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
@@ -127,7 +130,7 @@ def edit_recording(request, pk):
         "recording": recording,
         "form": form,
         "missing": missing_inputs(recording),
-        "can_delete": recording.can_be_deleted_by(request.user),
+        "can_delete": can_delete,
     }
     return render(request, "cybreath/edit_recording.html", context)
 
