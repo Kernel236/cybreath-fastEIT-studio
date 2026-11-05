@@ -12,8 +12,8 @@ def test_system_check_passes():
 
 
 def test_admin_sends_anonymous_user_to_login(client):
-    # The request goes through the middleware, the URLconf and the admin view,
-    # which redirects a user who is not logged in to the login page.
+    # LoginRequiredMiddleware stops the request before the admin view. The admin gives its views
+    # their own login_url, so the visitor goes to the admin login page; the session is the same.
     response = client.get("/admin/")
 
     assert response.status_code == 302
