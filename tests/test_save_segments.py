@@ -5,8 +5,9 @@ import json
 import pytest
 from django.test import Client
 from django.urls import reverse
+from django.utils import timezone
 
-from cybreath.models import Segment, Study
+from cybreath.models import Analysis, Recording, Segment, Study
 
 pytestmark = pytest.mark.django_db
 
@@ -169,3 +170,39 @@ def test_saving_without_login_redirects_to_the_login(recording):
 
 def test_get_is_not_allowed(client, recording):
     assert client.get(reverse("cybreath:save_segments", args=[recording.pk])).status_code == 405
+
+
+def approve(recording, user):
+    """As if the recording had been processed and approved (lessons 9 and 10)."""
+    Recording.objects.filter(pk=recording.pk).update(status=Recording.Status.APPROVED)
+    now = timezone.now()
+    Analysis.objects.create(
+        recording=recording, fasteit_version="0.7.0a1", processed_at=now, approved_by=user, approved_at=now
+    )
+
+
+def test_changing_the_segments_of_an_approved_recording_withdraws_its_approval(client, recording, member):
+    post(client, recording, [TRIAL])
+    approve(recording, member)
+
+    assert post(client, recording, [TRIAL, COUGH]).status_code == 200
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert (recording.analysis.approved_by, recording.analysis.approved_at) == (None, None)
+
+
+def test_saving_the_same_segments_again_keeps_the_approval(client, recording, member):
+    post(client, recording, [COUGH, TRIAL])
+    approve(recording, member)
+
+    post(client, recording, [TRIAL, COUGH])  # the same list, in another order
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.APPROVED
+    assert recording.analysis.approved_by == member
+
+
+def test_a_recording_to_segment_stays_to_segment(client, recording):
+    post(client, recording, [TRIAL])
+    recording.refresh_from_db()
+
+    assert recording.status == Recording.Status.TO_SEGMENT

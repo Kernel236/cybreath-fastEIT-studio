@@ -161,6 +161,14 @@ class Recording(models.Model):
         if self.patient is not None and self.patient.study_id != self.study_id:
             raise ValidationError({"patient": "The patient belongs to another study."})
 
+    def withdraw_approval(self):
+        """An input of the analysis changed (information or segments): a processed recording goes back to
+        "To review" and its approval is withdrawn. The caller saves the recording.
+        """
+        if self.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED):
+            self.status = Recording.Status.TO_REVIEW
+            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+
     def can_be_deleted_by(self, user):
         """Whether the user can delete this recording, or move it to another study (the rule: deletable_by).
 

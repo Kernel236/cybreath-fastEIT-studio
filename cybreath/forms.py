@@ -6,7 +6,7 @@ from pathlib import Path
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
-from .models import Analysis, Patient, Recording, Segment, Study
+from .models import Patient, Recording, Segment, Study
 
 # The files fastEIT can open: Dräger .bin (and .eit, kept but not analysable), Timpel .csv, .txt and .asc.
 EIT_EXTENSIONS = {".bin", ".eit", ".csv", ".txt", ".asc"}
@@ -113,10 +113,8 @@ class RecordingForm(forms.ModelForm):
         if code:
             # An existing code of the study is reused: the same patient is never written twice.
             recording.patient, _ = Patient.objects.get_or_create(study=recording.study, code=code)
-        processed = recording.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED)
-        if processed and (ANALYSIS_FIELDS.intersection(self.changed_data) or code):
-            recording.status = Recording.Status.TO_REVIEW
-            Analysis.objects.filter(recording=recording).update(approved_by=None, approved_at=None)
+        if ANALYSIS_FIELDS.intersection(self.changed_data) or code:
+            recording.withdraw_approval()
         return super().save(commit)
 
 

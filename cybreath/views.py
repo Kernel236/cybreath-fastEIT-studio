@@ -340,7 +340,13 @@ def save_segments(request, pk):
     if errors:
         return JsonResponse({"errors": errors}, status=400)
 
+    fields = ("category", "label", "phase_name", "start", "end")
+    before = sorted(recording.segments.filter(category__in=DRAWN_CATEGORIES).values_list(*fields))
+    after = sorted(tuple(form.cleaned_data[name] for name in fields) for form in forms)
     with transaction.atomic():  # all or nothing: the page never finds half a list
+        if after != before:  # new segments: an approved analysis no longer matches them
+            recording.withdraw_approval()
+            recording.save(update_fields=["status"])
         recording.segments.filter(category__in=DRAWN_CATEGORIES).delete()
         for form in forms:
             segment = form.save(commit=False)
