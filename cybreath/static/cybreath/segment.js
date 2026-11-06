@@ -526,19 +526,21 @@ for (const tab of tabs) {
 async function start() {
   render();
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
+  let answer = {};
   try {
-    const response = await fetch(data.urls.signals);
-    const answer = await response.json();
-    if (!response.ok) throw new Error(answer.error || "The signals could not be loaded.");
-    state.signals = answer;
-  } catch (error) {
+    answer = await (await fetch(data.urls.signals)).json();
+  } catch {
+    // no connection, or an answer that is not JSON (the login page, after a long pause): the message below
+  }
+  if (!answer.signals) {
     const message = document.createElement("p");
     message.className = "problem";
-    message.textContent = error.message;
+    message.textContent = answer.error || "The signals could not be loaded: reload the page.";
     timelineEl.replaceChildren(message);
     for (const button of toolButtons) button.disabled = true;
     return;
   }
+  state.signals = answer;
   await drawTimeline();
   await drawOverview();
   timelineEl.on("plotly_relayout", afterRelayout);
