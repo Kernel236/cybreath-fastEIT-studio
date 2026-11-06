@@ -1,8 +1,21 @@
 // The Segment page: the timeline of a recording, with its phases and exclusions. Drawn with Plotly.js (a static
 // file, no CDN). The data come from the page (json_script "segment-data") and from the JSON views of the app;
 // the rules that need no browser are in segment_rules.js. Times are seconds from the start of the file.
+// Every change is saved at once: the whole list goes to the server, which checks it again and keeps it.
 
-import { cutZones, formatTime, frameIndex } from "./segment_rules.js";
+import {
+  SaveQueue,
+  clampToFile,
+  cutZones,
+  formatTime,
+  frameIndex,
+  overlappingPhases,
+  parseTime,
+  saveOutcome,
+  segmentKind,
+  segmentTitle,
+  summaryText,
+} from "./segment_rules.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
 const Plotly = window.Plotly;
@@ -32,16 +45,26 @@ const NAMES = {
 const LANE = [0.92, 1]; // the band of the segments, at the top of the timeline (a fraction of its height)
 const FONT = { family: css.getPropertyValue("--sans"), size: 12, color: COLOURS.ink };
 
-const timelineEl = document.getElementById("timeline");
-const overviewEl = document.getElementById("overview");
-const frameEl = document.getElementById("frame-image");
+const $ = (id) => document.getElementById(id);
+const timelineEl = $("timeline");
+const overviewEl = $("overview");
+const frameEl = $("frame-image");
+
+// Only the fields the server keeps: what the page draws and sends back.
+const plain = ({ category, label, phase_name, start, end }) => ({ category, label, phase_name, start, end });
 
 const state = {
-  segments: data.segments.map(({ category, label, phase_name, start, end }) => ({ category, label, phase_name, start, end })),
-  selected: null, // the segment chosen in the list or on the timeline
+  segments: data.segments.map(plain),
+  saved: data.segments.map(plain), // the last list the server kept: the page goes back to it if a save is refused
+  selected: null, // the segment chosen in the list or in the band of the timeline
+  tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
+  laneShape: -1, // the index of the shape of the selected segment, the one that can be dragged
   cursor: 0,
   signals: null, // {time, signals: [{name, unit, values}]}
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// The timeline
 
 // The time axis: ticks as mm:ss, about ten of them, recomputed at every zoom.
 const STEPS = [0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
@@ -55,7 +78,7 @@ function timeTicks([from, to]) {
 }
 
 // The shapes drawn over the signals: what is cut, what is excluded (with the margin of fastEIT), the segments in
-// their band at the top, and the cursor. The selected segment can be dragged in the band.
+// their band at the top, and the cursor. Only the selected segment can be dragged, in the band.
 function shapes() {
   const all = [];
   const band = (x0, x1, y0, y1, fill, extra = {}) => ({
@@ -70,15 +93,18 @@ function shapes() {
     all.push(band(s.start - data.margin, s.start, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.15)"));
     all.push(band(s.end, s.end + data.margin, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.15)"));
   }
-  for (const s of state.segments) {
+  state.laneShape = -1;
+  // The phases first, the exclusions over them.
+  for (const s of [...state.segments].sort((a, b) => (a.category === "phase" ? -1 : 0) - (b.category === "phase" ? -1 : 0))) {
     const isPhase = s.category === "phase";
     const line = isPhase ? COLOURS[s.label] : COLOURS.excluded;
     const chosen = s === state.selected;
+    if (chosen) state.laneShape = all.length;
     all.push(
       band(s.start, s.end, isPhase ? LANE[0] : LANE[0] + 0.015, LANE[1], isPhase ? `${line}55` : `${line}aa`, {
-        line: { color: line, width: chosen ? 3 : 1 },
+        line: { color: chosen ? COLOURS.ink : line, width: chosen ? 2.5 : 1 },
         editable: chosen,
-        label: { text: isPhase ? s.phase_name || s.label.replace("_", " ") : s.label, font: { size: 11 }, textposition: "middle left" },
+        label: { text: segmentTitle(s), font: { size: 11 }, textposition: "middle left" },
       }),
     );
   }
@@ -98,6 +124,7 @@ function drawTimeline() {
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
     dragmode: "pan",
+    selectdirection: "h",
     hovermode: "x unified",
     showlegend: false,
     shapes: shapes(),
@@ -138,7 +165,6 @@ function drawTimeline() {
 }
 
 function drawOverview() {
-  const global = state.signals.signals[0];
   const layout = {
     height: 72,
     margin: { l: 78, r: 12, t: 2, b: 2 },
@@ -151,6 +177,7 @@ function drawOverview() {
     showlegend: false,
     shapes: [overviewWindow([0, data.duration])],
   };
+  const global = state.signals.signals[0];
   const trace = { type: "scattergl", mode: "lines", x: state.signals.time, y: global.values, line: { color: COLOURS.ink, width: 0.6 }, hoverinfo: "none" };
   return Plotly.newPlot(overviewEl, [trace], layout, { displayModeBar: false, responsive: true });
 }
@@ -159,9 +186,7 @@ function overviewWindow([from, to]) {
   return { type: "rect", xref: "x", yref: "paper", x0: from, x1: to, y0: 0, y1: 1, line: { color: COLOURS.tidal, width: 1.5 }, fillcolor: "rgba(57, 135, 229, 0.08)" };
 }
 
-function visibleRange() {
-  return timelineEl.layout.xaxis.range.map(Number);
-}
+const visibleRange = () => timelineEl.layout.xaxis.range.map(Number);
 
 function zoomTo(from, to) {
   const length = Math.min(to - from, data.duration);
@@ -169,20 +194,41 @@ function zoomTo(from, to) {
   Plotly.relayout(timelineEl, { "xaxis.range": [start, start + length] });
 }
 
-function followZoom(event) {
-  const zoomed = "xaxis.range[0]" in event || "xaxis.range" in event || "xaxis.autorange" in event;
-  if (!zoomed) return;
-  const range = visibleRange();
-  const ticks = timeTicks(range); // a relayout of the ticks only: it does not come back here as a zoom
-  Plotly.relayout(timelineEl, { "xaxis.tickvals": ticks.tickvals, "xaxis.ticktext": ticks.ticktext });
-  Plotly.relayout(overviewEl, { shapes: [overviewWindow(range)] });
+// After a zoom: new ticks, and the window of the overview. After a drag of the selected segment: its new times.
+function afterRelayout(event) {
+  if ("xaxis.range[0]" in event || "xaxis.range" in event || "xaxis.autorange" in event) {
+    const range = visibleRange();
+    const ticks = timeTicks(range); // a relayout of the ticks only: it does not come back here as a zoom
+    Plotly.relayout(timelineEl, { "xaxis.tickvals": ticks.tickvals, "xaxis.ticktext": ticks.ticktext });
+    Plotly.relayout(overviewEl, { shapes: [overviewWindow(range)] });
+  }
+  // Only a drag by the user names one shape; a redraw by the page sends "shapes" and is ignored (no loop).
+  const dragged = `shapes[${state.laneShape}].x0` in event || `shapes[${state.laneShape}].x1` in event;
+  if (state.selected && state.laneShape >= 0 && dragged) {
+    const shape = timelineEl.layout.shapes[state.laneShape];
+    const [start, end] = [Number(shape.x0), Number(shape.x1)];
+    if (round(start) !== state.selected.start || round(end) !== state.selected.end) changeTimes(state.selected, start, end);
+  }
 }
 
-export function redrawShapes() {
-  return Plotly.relayout(timelineEl, { shapes: shapes() });
+const redrawShapes = () => Plotly.relayout(timelineEl, { shapes: shapes() });
+
+// A click in the band of the segments chooses the segment there (an exclusion before the phase under it); a click
+// on the signals moves the cursor. Plotly reports clicks on the signals only, so the band is found from the pixels.
+function clickInBand(event) {
+  const layout = timelineEl._fullLayout;
+  if (!layout || state.tool) return;
+  const box = timelineEl.getBoundingClientRect();
+  const y = event.clientY - box.top - layout._size.t;
+  if (y < 0 || y > (1 - LANE[0]) * layout._size.h) return; // not in the band
+  const time = layout.xaxis.p2d(event.clientX - box.left - layout._size.l);
+  const here = state.segments.filter((s) => s.start <= time && time <= s.end);
+  select(here.find((s) => s.category === "exclusion") ?? here[0] ?? null);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
 // The image at the cursor: asked to the server at every click (one image, about 8 KB).
+
 let frameRequest = null;
 
 async function showFrame(time) {
@@ -197,7 +243,7 @@ async function showFrame(time) {
   } catch {
     return; // a newer click, or no connection: the old image stays
   }
-  document.getElementById("frame-time").textContent = `· ${formatTime(image.time)}`;
+  $("frame-time").textContent = `· ${formatTime(image.time)}`;
   const note = (text, x, y) => ({ text, x, y, xref: "paper", yref: "paper", showarrow: false, font: { size: 10, color: COLOURS.ink } });
   Plotly.react(
     frameEl,
@@ -213,13 +259,243 @@ async function showFrame(time) {
   );
 }
 
-export function moveCursor(time) {
+function moveCursor(time) {
   state.cursor = Math.min(Math.max(0, time), data.duration);
   redrawShapes();
   showFrame(state.cursor);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Creating, choosing, changing and deleting segments
+
+const toolButtons = [...document.querySelectorAll(".segment-tools [data-kind]")];
+const toolMessage = $("tool-message");
+const HINT = toolMessage.textContent;
+
+function say(text, problem = false) {
+  toolMessage.textContent = text;
+  toolMessage.classList.toggle("problem", problem);
+}
+
+// A button chooses the kind of the next segment; the next drag on the timeline draws it. The same button again stops.
+function chooseTool(kind) {
+  state.tool = state.tool === kind ? null : kind;
+  for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.kind === state.tool));
+  Plotly.relayout(timelineEl, { dragmode: state.tool ? "select" : "pan" });
+  say(state.tool ? "Drag on the timeline to draw it. Press the button again to stop." : HINT);
+}
+
+const round = (seconds) => Math.round(seconds * 100) / 100;
+
+function drawn(event) {
+  Plotly.relayout(timelineEl, { selections: [] }); // the grey box of the selection goes away
+  if (!state.tool || !event?.range?.x) return;
+  const [start, end] = clampToFile(...event.range.x.map(Number), data.duration).map(round);
+  const kind = state.tool;
+  chooseTool(kind); // back to moving the timeline
+  if (end - start < 0.1) return;
+  const segment = kind === "exclusion"
+    ? { category: "exclusion", label: "", phase_name: "", start, end }
+    : { category: "phase", label: kind, phase_name: "", start, end };
+  if (segment.category === "phase" && overlappingPhases([...state.segments, segment])) {
+    say("A phase cannot overlap another phase: they would count the same breaths twice.", true);
+    return;
+  }
+  state.segments.push(segment);
+  select(segment);
+  changed();
+}
+
+function select(segment) {
+  state.selected = segment;
+  render();
+}
+
+// New times for a segment (from the fields or from a drag): kept only if they make sense.
+function changeTimes(segment, start, end) {
+  [start, end] = clampToFile(start, end, data.duration).map(round);
+  const moved = { ...segment, start, end };
+  const others = state.segments.filter((s) => s !== segment);
+  if (end - start < 0.1) {
+    say("A segment must last at least 0.1 s.", true);
+  } else if (moved.category === "phase" && overlappingPhases([...others, moved])) {
+    say("A phase cannot overlap another phase: they would count the same breaths twice.", true);
+  } else {
+    Object.assign(segment, { start, end });
+    say(HINT);
+    changed();
+    return;
+  }
+  render(); // the segment goes back where it was
+}
+
+const editor = {
+  box: $("segment-editor"),
+  name: $("editor-name"),
+  type: $("editor-type"),
+  typeLabel: $("editor-type-label"),
+  start: $("editor-start"),
+  end: $("editor-end"),
+};
+
+editor.name.addEventListener("change", () => {
+  const s = state.selected;
+  const name = editor.name.value.trim();
+  if (s.category === "phase") s.phase_name = name;
+  else s.label = name;
+  changed();
+});
+
+editor.type.addEventListener("change", () => {
+  state.selected.label = editor.type.value;
+  changed();
+});
+
+for (const field of [editor.start, editor.end]) {
+  field.addEventListener("change", () => {
+    const start = parseTime(editor.start.value);
+    const end = parseTime(editor.end.value);
+    for (const [input, value] of [[editor.start, start], [editor.end, end]]) {
+      input.setAttribute("aria-invalid", String(value === null || value > data.duration));
+    }
+    if (start === null || end === null || end > data.duration) {
+      say(`Write a time as mm:ss.s (e.g. 01:30.0), within the file (${formatTime(data.duration)}).`, true);
+      return;
+    }
+    if (end <= start) {
+      say("A segment must end after it starts.", true);
+      return;
+    }
+    changeTimes(state.selected, start, end);
+  });
+}
+
+$("editor-delete").addEventListener("click", () => {
+  state.segments = state.segments.filter((s) => s !== state.selected);
+  state.selected = null;
+  changed();
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The panel, the bar at the bottom, and the timeline: all drawn again from the state after every change
+
+function render() {
+  state.segments.sort((a, b) => a.start - b.start);
+  $("segment-count").textContent = state.segments.length;
+
+  const list = $("segment-list");
+  list.replaceChildren(
+    ...state.segments.map((s) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(s === state.selected));
+      const swatch = document.createElement("span");
+      swatch.className = `swatch ${s.category === "phase" ? s.label : "exclusion"}`;
+      const title = document.createElement("b");
+      title.textContent = segmentTitle(s); // a name typed by a user is text, never HTML
+      const rest = document.createTextNode(` · ${segmentKind(s)} · ${formatTime(s.start)} - ${formatTime(s.end)}`);
+      button.append(swatch, title, rest);
+      button.addEventListener("click", () => select(s === state.selected ? null : s));
+      const item = document.createElement("li");
+      item.append(button);
+      return item;
+    }),
+  );
+
+  const s = state.selected;
+  editor.box.hidden = !s;
+  if (s) {
+    const isPhase = s.category === "phase";
+    editor.name.value = isPhase ? s.phase_name : s.label;
+    editor.name.placeholder = isPhase ? segmentKind(s).replace(" phase", "") : "e.g. cough";
+    editor.type.hidden = editor.typeLabel.hidden = !isPhase;
+    editor.type.value = isPhase ? s.label : "tidal";
+    editor.start.value = formatTime(s.start);
+    editor.end.value = formatTime(s.end);
+    editor.start.removeAttribute("aria-invalid");
+    editor.end.removeAttribute("aria-invalid");
+  }
+
+  $("process-summary").textContent = summaryText(state.segments, data.missing);
+  const hasPhase = state.segments.some((x) => x.category === "phase");
+  $("process-button").title = hasPhase ? "Processing comes in the next step of the app." : "Add a phase first.";
+
+  if (state.signals) redrawShapes();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Saving: at every change, one save at a time (SaveQueue), the newest list last
+
+const saveState = $("save-state");
+const csrfToken = document.querySelector("#information-tab [name=csrfmiddlewaretoken]").value;
+
+function showSave(text, problem = false) {
+  saveState.textContent = text;
+  saveState.classList.toggle("problem", problem);
+}
+
+async function send(segments) {
+  showSave("Saving...");
+  let response;
+  try {
+    response = await fetch(data.urls.save, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+      body: JSON.stringify({ segments }),
+      credentials: "same-origin",
+    });
+  } catch {
+    showSave("Not saved: no connection to the server.", true);
+    return;
+  }
+  const outcome = saveOutcome(response);
+  if (outcome === "saved") {
+    state.saved = (await response.json()).segments.map(plain);
+    showSave("✓ saved");
+  } else if (outcome === "refused") {
+    const answer = await response.json().catch(() => ({ errors: [] }));
+    showSave(`Not saved: ${answer.errors.join(" ")}`, true);
+    queue.waiting = null; // the lists after the refused one are dropped with it
+    state.segments = state.saved.map(plain);
+    state.selected = null;
+    render();
+  } else if (outcome === "signed-out") {
+    showSave("Signed out, or the page is old: reload it. The last change was not saved.", true);
+  } else {
+    showSave(`Not saved: the server answered ${response.status}.`, true);
+  }
+}
+
+const queue = new SaveQueue(send);
+
+function changed() {
+  render();
+  queue.push(state.segments.map(plain));
+}
+
+window.addEventListener("beforeunload", (event) => {
+  if (queue.busy) event.preventDefault(); // a save is on its way: the browser asks before leaving
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The tabs of the panel: Segments and Information
+
+const tabs = [...document.querySelectorAll("#panel-tabs [role=tab]")];
+for (const tab of tabs) {
+  tab.addEventListener("click", () => {
+    for (const other of tabs) {
+      const open = other === tab;
+      other.setAttribute("aria-selected", String(open));
+      $(other.getAttribute("aria-controls")).hidden = !open;
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
 async function start() {
+  render();
+  for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
   try {
     const response = await fetch(data.urls.signals);
     const answer = await response.json();
@@ -230,14 +506,17 @@ async function start() {
     message.className = "problem";
     message.textContent = error.message;
     timelineEl.replaceChildren(message);
+    for (const button of toolButtons) button.disabled = true;
     return;
   }
   await drawTimeline();
   await drawOverview();
-  timelineEl.on("plotly_relayout", followZoom);
+  timelineEl.on("plotly_relayout", afterRelayout);
   timelineEl.on("plotly_click", (event) => moveCursor(event.points[0].x));
+  timelineEl.on("plotly_selected", drawn);
+  timelineEl.addEventListener("click", clickInBand);
   overviewEl.on("plotly_selected", (event) => {
-    if (event?.range) zoomTo(...event.range.x);
+    if (event?.range) zoomTo(...event.range.x.map(Number));
     Plotly.relayout(overviewEl, { selections: [] });
   });
   overviewEl.on("plotly_click", (event) => {
@@ -247,5 +526,4 @@ async function start() {
   showFrame(0);
 }
 
-export { state, data };
 start();

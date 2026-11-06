@@ -316,7 +316,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .segment-editor label { margin: 0; font-weight: 400; color: var(--muted); }
 .segment-editor input, .segment-editor select { padding: 0.25rem 0.45rem; font-variant-numeric: tabular-nums; }
 .segment-editor input[aria-invalid="true"] { border-color: var(--danger); background: #fbeceb; }
-.segment-editor #editor-delete { grid-column: 4; justify-self: end; }
+.segment-editor #editor-name, .segment-editor #editor-type { grid-column: 2 / -1; }  /* a row each; Start and End share one */
+.segment-editor #editor-delete { grid-column: 1 / -1; justify-self: end; }
 .segment-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
 .segment-tools button[aria-pressed="true"] { border-color: var(--used); background: #eef4fc; }
 #tool-message.problem { color: var(--danger); }
