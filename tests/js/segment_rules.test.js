@@ -8,10 +8,12 @@ import {
   SaveQueue,
   clampToFile,
   cutZones,
+  fieldTime,
   formatTime,
   frameIndex,
   overlappingPhases,
   parseTime,
+  plotlyText,
   saveOutcome,
   segmentKind,
   segmentTitle,
@@ -125,4 +127,18 @@ test("the answer of the server becomes what the page says", () => {
   assert.equal(saveOutcome({ redirected: false, status: 403, ok: false }), "signed-out"); // an old CSRF token
   assert.equal(saveOutcome({ redirected: false, status: 400, ok: false }), "refused");
   assert.equal(saveOutcome({ redirected: false, status: 500, ok: false }), "failed");
+});
+
+test("a time typed in a field stays inside the file", () => {
+  assert.equal(fieldTime("01:30.0", 594.06), 90);
+  assert.equal(fieldTime("09:54.1", 594.06), 594.06); // the end of the file, as the field shows it (a tenth)
+  assert.equal(fieldTime("09:54.2", 594.06), null);
+  assert.equal(fieldTime("abc", 594.06), null);
+});
+
+test("a name drawn by Plotly is text, not HTML", () => {
+  assert.equal(
+    plotlyText('<a href="https://evil.example">cough</a> & co'),
+    '&lt;a href="https://evil.example"&gt;cough&lt;/a&gt; &amp; co',
+  );
 });

@@ -7,10 +7,11 @@ import {
   SaveQueue,
   clampToFile,
   cutZones,
+  fieldTime,
   formatTime,
   frameIndex,
   overlappingPhases,
-  parseTime,
+  plotlyText,
   saveOutcome,
   segmentKind,
   segmentTitle,
@@ -59,6 +60,7 @@ const state = {
   segments: data.segments.map(plain),
   saved: data.segments.map(plain), // the last list the server kept: the page goes back to it if a save is refused
   selected: null, // the segment chosen in the list or in the band of the timeline
+  unsaved: false, // a change the server has not kept yet: the browser asks before the page is left
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
   laneShape: -1, // the index of the shape of the selected segment, the one that can be dragged
   cursor: 0,
@@ -109,7 +111,7 @@ function shapes() {
       band(s.start, s.end, isPhase ? LANE[0] : LANE[0] + 0.015, LANE[1], isPhase ? `${line}55` : `${line}aa`, {
         line: { color: chosen ? COLOURS.ink : line, width: chosen ? 2.5 : 1 },
         editable: chosen,
-        label: { text: segmentTitle(s), font: { size: 11 }, textposition: "middle left" },
+        label: { text: plotlyText(segmentTitle(s)), font: { size: 11 }, textposition: "middle left" },
       }),
     );
   }
@@ -380,22 +382,30 @@ editor.type.addEventListener("change", () => {
   changed();
 });
 
-for (const field of [editor.start, editor.end]) {
+// Only the field that changed is read: the other time stays as it is (the fields show a tenth of a second only).
+for (const [field, which] of [[editor.start, "start"], [editor.end, "end"]]) {
   field.addEventListener("change", () => {
-    const start = parseTime(editor.start.value);
-    const end = parseTime(editor.end.value);
-    for (const [input, value] of [[editor.start, start], [editor.end, end]]) {
-      input.setAttribute("aria-invalid", String(value === null || value > data.duration));
-    }
-    if (start === null || end === null || end > data.duration) {
+    const value = fieldTime(field.value, data.duration);
+    field.setAttribute("aria-invalid", String(value === null));
+    if (value === null) {
       say(`Write a time as mm:ss.s (e.g. 01:30.0), within the file (${formatTime(data.duration)}).`, true);
       return;
     }
+    const s = state.selected;
+    const [start, end] = which === "start" ? [value, s.end] : [s.start, value];
     if (end <= start) {
+      field.setAttribute("aria-invalid", "true");
       say("A segment must end after it starts.", true);
       return;
     }
-    changeTimes(state.selected, start, end);
+    changeTimes(s, start, end);
+  });
+}
+
+// Typing that is not finished yet (no Enter, no click elsewhere) is not saved: the browser asks before leaving.
+for (const field of [editor.name, editor.start, editor.end]) {
+  field.addEventListener("input", () => {
+    state.unsaved = true;
   });
 }
 
@@ -482,12 +492,14 @@ async function send(segments) {
   if (outcome === "saved") {
     state.saved = (await response.json()).segments.map(plain);
     showSave("✓ saved");
+    if (queue.waiting === null) state.unsaved = false; // no newer list waits: the server has everything
   } else if (outcome === "refused") {
     const answer = await response.json().catch(() => ({ errors: [] }));
     showSave(`Not saved: ${answer.errors.join(" ")}`, true);
     queue.waiting = null; // the lists after the refused one are dropped with it
     state.segments = state.saved.map(plain);
     state.selected = null;
+    state.unsaved = false;
     render();
   } else if (outcome === "signed-out") {
     showSave("Signed out, or the page is old: reload it. The last change was not saved.", true);
@@ -499,12 +511,14 @@ async function send(segments) {
 const queue = new SaveQueue(send);
 
 function changed() {
+  state.unsaved = true;
   render();
   queue.push(state.segments.map(plain));
 }
 
 window.addEventListener("beforeunload", (event) => {
-  if (queue.busy) event.preventDefault(); // a save is on its way: the browser asks before leaving
+  // A save on its way, a save that failed, or typing not finished: the browser asks before leaving.
+  if (queue.busy || state.unsaved) event.preventDefault();
 });
 
 // ---------------------------------------------------------------------------------------------------------------

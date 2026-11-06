@@ -20,6 +20,21 @@ export function parseTime(text) {
   return /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : null;
 }
 
+/**
+ * A time typed in a field of the editor, inside the file; null if it is not a time or is past the end.
+ * The fields show a tenth of a second: the end of the file as the field writes it (594.1 for 594.06) is the end.
+ */
+export function fieldTime(text, duration) {
+  const value = parseTime(text);
+  if (value === null || value <= duration) return value;
+  return value - duration <= 0.05 + 1e-9 ? duration : null;
+}
+
+/** A name typed by a user, made safe for Plotly, which reads < > & in its texts as a kind of HTML. */
+export function plotlyText(text) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 /** A dragged range, in order and inside the file. */
 export function clampToFile(start, end, duration) {
   return [Math.max(0, Math.min(start, end)), Math.min(duration, Math.max(start, end))];
