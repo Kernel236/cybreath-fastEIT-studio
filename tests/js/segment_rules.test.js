@@ -25,7 +25,7 @@ test("times are written as mm:ss.s", () => {
   assert.equal(formatTime(90), "01:30.0");
   assert.equal(formatTime(612), "10:12.0");
   assert.equal(formatTime(0), "00:00.0");
-  assert.equal(formatTime(89.96), "01:30.0"); // rounded to a tenth before splitting
+  assert.equal(formatTime(119.96), "02:00.0"); // rounded to a tenth before splitting, not "01:60.0"
 });
 
 test("times are read as mm:ss.s or as seconds", () => {

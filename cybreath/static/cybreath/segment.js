@@ -52,6 +52,8 @@ const frameEl = $("frame-image");
 
 // Only the fields the server keeps: what the page draws and sends back.
 const plain = ({ category, label, phase_name, start, end }) => ({ category, label, phase_name, start, end });
+// The times of the segments are kept to a hundredth of a second.
+const round = (seconds) => Math.round(seconds * 100) / 100;
 
 const state = {
   segments: data.segments.map(plain),
@@ -87,15 +89,18 @@ function shapes() {
   for (const [from, to] of cutZones(state.segments, data.duration)) {
     all.push(band(from, to, 0, LANE[1], "rgba(110, 118, 128, 0.20)"));
   }
+  const underLane = LANE[0] - 0.01; // the exclusions cover the signals, not the band of the segments
   for (const s of state.segments) {
     if (s.category !== "exclusion") continue;
-    all.push(band(s.start, s.end, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.35)"));
-    all.push(band(s.start - data.margin, s.start, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.15)"));
-    all.push(band(s.end, s.end + data.margin, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.15)"));
+    all.push(band(s.start, s.end, 0, underLane, "rgba(154, 154, 154, 0.35)"));
+    all.push(band(s.start - data.margin, s.start, 0, underLane, "rgba(154, 154, 154, 0.15)"));
+    all.push(band(s.end, s.end + data.margin, 0, underLane, "rgba(154, 154, 154, 0.15)"));
   }
   state.laneShape = -1;
   // The phases first, the exclusions over them.
-  for (const s of [...state.segments].sort((a, b) => (a.category === "phase" ? -1 : 0) - (b.category === "phase" ? -1 : 0))) {
+  const phases = state.segments.filter((s) => s.category === "phase");
+  const exclusions = state.segments.filter((s) => s.category !== "phase");
+  for (const s of [...phases, ...exclusions]) {
     const isPhase = s.category === "phase";
     const line = isPhase ? COLOURS[s.label] : COLOURS.excluded;
     const chosen = s === state.selected;
@@ -108,7 +113,10 @@ function shapes() {
       }),
     );
   }
-  all.push({ type: "line", xref: "x", yref: "paper", x0: state.cursor, x1: state.cursor, y0: 0, y1: LANE[1], line: { color: COLOURS.cursor, width: 1.5 } });
+  all.push({
+    type: "line", xref: "x", yref: "paper", x0: state.cursor, x1: state.cursor, y0: 0, y1: LANE[1],
+    line: { color: COLOURS.cursor, width: 1.5 },
+  });
   return all;
 }
 
@@ -116,7 +124,10 @@ function drawTimeline() {
   const { time, signals } = state.signals;
   const rows = signals.length;
   const gap = 0.035;
-  const height = (LANE[0] - 0.03 - gap * (rows - 1)) / rows;
+  const signalsTop = LANE[0] - 0.03; // the signals start a little under the band of the segments
+  const height = (signalsTop - gap * (rows - 1)) / rows;
+  // Plotly names the y axes of the signals y, y2, y3... and their layouts yaxis, yaxis2, yaxis3...
+  const axisNumber = (i) => (i === 0 ? "" : String(i + 1));
   const layout = {
     height: 90 + rows * 115,
     margin: { l: 78, r: 12, t: 6, b: 34 },
@@ -130,10 +141,9 @@ function drawTimeline() {
     shapes: shapes(),
   };
   const traces = signals.map((signal, i) => {
-    const axis = i === 0 ? "yaxis" : `yaxis${i + 1}`;
-    const top = LANE[0] - 0.03 - i * (height + gap);
+    const top = signalsTop - i * (height + gap);
     const name = NAMES[signal.name] || signal.name.replaceAll("_", " ");
-    layout[axis] = {
+    layout[`yaxis${axisNumber(i)}`] = {
       domain: [top - height, top],
       fixedrange: true, // the wheel zooms the time only
       title: { text: signal.unit ? `${name}<br>(${signal.unit})` : name, font: { size: 11 } },
@@ -145,7 +155,7 @@ function drawTimeline() {
       mode: "lines",
       x: time,
       y: signal.values, // a null is a gap: the line stops
-      yaxis: axis.replace("axis", ""),
+      yaxis: `y${axisNumber(i)}`,
       line: { color: COLOURS.ink, width: 1 },
       name,
       hovertemplate: `%{y:.2f} ${signal.unit || ""}`,
@@ -153,14 +163,19 @@ function drawTimeline() {
   });
   layout.xaxis = {
     domain: [0, 1],
-    anchor: rows === 1 ? "y" : `y${rows}`,
+    anchor: `y${axisNumber(rows - 1)}`, // the time axis under the last signal
     range: [0, data.duration],
     ...timeTicks([0, data.duration]),
     zeroline: false,
     gridcolor: COLOURS.rule,
     hoverformat: ".2f",
   };
-  const config = { scrollZoom: true, displaylogo: false, responsive: true, modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"] };
+  const config = {
+    scrollZoom: true,
+    displaylogo: false,
+    responsive: true,
+    modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"],
+  };
   return Plotly.newPlot(timelineEl, traces, layout, config);
 }
 
@@ -178,12 +193,23 @@ function drawOverview() {
     shapes: [overviewWindow([0, data.duration])],
   };
   const global = state.signals.signals[0];
-  const trace = { type: "scattergl", mode: "lines", x: state.signals.time, y: global.values, line: { color: COLOURS.ink, width: 0.6 }, hoverinfo: "none" };
+  const trace = {
+    type: "scattergl",
+    mode: "lines",
+    x: state.signals.time,
+    y: global.values,
+    line: { color: COLOURS.ink, width: 0.6 },
+    hoverinfo: "none",
+  };
   return Plotly.newPlot(overviewEl, [trace], layout, { displayModeBar: false, responsive: true });
 }
 
 function overviewWindow([from, to]) {
-  return { type: "rect", xref: "x", yref: "paper", x0: from, x1: to, y0: 0, y1: 1, line: { color: COLOURS.tidal, width: 1.5 }, fillcolor: "rgba(57, 135, 229, 0.08)" };
+  return {
+    type: "rect", xref: "x", yref: "paper", x0: from, x1: to, y0: 0, y1: 1,
+    line: { color: COLOURS.tidal, width: 1.5 },
+    fillcolor: "rgba(57, 135, 229, 0.08)",
+  };
 }
 
 const visibleRange = () => timelineEl.layout.xaxis.range.map(Number);
@@ -207,7 +233,9 @@ function afterRelayout(event) {
   if (state.selected && state.laneShape >= 0 && dragged) {
     const shape = timelineEl.layout.shapes[state.laneShape];
     const [start, end] = [Number(shape.x0), Number(shape.x1)];
-    if (round(start) !== state.selected.start || round(end) !== state.selected.end) changeTimes(state.selected, start, end);
+    if (round(start) !== state.selected.start || round(end) !== state.selected.end) {
+      changeTimes(state.selected, start, end);
+    }
   }
 }
 
@@ -244,7 +272,9 @@ async function showFrame(time) {
     return; // a newer click, or no connection: the old image stays
   }
   $("frame-time").textContent = `· ${formatTime(image.time)}`;
-  const note = (text, x, y) => ({ text, x, y, xref: "paper", yref: "paper", showarrow: false, font: { size: 10, color: COLOURS.ink } });
+  const note = (text, x, y) => ({
+    text, x, y, xref: "paper", yref: "paper", showarrow: false, font: { size: 10, color: COLOURS.ink },
+  });
   Plotly.react(
     frameEl,
     [{ type: "heatmap", z: image.pixels, colorscale: BLUES, showscale: false, hovertemplate: "%{z:.3f}<extra></extra>" }],
@@ -271,6 +301,7 @@ function moveCursor(time) {
 const toolButtons = [...document.querySelectorAll(".segment-tools [data-kind]")];
 const toolMessage = $("tool-message");
 const HINT = toolMessage.textContent;
+const OVERLAP = "A phase cannot overlap another phase: they would count the same breaths twice.";
 
 function say(text, problem = false) {
   toolMessage.textContent = text;
@@ -285,8 +316,6 @@ function chooseTool(kind) {
   say(state.tool ? "Drag on the timeline to draw it. Press the button again to stop." : HINT);
 }
 
-const round = (seconds) => Math.round(seconds * 100) / 100;
-
 function drawn(event) {
   Plotly.relayout(timelineEl, { selections: [] }); // the grey box of the selection goes away
   if (!state.tool || !event?.range?.x) return;
@@ -298,7 +327,7 @@ function drawn(event) {
     ? { category: "exclusion", label: "", phase_name: "", start, end }
     : { category: "phase", label: kind, phase_name: "", start, end };
   if (segment.category === "phase" && overlappingPhases([...state.segments, segment])) {
-    say("A phase cannot overlap another phase: they would count the same breaths twice.", true);
+    say(OVERLAP, true);
     return;
   }
   state.segments.push(segment);
@@ -319,7 +348,7 @@ function changeTimes(segment, start, end) {
   if (end - start < 0.1) {
     say("A segment must last at least 0.1 s.", true);
   } else if (moved.category === "phase" && overlappingPhases([...others, moved])) {
-    say("A phase cannot overlap another phase: they would count the same breaths twice.", true);
+    say(OVERLAP, true);
   } else {
     Object.assign(segment, { start, end });
     say(HINT);
@@ -408,7 +437,8 @@ function render() {
     const isPhase = s.category === "phase";
     editor.name.value = isPhase ? s.phase_name : s.label;
     editor.name.placeholder = isPhase ? segmentKind(s).replace(" phase", "") : "e.g. cough";
-    editor.type.hidden = editor.typeLabel.hidden = !isPhase;
+    editor.type.hidden = !isPhase;
+    editor.typeLabel.hidden = !isPhase;
     editor.type.value = isPhase ? s.label : "tidal";
     editor.start.value = formatTime(s.start);
     editor.end.value = formatTime(s.end);

@@ -307,7 +307,7 @@ NOT_A_LIST = "The page sent something that is not a list of segments."
 
 
 def segments_json(recording):
-    """The phases and exclusions of a recording, in time order, as the Segment page sends them (with their id)."""
+    """The phases and exclusions of a recording, in time order: the fields the Segment page sends, and their id."""
     drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)
     return list(drawn.values("id", "category", "label", "phase_name", "start", "end"))
 
@@ -328,26 +328,25 @@ def save_segments(request, pk):
         return JsonResponse({"errors": [NOT_A_LIST]}, status=400)
 
     forms = [SegmentForm(item, duration=recording.duration) for item in items]
-    errors = [
-        f"Segment {number}: {message}"
-        for number, form in enumerate(forms, start=1)
-        if not form.is_valid()
-        for messages in form.errors.values()
-        for message in messages
-    ]
+    errors = []
+    for number, form in enumerate(forms, start=1):
+        if not form.is_valid():
+            for field_errors in form.errors.values():
+                errors += [f"Segment {number}: {message}" for message in field_errors]
     if not errors:
         errors = overlapping_phases([form.instance for form in forms])
     if errors:
         return JsonResponse({"errors": errors}, status=400)
 
+    drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)  # the PEEP steps stay out
     fields = ("category", "label", "phase_name", "start", "end")
-    before = sorted(recording.segments.filter(category__in=DRAWN_CATEGORIES).values_list(*fields))
+    before = sorted(drawn.values_list(*fields))
     after = sorted(tuple(form.cleaned_data[name] for name in fields) for form in forms)
     with transaction.atomic():  # all or nothing: the page never finds half a list
         if after != before:  # new segments: an approved analysis no longer matches them
             recording.withdraw_approval()
             recording.save(update_fields=["status"])
-        recording.segments.filter(category__in=DRAWN_CATEGORIES).delete()
+        drawn.delete()
         for form in forms:
             segment = form.save(commit=False)
             segment.recording = recording

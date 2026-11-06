@@ -307,7 +307,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .segment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
 .segment-list button { width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 6px; padding: 0.3rem 0.5rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; font-variant-numeric: tabular-nums; }
 .segment-list button:hover { border-color: var(--rule); }
-.segment-list button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); }
+.segment-list button[aria-pressed="true"], .segment-tools button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); }  /* the chosen segment, the chosen tool */
 .swatch { width: 0.8rem; height: 0.8rem; border-radius: 2px; flex: none; }
 .swatch.tidal { background: var(--used); }
 .swatch.peep_trial { background: var(--flag); }
@@ -319,7 +319,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .segment-editor #editor-name, .segment-editor #editor-type { grid-column: 2 / -1; }  /* a row each; Start and End share one */
 .segment-editor #editor-delete { grid-column: 1 / -1; justify-self: end; }
 .segment-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
-.segment-tools button[aria-pressed="true"] { border-color: var(--used); background: #eef4fc; }
 #tool-message.problem { color: var(--danger); }
 .information-form { max-width: 32rem; }
 

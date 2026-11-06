@@ -101,7 +101,7 @@ def frame(path, index):
     raw = load_images(path)
     if not 0 <= index < raw.n_frames:
         raise IndexError(f"no image {index}: the file has {raw.n_frames}.")
-    time = json_values(recording_time(raw)[index : index + 1])[0]
+    time = json_values(recording_time(raw)[index : index + 1])[0]  # rounded as on the timeline
     return {"index": index, "time": time, "pixels": [json_values(row) for row in raw.pixels[index]]}
 
 

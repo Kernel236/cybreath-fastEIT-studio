@@ -6,7 +6,7 @@ const PHASE_TYPES = { tidal: "tidal", peep_trial: "PEEP trial" };
 
 /** 90 -> "01:30.0". */
 export function formatTime(seconds) {
-  const tenths = Math.round(seconds * 10); // rounded first: 89.96 is 01:30.0, not 01:29.10
+  const tenths = Math.round(seconds * 10); // rounded first: 119.96 is 02:00.0, not 01:60.0
   const minutes = Math.floor(tenths / 600);
   const rest = (tenths % 600) / 10;
   return `${String(minutes).padStart(2, "0")}:${rest.toFixed(1).padStart(4, "0")}`;
@@ -74,10 +74,11 @@ function minutes(seconds) {
 export function summaryText(segments, missing) {
   const phases = segments.filter(isPhase);
   if (phases.length === 0) return "Add a phase first: everything outside the phases is cut.";
-  const types = Object.keys(PHASE_TYPES)
-    .map((label) => [label, phases.filter((p) => p.label === label).length])
-    .filter(([, n]) => n > 0)
-    .map(([label, n]) => plural(n, `${PHASE_TYPES[label]} phase`));
+  const types = [];
+  for (const [label, name] of Object.entries(PHASE_TYPES)) {
+    const n = phases.filter((p) => p.label === label).length;
+    if (n > 0) types.push(plural(n, `${name} phase`));
+  }
   const length = phases.reduce((sum, p) => sum + (p.end - p.start), 0);
   const parts = [`To analyse: ${types.join(" and ")}, ${minutes(length)}`];
   const exclusions = segments.length - phases.length;
