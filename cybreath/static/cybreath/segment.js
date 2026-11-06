@@ -1,10 +1,9 @@
 // The Segment page: the timeline of a recording, with its phases and exclusions. Drawn with Plotly.js (a static
 // file, no CDN). The data come from the page (json_script "segment-data") and from the JSON views of the app;
 // the rules that need no browser are in segment_rules.js. Times are seconds from the start of the file.
-// Every change is saved at once: the whole list goes to the server, which checks it again and keeps it.
+// The segments are saved when the user presses Save: the whole list goes to the server, which checks it again.
 
 import {
-  SaveQueue,
   clampToFile,
   cutZones,
   fieldTime,
@@ -58,9 +57,10 @@ const round = (seconds) => Math.round(seconds * 100) / 100;
 
 const state = {
   segments: data.segments.map(plain),
-  saved: data.segments.map(plain), // the last list the server kept: the page goes back to it if a save is refused
   selected: null, // the segment chosen in the list or in the band of the timeline
-  unsaved: false, // a change the server has not kept yet: the browser asks before the page is left
+  unsaved: false, // changes not saved yet: Save is on, and the browser asks before the page is left
+  version: 0, // counts the changes: a change made while a save is on its way still waits for the next Save
+  saving: false,
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
   laneShape: -1, // the index of the shape of the selected segment, the one that can be dragged
   cursor: 0,
@@ -402,10 +402,11 @@ for (const [field, which] of [[editor.start, "start"], [editor.end, "end"]]) {
   });
 }
 
-// Typing that is not finished yet (no Enter, no click elsewhere) is not saved: the browser asks before leaving.
+// Typing not finished yet (no Enter, no click elsewhere) counts as a change: the browser asks before leaving.
 for (const field of [editor.name, editor.start, editor.end]) {
   field.addEventListener("input", () => {
     state.unsaved = true;
+    updateSaveButton();
   });
 }
 
@@ -458,67 +459,75 @@ function render() {
 
   $("process-summary").textContent = summaryText(state.segments, data.missing);
   const hasPhase = state.segments.some((x) => x.category === "phase");
-  $("process-button").title = hasPhase ? "Processing comes in the next step of the app." : "Add a phase first.";
+  $("process-button").title = !hasPhase
+    ? "Add a phase first."
+    : state.unsaved
+      ? "Save first."
+      : "Processing comes in the next step of the app.";
+  updateSaveButton();
 
   if (state.signals) redrawShapes();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Saving: at every change, one save at a time (SaveQueue), the newest list last
+// Saving: when the user presses Save. Nothing is sent before: the changes stay in the page.
 
 const saveState = $("save-state");
+const saveButton = $("save-button");
 const csrfToken = document.querySelector("#information-tab [name=csrfmiddlewaretoken]").value;
 
-function showSave(text, problem = false) {
+function showSave(text, kind = "") {
   saveState.textContent = text;
-  saveState.classList.toggle("problem", problem);
+  saveState.className = `save-state ${kind}`; // "pending" (yellow), "problem" (red), or nothing (green)
 }
 
-async function send(segments) {
+function updateSaveButton() {
+  saveButton.disabled = state.saving || !state.unsaved;
+}
+
+async function save() {
+  const version = state.version;
+  state.saving = true;
+  updateSaveButton();
   showSave("Saving...");
-  let response;
+  let response = null;
   try {
     response = await fetch(data.urls.save, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
-      body: JSON.stringify({ segments }),
+      body: JSON.stringify({ segments: state.segments.map(plain) }),
       credentials: "same-origin",
     });
   } catch {
-    showSave("Not saved: no connection to the server.", true);
-    return;
+    // no connection: said below
   }
-  const outcome = saveOutcome(response);
+  state.saving = false;
+  const outcome = response ? saveOutcome(response) : "failed";
   if (outcome === "saved") {
-    state.saved = (await response.json()).segments.map(plain);
-    showSave("✓ saved");
-    if (queue.waiting === null) state.unsaved = false; // no newer list waits: the server has everything
+    state.unsaved = state.version !== version; // a change made meanwhile waits for the next Save
+    showSave(state.unsaved ? "Not saved yet" : "✓ saved", state.unsaved ? "pending" : "");
   } else if (outcome === "refused") {
+    // The changes stay in the page, to be corrected and saved again.
     const answer = await response.json().catch(() => ({ errors: [] }));
-    showSave(`Not saved: ${answer.errors.join(" ")}`, true);
-    queue.waiting = null; // the lists after the refused one are dropped with it
-    state.segments = state.saved.map(plain);
-    state.selected = null;
-    state.unsaved = false;
-    render();
+    showSave(`Not saved: ${answer.errors.join(" ")}`, "problem");
   } else if (outcome === "signed-out") {
-    showSave("Signed out, or the page is old: reload it. The last change was not saved.", true);
+    showSave("Signed out, or the page is old: reload it. The changes were not saved.", "problem");
   } else {
-    showSave(`Not saved: the server answered ${response.status}.`, true);
+    showSave(response ? `Not saved: the server answered ${response.status}.` : "Not saved: no connection to the server.", "problem");
   }
+  render();
 }
 
-const queue = new SaveQueue(send);
-
 function changed() {
+  state.version += 1;
   state.unsaved = true;
+  showSave("Not saved yet", "pending");
   render();
-  queue.push(state.segments.map(plain));
 }
 
 window.addEventListener("beforeunload", (event) => {
-  // A save on its way, a save that failed, or typing not finished: the browser asks before leaving.
-  if (queue.busy || state.unsaved) event.preventDefault();
+  // Changes not saved, or a save on its way: the browser asks before leaving.
+  if (state.unsaved || state.saving) event.preventDefault();
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -540,6 +549,7 @@ for (const tab of tabs) {
 async function start() {
   render();
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
+  saveButton.addEventListener("click", save);
   let answer = {};
   try {
     answer = await (await fetch(data.urls.signals)).json();

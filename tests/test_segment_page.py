@@ -64,6 +64,13 @@ def test_the_process_button_is_off(client, member, study, file_recording):
     assert 'id="process-button" disabled' in content
 
 
+def test_the_segments_are_saved_with_a_button(client, member, study, file_recording):
+    # Saved when the user says so, not at every change: off until something changes.
+    content = client.get(page_url(file_recording(member, study))).content.decode()
+
+    assert 'id="save-button" disabled' in content
+
+
 @pytest.mark.parametrize(
     ("fields", "message"),
     [

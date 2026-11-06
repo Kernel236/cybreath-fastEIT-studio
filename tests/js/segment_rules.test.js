@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  SaveQueue,
   clampToFile,
   cutZones,
   fieldTime,
@@ -84,41 +83,6 @@ test("the bar says what will be analysed and what is missing", () => {
   );
   assert.equal(summaryText([phase(0, 90, "tidal"), phase(100, 190, "tidal")], []), "To analyse: 2 tidal phases, 3:00 min");
   assert.equal(summaryText([exclusion(1, 2)], []), "Add a phase first: everything outside the phases is cut.");
-});
-
-const later = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-test("the queue sends the newest list after the one in flight", async () => {
-  const sent = [];
-  const finish = [];
-  const queue = new SaveQueue((list) => {
-    sent.push(list);
-    return new Promise((resolve) => finish.push(resolve));
-  });
-
-  queue.push("A");
-  queue.push("B");
-  queue.push("C"); // B is never sent: C is newer
-  assert.deepEqual(sent, ["A"]);
-  finish[0]();
-  await later();
-  assert.deepEqual(sent, ["A", "C"]);
-  finish[1]();
-  await later();
-  assert.deepEqual(sent, ["A", "C"]);
-});
-
-test("a failed save does not stop the queue", async () => {
-  const sent = [];
-  const queue = new SaveQueue((list) => {
-    sent.push(list);
-    return list === "A" ? Promise.reject(new Error("network")) : Promise.resolve();
-  });
-
-  queue.push("A");
-  queue.push("B");
-  await later();
-  assert.deepEqual(sent, ["A", "B"]);
 });
 
 test("the answer of the server becomes what the page says", () => {

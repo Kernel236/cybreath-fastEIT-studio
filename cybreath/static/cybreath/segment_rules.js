@@ -1,4 +1,4 @@
-// The rules of the Segment page that need no browser: times, cut parts, the text of the bar, the saving queue.
+// The rules of the Segment page that need no browser: times, cut parts, the text of the bar, the answer to a save.
 // Tested with node --test (tests/js/). The server checks the segments again: these rules only warn early.
 // Times are seconds from the start of the file.
 
@@ -100,35 +100,6 @@ export function summaryText(segments, missing) {
   if (exclusions > 0) parts.push(plural(exclusions, "exclusion"));
   for (const name of missing) parts.push(`no ${name}`);
   return parts.join(" · ");
-}
-
-/**
- * One save at a time: while a save is on its way, only the newest list waits, and goes when the first is done.
- * Without it, a quick drag sends many saves, and an old one arriving last would overwrite the new one.
- */
-export class SaveQueue {
-  constructor(send) {
-    this.send = send; // (segments) => Promise
-    this.busy = false;
-    this.waiting = null;
-  }
-
-  push(segments) {
-    if (this.busy) {
-      this.waiting = segments;
-      return;
-    }
-    this.busy = true;
-    // The executor of a Promise runs at once: the save starts now, and an error in send becomes a rejection.
-    new Promise((resolve) => resolve(this.send(segments)))
-      .catch(() => {}) // the page reports the failure in send; the queue goes on
-      .finally(() => {
-        this.busy = false;
-        const next = this.waiting;
-        this.waiting = null;
-        if (next !== null) this.push(next);
-      });
-  }
 }
 
 /**

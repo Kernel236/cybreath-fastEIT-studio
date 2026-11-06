@@ -292,7 +292,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .signal-mark { margin-left: 0.6rem; white-space: nowrap; }
 .signal-mark.yes { color: var(--ok-ink); font-weight: 600; }
 .signal-mark.no { color: var(--muted); }
-.save-state { font-size: 0.85rem; color: var(--ok-ink); }
+.save-state { font-size: 0.9rem; color: var(--ok-ink); }
+.save-state.pending { color: var(--warn-ink); }
 .save-state.problem { color: var(--danger); }
 
 .segment-top { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
@@ -330,7 +331,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .process-bar { position: sticky; bottom: 0; z-index: 10; border-top: 1px solid var(--rule); background: #f5f9fe; }
 .process-bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; flex-wrap: wrap; min-height: 3.75rem; }
 .process-bar p { margin: 0; font-variant-numeric: tabular-nums; }
+.process-bar .bar-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .process-bar .button { font-size: 1.05rem; padding: 0.6rem 1.5rem; }
+.process-bar #save-button:not(:disabled) { border-color: var(--used-dark); color: var(--used-dark); font-weight: 600; }
 
 /* Footer */
 

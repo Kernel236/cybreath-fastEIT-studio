@@ -26,7 +26,6 @@
     <div class="state-cell">
       <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
       {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
-      <span id="save-state" class="save-state" role="status"></span>
     </div>
   </header>
 
@@ -94,7 +93,11 @@
 <div id="process-bar" class="process-bar">
   <div class="wrap wide">
     <p id="process-summary"></p>
-    <button type="button" id="process-button" disabled class="button">Process ▶</button>
+    <div class="bar-actions">
+      <span id="save-state" class="save-state" role="status"></span>
+      <button type="button" id="save-button" disabled class="button quiet">Save</button>
+      <button type="button" id="process-button" disabled class="button">Process ▶</button>
+    </div>
   </div>
 </div>
 
