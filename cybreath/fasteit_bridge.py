@@ -4,20 +4,105 @@ Every call to the library goes through here, so the rule "all the analysis is do
 reading one file.
 """
 
+import math
+
+import numpy as np
+from fasteit.config import PreprocessingConfig
 from fasteit.models.reconstructed_data import ReconstructedFrameData
 from fasteit.parsers.errors import ParserError
 from fasteit.parsers.loader import load_data
 from fasteit.preprocessing.auxiliary import DRAEGER_MARKERS, auxiliary_signals
-from fasteit.preprocessing.pipeline import FLOW_CHANNEL, PRESSURE_CHANNELS, TIDAL_VOLUME_VALUE_CHANNELS, VOLUME_CHANNEL
+from fasteit.preprocessing.pipeline import (
+    FLOW_CHANNEL,
+    PRESSURE_CHANNELS,
+    TIDAL_VOLUME_VALUE_CHANNELS,
+    VOLUME_CHANNEL,
+    recording_time,
+)
 
 # Where fastEIT finds the tidal volume of each breath, if no tidal volume is typed for the recording.
 TIDAL_VOLUME_CHANNELS = (VOLUME_CHANNEL, FLOW_CHANNEL, *TIDAL_VOLUME_VALUE_CHANNELS)
 # The ventilator signals the analysis uses: the pages name these and only count the others.
 USED_SIGNALS = (*PRESSURE_CHANNELS, *TIDAL_VOLUME_CHANNELS)
+# The ventilator waveforms drawn on the timeline of the Segment page, under the global impedance, in this order.
+# Not the "value" channels of the ventilator (one number per breath, e.g. the set tidal volume).
+TIMELINE_SIGNALS = (*PRESSURE_CHANNELS, FLOW_CHANNEL, VOLUME_CHANNEL)
+# fastEIT widens every exclusion by this much on both sides: the Segment page shows it.
+EXCLUSION_MARGIN = PreprocessingConfig().exclusion_margin_seconds
 
 
 class UnreadableFile(Exception):
     """fastEIT could not read the file; the message says why."""
+
+
+def load(path):
+    """The file as fastEIT reads it (load_data): the header, and the frames mapped from the disk, not copied.
+
+    Raises:
+        UnreadableFile: if fastEIT does not recognise or cannot read the file, or the file is gone from the disk.
+    """
+    try:
+        return load_data(path)
+    except (ParserError, ValueError, NotImplementedError) as error:
+        raise UnreadableFile(str(error)) from error
+    except OSError as error:
+        # Not str(error): it holds the path of the file on the server.
+        raise UnreadableFile("the file is missing or cannot be opened.") from error
+
+
+def load_images(path):
+    """Like load, for a file that must have reconstructed images (the files the Segment page opens)."""
+    raw = load(path)
+    if not isinstance(raw, ReconstructedFrameData):
+        raise UnreadableFile("the file has no reconstructed images.")
+    return raw
+
+
+def json_values(values):
+    """Numbers ready for JSON: Python floats rounded to 3 decimals, and None (null) where a value is missing (NaN).
+
+    NaN is not valid JSON, and a float32 seen by Python has 17 digits (0.02 becomes 0.019999999552965164).
+    """
+    rounded = np.round(np.asarray(values, dtype=float), 3).tolist()
+    return [None if math.isnan(value) else value for value in rounded]
+
+
+def timeline(path):
+    """Every sample of the continuous signals of a recording, for the timeline of the Segment page.
+
+    Nothing is reduced: the page shows the whole file. The global impedance comes first, then the ventilator
+    waveforms of TIMELINE_SIGNALS that the file has, with their units in common units (cmH2O, L/s, mL).
+
+    Returns:
+        {"time": [seconds from the first frame], "signals": [{"name", "unit", "values"}, ...]}.
+
+    Raises:
+        UnreadableFile: as load, or if the file has no reconstructed images.
+    """
+    raw = load_images(path)
+    table, units = auxiliary_signals(raw)
+    signals = [{"name": "global_impedance", "unit": "a.u.", "values": json_values(raw.global_signal)}]
+    for name in TIMELINE_SIGNALS:
+        if name in table.columns:
+            signals.append({"name": name, "unit": units.get(name), "values": json_values(table[name].to_numpy())})
+    return {"time": json_values(recording_time(raw)), "signals": signals}
+
+
+def frame(path, index):
+    """One image of a recording (32 x 32 pixels), as fastEIT reads it: the image at the cursor of the Segment page.
+
+    Returns:
+        {"index": the image number, "time": its time in seconds, "pixels": 32 rows of 32 values}.
+
+    Raises:
+        UnreadableFile: as load_images.
+        IndexError: if the file has no image with this number (a negative number included).
+    """
+    raw = load_images(path)
+    if not 0 <= index < raw.n_frames:
+        raise IndexError(f"no image {index}: the file has {raw.n_frames}.")
+    time = json_values(recording_time(raw)[index : index + 1])[0]
+    return {"index": index, "time": time, "pixels": [json_values(row) for row in raw.pixels[index]]}
 
 
 def read_header(path):
@@ -36,11 +121,7 @@ def read_header(path):
     Raises:
         UnreadableFile: if fastEIT does not recognise or cannot read the file.
     """
-    try:
-        raw = load_data(path)
-    except (ParserError, ValueError, NotImplementedError) as error:
-        raise UnreadableFile(str(error)) from error
-
+    raw = load(path)
     if not (raw.fs and raw.fs > 0 and raw.n_frames > 0 and raw.duration > 0):
         # The timeline and the segments need a time axis: a file without frames is refused at the upload.
         raise UnreadableFile("the file has no frames, or no sampling frequency.")

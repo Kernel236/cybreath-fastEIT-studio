@@ -1,10 +1,21 @@
-"""What the app asks fastEIT: the header of an uploaded file, and the missing inputs of a recording."""
+"""What the app asks fastEIT: the header of an uploaded file, the missing inputs of a recording, and the signals and
+images of a recording for the browser."""
 
+import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from cybreath.fasteit_bridge import UnreadableFile, missing_inputs, read_header
+from cybreath.fasteit_bridge import (
+    EXCLUSION_MARGIN,
+    UnreadableFile,
+    frame,
+    json_values,
+    missing_inputs,
+    read_header,
+    timeline,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -126,3 +137,60 @@ def test_a_file_without_frames_is_refused(monkeypatch, tmp_path):
 
     with pytest.raises(UnreadableFile, match="no frames"):
         read_header(tmp_path / "empty.bin")
+
+
+# The signals and the images for the browser (the Segment page).
+
+
+def test_json_values_turns_nan_into_none():
+    # NaN is not valid JSON: a gap in a signal (a pressure sensor unplugged) becomes null, and the plot leaves a gap.
+    assert json_values(np.array([1.23456, np.nan, 2.0], dtype=np.float32)) == [1.235, None, 2.0]
+
+
+def test_the_timeline_has_every_sample(synthetic_bin):
+    data = timeline(synthetic_bin(pixel_values=True))  # 500 frames at 50 Hz
+
+    assert len(data["time"]) == 500
+    assert data["time"][:2] == [0.0, 0.02]
+    first = data["signals"][0]
+    assert (first["name"], first["unit"]) == ("global_impedance", "a.u.")
+    assert len(first["values"]) == 500
+    assert first["values"][3] == 3 * 1024  # image 3: 1024 pixels worth 3
+    names = [s["name"] for s in data["signals"]]
+    assert {"airway_pressure", "flow", "volume"} <= set(names)
+    assert names.index("flow") < names.index("volume")  # the order of TIMELINE_SIGNALS
+    json.dumps(data, allow_nan=False)  # valid JSON: no NaN anywhere
+
+
+def test_a_file_without_a_ventilator_has_only_the_global_impedance(synthetic_bin):
+    data = timeline(synthetic_bin(ventilator=False))
+
+    assert [s["name"] for s in data["signals"]] == ["global_impedance"]
+
+
+def test_one_frame(synthetic_bin):
+    image = frame(synthetic_bin(pixel_values=True), 7)
+
+    assert image["index"] == 7
+    assert image["time"] == 0.14
+    assert len(image["pixels"]) == 32
+    assert all(len(row) == 32 for row in image["pixels"])
+    assert image["pixels"][31][31] == 7.0
+
+
+@pytest.mark.parametrize("index", [500, -1])
+def test_a_frame_outside_the_file(synthetic_bin, index):
+    # -1 must not quietly give the last image, as a Python index would.
+    with pytest.raises(IndexError):
+        frame(synthetic_bin(), index)
+
+
+def test_a_file_gone_from_the_disk(tmp_path):
+    with pytest.raises(UnreadableFile) as error:
+        timeline(tmp_path / "gone.bin")
+
+    assert str(tmp_path) not in str(error.value)  # never a path of the server in a message
+
+
+def test_the_exclusion_margin_comes_from_fasteit():
+    assert EXCLUSION_MARGIN == 0.5
