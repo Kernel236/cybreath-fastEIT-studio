@@ -34,12 +34,12 @@ def test_the_page_of_a_recording(client, member, study, file_recording):
 
 
 def test_the_saved_segments_and_the_missing_inputs_are_in_the_page(client, member, study, file_recording):
-    recording = file_recording(member, study)
+    recording = file_recording(member, study, signals=["flow", "volume"])
     Segment.objects.create(recording=recording, category="phase", label="tidal", start=1.0, end=9.0)
     data = client.get(page_url(recording)).context["page_data"]
 
     assert [(s["label"], s["start"], s["end"]) for s in data["segments"]] == [("tidal", 1.0, 9.0)]
-    assert "heart rate" in data["missing"]
+    assert data["missing"] == ["airway pressure"]  # never the heart rate
 
 
 def test_a_name_with_a_script_tag_stays_text(client, member, study, file_recording):

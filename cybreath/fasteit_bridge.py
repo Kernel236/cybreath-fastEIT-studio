@@ -184,15 +184,16 @@ def signal_marks(signals):
 
 
 def missing_inputs(recording):
-    """What fastEIT will lack for this recording: the yellow "missing data" warning of the home.
+    """What fastEIT will lack for this recording: the yellow "missing data" warning of the pages.
 
-    The same inputs that make fastEIT write a warning when it processes the recording:
+    Inputs that make fastEIT write a warning when it processes the recording:
     - no tidal volume (none typed, none in the file): no values in mL;
-    - no heart rate: the cardiac component is not filtered;
     - no airway pressure: no PEEP, plateau, driving pressure or automatic PEEP steps.
+    Not the heart rate: it is almost never known in our studies (decision of 2026-11-07). It can still be typed,
+    and without it fastEIT does not filter the cardiac component (its log says so).
 
     Returns:
-        The missing inputs, e.g. ["heart rate"]; empty if nothing is missing or the file cannot be analysed.
+        The missing inputs, e.g. ["airway pressure"]; empty if nothing is missing or the file cannot be analysed.
     """
     if not recording.analysable:
         return []
@@ -200,8 +201,6 @@ def missing_inputs(recording):
     missing = []
     if recording.tidal_volume_ml is None and not signals.intersection(TIDAL_VOLUME_CHANNELS):
         missing.append("tidal volume")
-    if recording.heart_rate_bpm is None:
-        missing.append("heart rate")
     if not signals.intersection(PRESSURE_CHANNELS):
         missing.append("airway pressure")
     return missing

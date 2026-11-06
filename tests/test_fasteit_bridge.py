@@ -105,11 +105,19 @@ def test_the_tidal_volume_of_the_ventilator_is_enough(user, make_recording):
     assert missing_inputs(recording) == []
 
 
-def test_no_heart_rate_and_no_pressure(user, make_recording):
+def test_no_pressure(user, make_recording):
     recording = make_recording(user)
     recording.signals = ["volume"]
+    recording.heart_rate_bpm = 75
 
-    assert missing_inputs(recording) == ["heart rate", "airway pressure"]
+    assert missing_inputs(recording) == ["airway pressure"]
+
+
+def test_the_heart_rate_is_never_a_missing_input(user, make_recording):
+    # Almost never known in our studies: it can be typed, but no yellow warning without it (decision of 2026-11-07).
+    recording = make_recording(user)  # airway_pressure, flow, volume; no heart rate
+
+    assert missing_inputs(recording) == []
 
 
 def test_the_pressure_of_the_pressure_pod_counts(user, make_recording):

@@ -41,7 +41,7 @@ def test_without_a_study_the_file_is_unassigned(client, member, synthetic_bin):
 def test_the_answer_says_what_is_missing(client, member, study, synthetic_bin):
     response = upload(client, synthetic_bin(ventilator=False), study)
 
-    assert response.json()["missing"] == ["tidal volume", "heart rate", "airway pressure"]
+    assert response.json()["missing"] == ["tidal volume", "airway pressure"]
 
 
 def test_the_same_file_twice_is_refused(client, member, study, synthetic_bin):

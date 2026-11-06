@@ -48,21 +48,19 @@ def test_the_column_counts_patients_recordings_people_and_states(
     approved = make_recording(member, study=study, patient=p01)
     approved.status = Recording.Status.APPROVED
     approved.save()
-    make_recording(member, study=study, patient=p01)  # no heart rate: missing data
-    ready = make_recording(member, study=study, patient=p02)
-    ready.heart_rate_bpm = 70  # nothing missing: to do
-    ready.save()
+    make_recording(member, study=study, patient=p01, signals=["flow", "volume"])  # no pressure: missing data
+    make_recording(member, study=study, patient=p02)  # nothing missing: to do
 
     counted = client.get(f"/studies/{study.pk}/").context["studies"][0]
 
     assert (counted.n_patients, counted.n_recordings, counted.n_members) == (2, 3, 2)
     assert (counted.n_approved, counted.n_missing, counted.n_to_do) == (1, 1, 1)
-    assert counted.missing == [("heart rate", 1)]
+    assert counted.missing == [("airway pressure", 1)]
 
 
 def test_the_table_shows_patient_label_phases_and_missing_data(client, member, study, make_recording):
     patient = Patient.objects.create(study=study, code="P01")
-    recording = make_recording(member, study=study, patient=patient)
+    recording = make_recording(member, study=study, patient=patient, signals=["flow", "volume"])
     recording.label = "T0"
     recording.save()
     Segment.objects.create(
@@ -77,8 +75,9 @@ def test_the_table_shows_patient_label_phases_and_missing_data(client, member, s
 
     row = response.context["recordings"][0]
     assert row.phases == "baseline (tidal) + trial (PEEP trial)"  # the exclusion is not a phase
-    assert row.missing == ["heart rate"]
-    assert "no heart rate" in response.text
+    assert row.missing == ["airway pressure"]
+    assert "no airway pressure" in response.text
+    assert "heart rate" not in response.text
     assert "P01" in response.text
 
 
