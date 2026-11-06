@@ -119,9 +119,12 @@ class RecordingForm(forms.ModelForm):
 
 
 def clock(seconds):
-    """A time of the file as the pages write it: 90 -> "01:30.0"."""
-    minutes, rest = divmod(seconds, 60)
-    return f"{int(minutes):02d}:{rest:04.1f}"
+    """A time of the file as the pages write it: 90 -> "01:30.0".
+
+    Rounded to a tenth first, then split: 119.96 is "02:00.0", not "01:60.0" (as formatTime in segment_rules.js).
+    """
+    minutes, tenths = divmod(round(seconds * 10), 600)
+    return f"{minutes:02d}:{tenths / 10:04.1f}"
 
 
 class SegmentForm(forms.ModelForm):

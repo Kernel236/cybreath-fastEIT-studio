@@ -7,6 +7,7 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from cybreath.forms import clock
 from cybreath.models import Analysis, Recording, Segment, Study
 
 pytestmark = pytest.mark.django_db
@@ -206,3 +207,8 @@ def test_a_recording_to_segment_stays_to_segment(client, recording):
     recording.refresh_from_db()
 
     assert recording.status == Recording.Status.TO_SEGMENT
+
+
+def test_a_time_in_a_message_never_has_60_seconds():
+    assert clock(90) == "01:30.0"
+    assert clock(119.96) == "02:00.0"  # rounded to a tenth before splitting, not "01:60.0"
