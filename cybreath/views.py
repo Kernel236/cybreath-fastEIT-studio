@@ -159,18 +159,19 @@ def edit_recording(request, pk):
     # The form gets its own copy: when it is not valid, the page still shows the recording as it is saved.
     editable = Recording.objects.get(pk=recording.pk)
     form = RecordingForm(request.POST or None, instance=editable, user=request.user, can_move=can_delete)
+    # The page the form was sent from (the Segment page), if it is a page of this site: after Save, back there.
+    return_to = request.POST.get("back", "")
+    if not url_has_allowed_host_and_scheme(return_to, allowed_hosts={request.get_host()}):
+        return_to = ""
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
         messages.success(request, f"{editable.filename} saved.")
-        # Back to the page the form was sent from (the Segment page), if it is a page of this site; else the table.
-        back = request.POST.get("back", "")
-        if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
-            back = table_url(editable)
-        return redirect(back)
+        return redirect(return_to or table_url(editable))
     context = {
         "recording": recording,
         "form": form,
+        "return_to": return_to,  # kept in the form after an error, so the next Save still goes back there
         "back": table_url(recording),
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "signals": signals_text(recording.signals),

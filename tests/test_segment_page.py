@@ -140,3 +140,20 @@ def test_a_back_to_another_site_is_ignored(client, member, study, file_recording
     )
 
     assert response["Location"] == reverse("cybreath:study", args=[study.pk])
+
+
+def test_after_a_typing_error_the_information_still_comes_back_here(client, member, study, file_recording):
+    recording = file_recording(member, study)
+    wrong = information(recording, page_url(recording)) | {"filename": ""}  # a required field left empty
+    response = client.post(reverse("cybreath:edit_recording", args=[recording.pk]), wrong)
+
+    assert response.status_code == 200  # the edit page, with the error
+    assert f'name="back" value="{page_url(recording)}"' in response.content.decode()
+
+
+def test_a_back_to_another_site_is_not_kept_after_an_error(client, member, study, file_recording):
+    recording = file_recording(member, study)
+    wrong = information(recording, "https://evil.example/") | {"filename": ""}
+    response = client.post(reverse("cybreath:edit_recording", args=[recording.pk]), wrong)
+
+    assert "evil.example" not in response.content.decode()
