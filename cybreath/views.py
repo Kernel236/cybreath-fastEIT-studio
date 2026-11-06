@@ -17,7 +17,15 @@ from django.utils.cache import patch_cache_control
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .fasteit_bridge import USED_SIGNALS, UnreadableFile, frame, missing_inputs, timeline
+from .fasteit_bridge import (
+    EXCLUSION_MARGIN,
+    USED_SIGNALS,
+    UnreadableFile,
+    frame,
+    missing_inputs,
+    signal_marks,
+    timeline,
+)
 from .forms import (
     DRAWN_CATEGORIES,
     EIT_EXTENSIONS,
@@ -155,7 +163,11 @@ def edit_recording(request, pk):
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
         messages.success(request, f"{editable.filename} saved.")
-        return redirect(table_url(editable))
+        # Back to the page the form was sent from (the Segment page), if it is a page of this site; else the table.
+        back = request.POST.get("back", "")
+        if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+            back = table_url(editable)
+        return redirect(back)
     context = {
         "recording": recording,
         "form": form,
@@ -336,3 +348,51 @@ def save_segments(request, pk):
             segment.source = "manual"
             segment.save()
     return JsonResponse({"segments": segments_json(recording)})
+
+
+# The Segment page itself.
+
+
+def segment_page(request, pk):
+    """The Segment page: the phases and exclusions of a recording, drawn on the timeline of its signals.
+
+    The page is HTML; its signals, its images and the saving of the segments go through the JSON views above.
+    A file without reconstructed images, or a recording without a file (demo data), goes to its information.
+    """
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    if not recording.analysable:
+        messages.warning(request, "This file has no reconstructed images: it cannot be segmented yet.")
+        return redirect("cybreath:edit_recording", pk=recording.pk)
+    if not recording.file:
+        messages.warning(request, "This recording has no file: it is demo data.")
+        return redirect("cybreath:edit_recording", pk=recording.pk)
+
+    missing = missing_inputs(recording)
+    # What the JavaScript of the page needs, written by json_script: safe whatever the names typed by the users.
+    page_data = {
+        "duration": recording.duration,
+        "fs": recording.fs,
+        "margin": EXCLUSION_MARGIN,
+        "segments": segments_json(recording),
+        "missing": missing,
+        "urls": {
+            "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
+            "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
+            "save": reverse("cybreath:save_segments", args=[recording.pk]),
+        },
+    }
+    minutes, seconds = divmod(round(recording.duration), 60)
+    context = {
+        "recording": recording,
+        "page_data": page_data,
+        "signal_marks": signal_marks(recording.signals),
+        "missing": missing,
+        "length": f"{minutes}:{seconds:02d} min",
+        "vendor": VENDORS.get(recording.vendor, recording.vendor),
+        "back": table_url(recording),
+        # The Information tab: the form of the edit page, sent to it, which comes back here.
+        "form": RecordingForm(
+            instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
+        ),
+    }
+    return render(request, "cybreath/segment.html", context)

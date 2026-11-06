@@ -142,6 +142,26 @@ def read_header(path):
     }
 
 
+def signal_marks(signals):
+    """The waveforms of the timeline, each with whether the file has it, for the header of the Segment page.
+
+    Read from the signals saved at the upload: the file is not opened. The global impedance is always there.
+
+    Args:
+        signals: The signals of a recording, as fastEIT names them (Recording.signals).
+
+    Returns:
+        [("global impedance", True), ("pressure", bool), ("flow", bool), ("volume", bool)].
+    """
+    present = set(signals)
+    return [
+        ("global impedance", True),
+        ("pressure", bool(present.intersection(PRESSURE_CHANNELS))),
+        ("flow", FLOW_CHANNEL in present),
+        ("volume", VOLUME_CHANNEL in present),
+    ]
+
+
 def missing_inputs(recording):
     """What fastEIT will lack for this recording: the yellow "missing data" warning of the home.
 

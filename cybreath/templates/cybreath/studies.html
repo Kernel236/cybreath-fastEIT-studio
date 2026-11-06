@@ -104,7 +104,7 @@
                       </div>
                     </td>
                     <td>{% if recording.phases %}{{ recording.phases }}{% else %}<span class="muted">No phases yet</span>{% endif %}</td>
-                    <td class="file"><a href="{% url 'cybreath:edit_recording' recording.pk %}">{{ recording.filename }}</a></td>
+                    <td class="file"><a href="{% if recording.analysable and recording.file %}{% url 'cybreath:segment' recording.pk %}{% else %}{% url 'cybreath:edit_recording' recording.pk %}{% endif %}">{{ recording.filename }}</a></td>
                   </tr>
                 {% endfor %}
               </tbody>
