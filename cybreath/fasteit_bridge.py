@@ -12,6 +12,8 @@ from fasteit.preprocessing.pipeline import FLOW_CHANNEL, PRESSURE_CHANNELS, TIDA
 
 # Where fastEIT finds the tidal volume of each breath, if no tidal volume is typed for the recording.
 TIDAL_VOLUME_CHANNELS = (VOLUME_CHANNEL, FLOW_CHANNEL, *TIDAL_VOLUME_VALUE_CHANNELS)
+# The ventilator signals the analysis uses: the pages name these and only count the others.
+USED_SIGNALS = (*PRESSURE_CHANNELS, *TIDAL_VOLUME_CHANNELS)
 
 
 class UnreadableFile(Exception):

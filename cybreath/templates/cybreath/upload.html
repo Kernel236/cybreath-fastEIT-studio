@@ -1,7 +1,7 @@
 {% extends "cybreath/base.html" %}
 {% load static %}
 
-{% block title %}Upload files - CyBreath - fastEIT Studio{% endblock %}
+{% block title %}Upload files - {{ block.super }}{% endblock %}
 
 {% block content %}
 <div class="wrap page upload-page">
@@ -23,11 +23,12 @@
       </select>
     </p>
     <div class="choose">
+      {# The inputs are hidden to the eye but not to the keyboard: Tab reaches them, the label shows the focus. #}
+      <input id="pick-files" class="visually-hidden" type="file" multiple accept="{{ accept }}">
       <label class="button" for="pick-files">Choose files</label>
-      <input id="pick-files" type="file" multiple accept=".bin,.eit,.csv,.txt,.asc" hidden>
+      <input id="pick-folder" class="visually-hidden" type="file" webkitdirectory>
       <label class="button quiet" for="pick-folder">Choose a folder</label>
-      <input id="pick-folder" type="file" webkitdirectory hidden>
-      <label class="check"><input id="with-eit" type="checkbox"> also the .eit files of a folder</label>
+      <label class="check"><input id="with-eit" type="checkbox"> Include the .eit files of a folder (kept, not analysed)</label>
     </div>
   </form>
 

@@ -1,9 +1,10 @@
 {% extends "cybreath/base.html" %}
 
-{% block title %}{{ recording.filename }} - CyBreath - fastEIT Studio{% endblock %}
+{% block title %}{{ recording.filename }} - {{ block.super }}{% endblock %}
 
 {% block content %}
 <div class="wrap page edit-page">
+  <a class="back-link" href="{{ back }}">Back to {% if recording.study %}{{ recording.study.name }}{% else %}the unassigned files{% endif %}</a>
   <h1>{{ recording.filename }}</h1>
 
   <div class="edit-layout">
@@ -12,25 +13,33 @@
       {{ form.as_p }}
       <div class="form-actions">
         <button class="button" type="submit">Save</button>
-        <a href="{% if recording.study_id %}{% url 'cybreath:study' recording.study_id %}{% else %}{% url 'cybreath:unassigned' %}{% endif %}">Cancel</a>
+        <a href="{{ back }}">Cancel</a>
       </div>
     </form>
 
     <aside class="file-facts" aria-label="What fastEIT read from the file">
       <h2>The file</h2>
       <dl>
-        <dt>Format</dt><dd>{{ recording.vendor|capfirst }} .{{ recording.file_format }}</dd>
+        <dt>Format</dt><dd>{{ vendor }} .{{ recording.file_format }}</dd>
         <dt>Duration</dt><dd>{{ recording.duration|floatformat:0 }} s, {{ recording.n_frames }} frames at {{ recording.fs|floatformat:"-1" }} Hz</dd>
         <dt>Analysable</dt><dd>{% if recording.analysable %}yes{% else %}no: no reconstructed images{% endif %}</dd>
-        <dt>Signals</dt><dd>{{ recording.signals|join:", "|default:"none from the ventilator" }}</dd>
-        <dt>State</dt><dd><span class="state {{ recording.status }}">{{ recording.get_status_display }}</span>{% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}</dd>
+        <dt>Signals</dt><dd>{{ signals }}</dd>
+        <dt>State</dt>
+        <dd>
+          <div class="state-cell">
+            <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
+            {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
+          </div>
+        </dd>
         <dt>Uploaded</dt><dd>{{ recording.created_at|date:"j M Y, H:i" }} by {{ recording.uploaded_by }}</dd>
       </dl>
       {% if recording.status != "to_segment" %}
         <p class="note-small">Changing the patient, the label, the volume or the heart rate brings the recording back to "To review".</p>
       {% endif %}
       {% if can_delete %}
-        <a class="button danger" href="{% url 'cybreath:delete_recording' recording.pk %}">Delete this recording</a>
+        <div class="danger-zone">
+          <a class="button danger-quiet" href="{% url 'cybreath:delete_recording' recording.pk %}">Delete this recording</a>
+        </div>
       {% endif %}
     </aside>
   </div>

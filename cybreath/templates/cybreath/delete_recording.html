@@ -1,20 +1,20 @@
 {% extends "cybreath/base.html" %}
 
-{% block title %}Delete {{ recording.filename }} - CyBreath - fastEIT Studio{% endblock %}
+{% block title %}Delete {{ recording.filename }} - {{ block.super }}{% endblock %}
 
 {% block content %}
 <div class="wrap page narrow-page">
   <h1>Delete {{ recording.filename }}?</h1>
   <p>
-    The file, its segments{% if recording.status != "to_segment" %} and its results{% endif %} are deleted for
-    everyone. This cannot be undone.
+    The file{% if recording.status != "to_segment" %}, its segments and its results are{% else %} and its segments are{% endif %}
+    deleted for everyone. This cannot be undone.
   </p>
   {% if recording.status == "approved" %}
     <p class="warning">This recording is approved: its results will not be in the exports any more.</p>
   {% endif %}
   <form method="post" class="form-actions">
     {% csrf_token %}
-    <button class="button danger" type="submit">Delete</button>
+    <button class="button danger" type="submit">Delete the recording</button>
     <a href="{% url 'cybreath:edit_recording' recording.pk %}">Keep it</a>
   </form>
 </div>

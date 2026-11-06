@@ -1,6 +1,6 @@
 {% extends "cybreath/base.html" %}
 
-{% block title %}Sign in - CyBreath - fastEIT Studio{% endblock %}
+{% block title %}Sign in - {{ block.super }}{% endblock %}
 
 {% block content %}
 <div class="wrap page">
@@ -12,6 +12,7 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button class="button" type="submit">Sign in</button>
     </form>
+    <p class="note-small">Forgot your password? The administrator of this instance can set a new one.</p>
   </div>
 </div>
 {% endblock %}

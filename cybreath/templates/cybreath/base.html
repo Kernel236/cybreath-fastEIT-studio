@@ -12,8 +12,11 @@
       <a class="brand" href="{% url 'cybreath:landing' %}">CyBreath <span>fastEIT Studio</span></a>
       <nav>
         {% if user.is_authenticated %}
-          <a href="{% url 'cybreath:home' %}">Studies</a>
-          <a href="{% url 'cybreath:upload_page' %}">Upload files</a>
+          {% with page=request.resolver_match.url_name %}
+            <a href="{% url 'cybreath:home' %}"
+               {% if page == "home" or page == "study" or page == "unassigned" or page == "edit_recording" %}aria-current="page"{% endif %}>Studies</a>
+            <a href="{% url 'cybreath:upload_page' %}" {% if page == "upload_page" %}aria-current="page"{% endif %}>Upload files</a>
+          {% endwith %}
           {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
           <span class="who">{{ user.username }}</span>
           <form method="post" action="{% url 'logout' %}">

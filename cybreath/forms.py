@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from django import forms
+from django.contrib.auth.forms import AuthenticationForm
 
 from .models import Analysis, Patient, Recording, Study
 
@@ -29,6 +30,14 @@ class UploadForm(forms.Form):
         if Path(uploaded.name).suffix.lower() not in EIT_EXTENSIONS:
             raise forms.ValidationError("Not an EIT file: fastEIT reads .bin, .eit, .csv, .txt and .asc files.")
         return uploaded
+
+
+class LoginForm(AuthenticationForm):
+    """The login form of Django, with "Username" and not "Username:"."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
 
 
 class RecordingForm(forms.ModelForm):
@@ -62,26 +71,30 @@ class RecordingForm(forms.ModelForm):
         help_texts = {
             "label": "The time point of the patient, e.g. T0. Typed by you, never taken from the file name.",
             "tidal_volume_ml": "Only if the file has no tidal volume: if typed, fastEIT uses it instead.",
+            "notes": "No names or other personal data.",
         }
 
+    # The new code right under the list of the patients, not at the end of the form.
+    field_order = ["filename", "study", "patient", "new_patient"]
+
     def __init__(self, *args, user, can_move, **kwargs):
+        kwargs.setdefault("label_suffix", "")  # "Label", not "Label:"
         super().__init__(*args, **kwargs)
         visible = Study.objects.visible_to(user)
-        self.fields["study"].queryset = visible
-        self.fields["study"].empty_label = "Unassigned files"
+        study_field = self.fields["study"]
+        study_field.queryset = visible
+        study_field.empty_label = "Unassigned files"
         if not can_move:
             # Moving a recording takes it out of its study, like deleting it: the same people can do it.
             # A disabled field ignores what the browser sends for it, even if someone forces a value.
-            self.fields["study"].disabled = True
-            self.fields[
-                "study"
-            ].help_text = "Only who uploaded the file, the lead of the study and the administrator can move it."
+            study_field.disabled = True
+            study_field.help_text = "Only the person who uploaded it, the study lead and the administrator can move it."
         self.fields["patient"].queryset = Patient.objects.filter(study__in=visible).select_related("study")
         self.fields["patient"].label_from_instance = lambda patient: f"{patient.study.name}: {patient.code}"
 
     def clean(self):
         cleaned = super().clean()
-        code = cleaned.get("new_patient", "").strip()
+        code = cleaned.get("new_patient")  # a CharField already strips the spaces
         if code and cleaned.get("study") is None:
             self.add_error("new_patient", "Assign the recording to a study first: a patient belongs to a study.")
         elif code and cleaned.get("patient") is not None:
@@ -90,7 +103,7 @@ class RecordingForm(forms.ModelForm):
 
     def save(self, commit=True):
         recording = self.instance
-        code = self.cleaned_data.get("new_patient", "").strip()
+        code = self.cleaned_data["new_patient"]
         if code:
             # An existing code of the study is reused: the same patient is never written twice.
             recording.patient, _ = Patient.objects.get_or_create(study=recording.study, code=code)

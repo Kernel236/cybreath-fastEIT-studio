@@ -1,6 +1,6 @@
 {% extends "cybreath/base.html" %}
 
-{% block title %}Delete recordings - CyBreath - fastEIT Studio{% endblock %}
+{% block title %}Delete recordings - {{ block.super }}{% endblock %}
 
 {% block content %}
 <div class="wrap page narrow-page">
@@ -11,9 +11,12 @@
       <li>{{ recording.filename }}{% if recording.status == "approved" %} <span class="state approved">Approved</span>{% endif %}</li>
     {% endfor %}
   </ul>
+  {% if any_approved %}
+    <p class="warning">The approved recordings will not be in the exports any more.</p>
+  {% endif %}
   {% if kept %}
     <p class="warning">
-      Kept, because only who uploaded them, the lead of the study and the administrator can delete them:
+      Kept, because only the person who uploaded them, the study lead and the administrator can delete them:
       {% for recording in kept %}{{ recording.filename }}{% if not forloop.last %}, {% endif %}{% endfor %}.
     </p>
   {% endif %}
@@ -21,7 +24,9 @@
     {% csrf_token %}
     {% for recording in deletable %}<input type="hidden" name="recording" value="{{ recording.pk }}">{% endfor %}
     <input type="hidden" name="back" value="{{ back }}">
-    <button class="button danger" type="submit" name="confirm" value="yes">Delete</button>
+    <button class="button danger" type="submit" name="confirm" value="yes">
+      Delete {{ deletable|length }} recording{{ deletable|length|pluralize }}
+    </button>
     <a href="{{ back }}">Keep them</a>
   </form>
 </div>

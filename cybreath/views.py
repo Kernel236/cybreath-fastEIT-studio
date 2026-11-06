@@ -10,11 +10,13 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
+from django.template.defaultfilters import pluralize
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .fasteit_bridge import UnreadableFile, missing_inputs
-from .forms import RecordingForm, UploadForm
+from .fasteit_bridge import USED_SIGNALS, UnreadableFile, missing_inputs
+from .forms import EIT_EXTENSIONS, RecordingForm, UploadForm
 from .importing import AlreadyUploaded, import_file
 from .models import Recording, Segment, Study
 
@@ -113,11 +115,24 @@ def rows(recordings, user):
     return rows
 
 
-def back_to_table(recording):
-    """The table a recording is listed in: its study, or the unassigned files."""
+def table_url(recording):
+    """The address of the table a recording is listed in: its study, or the unassigned files."""
     if recording.study_id:
-        return redirect("cybreath:study", pk=recording.study_id)
-    return redirect("cybreath:unassigned")
+        return reverse("cybreath:study", args=[recording.study_id])
+    return reverse("cybreath:unassigned")
+
+
+VENDORS = {"draeger": "Dräger", "timpel": "Timpel"}
+
+
+def signals_text(signals):
+    """The signals of a file as the page shows them: those fastEIT uses, in words, then how many others."""
+    if not signals:
+        return "none from the ventilator"
+    used = [name.replace("_", " ") for name in signals if name in USED_SIGNALS]
+    others = len(signals) - len(used)
+    text = ", ".join(used) or "none that fastEIT uses"
+    return f"{text}, and {others} more" if others else text
 
 
 def edit_recording(request, pk):
@@ -133,10 +148,13 @@ def edit_recording(request, pk):
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
         messages.success(request, f"{editable.filename} saved.")
-        return back_to_table(editable)
+        return redirect(table_url(editable))
     context = {
         "recording": recording,
         "form": form,
+        "back": table_url(recording),
+        "vendor": VENDORS.get(recording.vendor, recording.vendor),
+        "signals": signals_text(recording.signals),
         "missing": missing_inputs(recording),
         "can_delete": can_delete,
     }
@@ -147,12 +165,12 @@ def delete_recording(request, pk):
     """Delete a recording, with its file, segments and results: GET asks, POST deletes."""
     recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
     if not recording.can_be_deleted_by(request.user):
-        raise PermissionDenied("Only who uploaded the file, the lead of the study and the administrator can delete it.")
+        raise PermissionDenied("Only the person who uploaded it, the study lead and the administrator can delete it.")
     if request.method == "POST":
-        back = back_to_table(recording)
+        back = table_url(recording)
         recording.delete()  # the file goes too, once the deletion is saved (models.delete_the_file)
         messages.success(request, f"{recording.filename} deleted.")
-        return back
+        return redirect(back)
     return render(request, "cybreath/delete_recording.html", {"recording": recording})
 
 
@@ -173,15 +191,17 @@ def delete_recordings(request):
         return redirect(back)
 
     if "confirm" not in request.POST:
-        kept = chosen.exclude(pk__in=deletable.values("pk"))
-        context = {"deletable": deletable.order_by("filename"), "kept": kept.order_by("filename"), "back": back}
+        context = {
+            "deletable": deletable.order_by("filename"),
+            "kept": chosen.exclude(pk__in=deletable.values("pk")).order_by("filename"),
+            "any_approved": deletable.filter(status=Recording.Status.APPROVED).exists(),
+            "back": back,
+        }
         return render(request, "cybreath/delete_recordings.html", context)
 
-    with transaction.atomic():
-        recordings = list(deletable)
-        for recording in recordings:
-            recording.delete()  # one by one: each file goes too, once the deletion is saved
-    messages.success(request, f"{len(recordings)} recording{'s' if len(recordings) != 1 else ''} deleted.")
+    n = deletable.count()
+    deletable.delete()  # in one transaction; the signal still deletes the file of each recording
+    messages.success(request, f"{n} recording{pluralize(n)} deleted.")
     return redirect(back)
 
 
@@ -189,9 +209,10 @@ def upload_page(request):
     """The upload page: choose files or a folder and where they go; its JavaScript sends them one by one."""
     studies = Study.objects.visible_to(request.user)
     chosen = request.GET.get("study", "")
-    if not studies.filter(pk=chosen if chosen.isdigit() else None).exists():
+    if not (chosen.isdigit() and studies.filter(pk=chosen).exists()):
         chosen = ""  # an unknown study, or none: the unassigned files
-    return render(request, "cybreath/upload.html", {"studies": studies, "chosen": chosen})
+    context = {"studies": studies, "chosen": chosen, "accept": ",".join(sorted(EIT_EXTENSIONS))}
+    return render(request, "cybreath/upload.html", context)
 
 
 @require_POST
