@@ -6,9 +6,11 @@
 import {
   clampToFile,
   cutZones,
+  dragTimes,
   fieldTime,
   formatTime,
   frameIndex,
+  grabPart,
   overlappingPhases,
   plotlyText,
   saveOutcome,
@@ -62,7 +64,6 @@ const state = {
   version: 0, // counts the changes: a change made while a save is on its way still waits for the next Save
   saving: false,
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
-  laneShape: -1, // the index of the shape of the selected segment, the one that can be dragged
   cursor: 0,
   signals: null, // {time, signals: [{name, unit, values}]}
 };
@@ -98,7 +99,6 @@ function shapes() {
     all.push(band(s.start - data.margin, s.start, 0, underLane, "rgba(154, 154, 154, 0.15)"));
     all.push(band(s.end, s.end + data.margin, 0, underLane, "rgba(154, 154, 154, 0.15)"));
   }
-  state.laneShape = -1;
   // The phases first, the exclusions over them.
   const phases = state.segments.filter((s) => s.category === "phase");
   const exclusions = state.segments.filter((s) => s.category !== "phase");
@@ -106,11 +106,9 @@ function shapes() {
     const isPhase = s.category === "phase";
     const line = isPhase ? COLOURS[s.label] : COLOURS.excluded;
     const chosen = s === state.selected;
-    if (chosen) state.laneShape = all.length;
     all.push(
       band(s.start, s.end, isPhase ? LANE[0] : LANE[0] + 0.015, LANE[1], isPhase ? `${line}55` : `${line}aa`, {
         line: { color: chosen ? COLOURS.ink : line, width: chosen ? 2.5 : 1 },
-        editable: chosen,
         label: { text: plotlyText(segmentTitle(s)), font: { size: 11 }, textposition: "middle left" },
       }),
     );
@@ -222,7 +220,7 @@ function zoomTo(from, to) {
   Plotly.relayout(timelineEl, { "xaxis.range": [start, start + length] });
 }
 
-// After a zoom: new ticks, and the window of the overview. After a drag of the selected segment: its new times.
+// After a zoom: new ticks, and the window of the overview.
 function afterRelayout(event) {
   if ("xaxis.range[0]" in event || "xaxis.range" in event || "xaxis.autorange" in event) {
     const range = visibleRange();
@@ -230,30 +228,75 @@ function afterRelayout(event) {
     Plotly.relayout(timelineEl, { "xaxis.tickvals": ticks.tickvals, "xaxis.ticktext": ticks.ticktext });
     Plotly.relayout(overviewEl, { shapes: [overviewWindow(range)] });
   }
-  // Only a drag by the user names one shape; a redraw by the page sends "shapes" and is ignored (no loop).
-  const dragged = `shapes[${state.laneShape}].x0` in event || `shapes[${state.laneShape}].x1` in event;
-  if (state.selected && state.laneShape >= 0 && dragged) {
-    const shape = timelineEl.layout.shapes[state.laneShape];
-    const [start, end] = [Number(shape.x0), Number(shape.x1)];
-    if (round(start) !== state.selected.start || round(end) !== state.selected.end) {
-      changeTimes(state.selected, start, end);
-    }
-  }
 }
 
 const redrawShapes = () => Plotly.relayout(timelineEl, { shapes: shapes() });
 
-// A click in the band of the segments chooses the segment there (an exclusion before the phase under it); a click
-// on the signals moves the cursor. Plotly reports clicks on the signals only, so the band is found from the pixels.
-function clickInBand(event) {
+// The band of the segments, at the top of the timeline: pressing on a segment chooses it (an exclusion before the
+// phase under it); dragging an edge changes its start or end, dragging its middle moves it whole. Plotly does not
+// see this band (it has no signal), so the page handles the mouse there itself, from the pixels of the layout.
+
+function bandPoint(event) {
   const layout = timelineEl._fullLayout;
-  if (!layout || state.tool) return;
+  if (!layout?.xaxis) return null;
   const box = timelineEl.getBoundingClientRect();
   const y = event.clientY - box.top - layout._size.t;
-  if (y < 0 || y > (1 - LANE[0]) * layout._size.h) return; // not in the band
-  const time = layout.xaxis.p2d(event.clientX - box.left - layout._size.l);
-  const here = state.segments.filter((s) => s.start <= time && time <= s.end);
-  select(here.find((s) => s.category === "exclusion") ?? here[0] ?? null);
+  if (y < 0 || y > (1 - LANE[0]) * layout._size.h) return null; // not in the band
+  const x = event.clientX - box.left - layout._size.l;
+  return { x, time: layout.xaxis.p2d(x), px: (time) => layout.xaxis.d2p(time) };
+}
+
+function segmentAt(point) {
+  const grabbed = (s) => grabPart(point.x, point.px(s.start), point.px(s.end)) !== null;
+  const here = state.segments.filter(grabbed);
+  return here.find((s) => s.category === "exclusion") ?? here[0] ?? null;
+}
+
+let dragging = null; // {segment, part, from, start, end}: the segment being dragged, as it was when pressed
+
+function pressBand(event) {
+  const point = bandPoint(event);
+  if (!point || state.tool) return;
+  const segment = segmentAt(point);
+  select(segment);
+  if (!segment) return;
+  const part = grabPart(point.x, point.px(segment.start), point.px(segment.end));
+  dragging = { segment, part, from: point.time, start: segment.start, end: segment.end };
+  event.preventDefault(); // no text selection while dragging
+}
+
+let frameRequested = false;
+
+function moveInBand(event) {
+  const layout = timelineEl._fullLayout;
+  if (dragging) {
+    const box = timelineEl.getBoundingClientRect();
+    const shift = layout.xaxis.p2d(event.clientX - box.left - layout._size.l) - dragging.from;
+    [dragging.segment.start, dragging.segment.end] = dragTimes(dragging.part, dragging.start, dragging.end, shift, data.duration);
+    if (!frameRequested) {
+      frameRequested = true; // one redraw per screen frame, not one per mouse event
+      requestAnimationFrame(() => {
+        frameRequested = false;
+        redrawShapes();
+      });
+    }
+    return;
+  }
+  // The pointer says what a press would do: an edge resizes, the middle moves.
+  const point = bandPoint(event);
+  const segment = point && !state.tool ? segmentAt(point) : null;
+  const part = segment ? grabPart(point.x, point.px(segment.start), point.px(segment.end)) : null;
+  timelineEl.style.cursor = part === "move" ? "grab" : part ? "ew-resize" : "";
+}
+
+function releaseBand() {
+  if (!dragging) return;
+  const { segment, start, end } = dragging;
+  dragging = null;
+  if (segment.start === start && segment.end === end) return; // a press without a drag: only chosen
+  const [newStart, newEnd] = [segment.start, segment.end];
+  Object.assign(segment, { start, end }); // changeTimes decides from where the segment was
+  changeTimes(segment, newStart, newEnd);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -443,7 +486,7 @@ function render() {
   );
 
   const s = state.selected;
-  editor.box.hidden = !s;
+  editor.box.classList.toggle("is-empty", !s);
   if (s) {
     const isPhase = s.category === "phase";
     editor.name.value = isPhase ? s.phase_name : s.label;
@@ -570,7 +613,9 @@ async function start() {
   timelineEl.on("plotly_relayout", afterRelayout);
   timelineEl.on("plotly_click", (event) => moveCursor(event.points[0].x));
   timelineEl.on("plotly_selected", drawn);
-  timelineEl.addEventListener("click", clickInBand);
+  timelineEl.addEventListener("mousedown", pressBand);
+  window.addEventListener("mousemove", moveInBand);
+  window.addEventListener("mouseup", releaseBand);
   overviewEl.on("plotly_selected", (event) => {
     if (event?.range) zoomTo(...event.range.x.map(Number));
     Plotly.relayout(overviewEl, { selections: [] });

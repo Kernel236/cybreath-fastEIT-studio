@@ -40,6 +40,30 @@ export function clampToFile(start, end, duration) {
   return [Math.max(0, Math.min(start, end)), Math.min(duration, Math.max(start, end))];
 }
 
+const EDGE = 6; // pixels on each side of an edge of a segment that grab that edge
+const SHORTEST = 0.1; // seconds: the shortest segment
+const hundredth = (seconds) => Math.round(seconds * 100) / 100;
+
+/** Which part of a segment drawn from startPx to endPx the mouse grabs at x: "start", "end", "move" or null. */
+export function grabPart(x, startPx, endPx) {
+  if (x < startPx - EDGE || x > endPx + EDGE) return null;
+  const toStart = Math.abs(x - startPx);
+  const toEnd = Math.abs(x - endPx);
+  if (Math.min(toStart, toEnd) <= EDGE) return toStart <= toEnd ? "start" : "end";
+  return "move";
+}
+
+/**
+ * The times of a segment dragged by `shift` seconds: an edge changes one end, the middle moves the whole segment
+ * (the same length). The segment stays inside the file and at least 0.1 s long.
+ */
+export function dragTimes(part, start, end, shift, duration) {
+  if (part === "start") return [hundredth(Math.min(Math.max(0, start + shift), end - SHORTEST)), end];
+  if (part === "end") return [start, hundredth(Math.max(Math.min(duration, end + shift), start + SHORTEST))];
+  const moved = Math.min(Math.max(shift, -start), duration - end);
+  return [hundredth(start + moved), hundredth(end + moved)];
+}
+
 /** The number of the image at a time, inside the file. */
 export function frameIndex(time, fs, nFrames) {
   return Math.min(nFrames - 1, Math.max(0, Math.round(time * fs)));

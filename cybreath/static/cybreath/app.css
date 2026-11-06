@@ -314,6 +314,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .swatch.peep_trial { background: var(--flag); }
 .swatch.exclusion { background: repeating-linear-gradient(45deg, var(--excluded) 0 3px, transparent 3px 6px); border: 1px solid var(--excluded); }
 .segment-editor { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem 0.6rem; align-items: center; margin-top: 0.6rem; padding: 0.6rem; border: 1px dashed var(--used); border-radius: 6px; }
+.segment-editor.is-empty { visibility: hidden; }  /* keeps its place: the timeline does not jump when a segment is chosen */
 .segment-editor label { margin: 0; font-weight: 400; color: var(--muted); }
 .segment-editor input, .segment-editor select { padding: 0.25rem 0.45rem; font-variant-numeric: tabular-nums; }
 .segment-editor input[aria-invalid="true"] { border-color: var(--danger); background: #fbeceb; }

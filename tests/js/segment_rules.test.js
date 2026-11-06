@@ -6,6 +6,8 @@ import test from "node:test";
 
 import {
   clampToFile,
+  dragTimes,
+  grabPart,
   cutZones,
   fieldTime,
   formatTime,
@@ -78,8 +80,8 @@ test("a segment is named by its name, or by its type", () => {
 
 test("the bar says what will be analysed and what is missing", () => {
   assert.equal(
-    summaryText([phase(90, 560), exclusion(250, 262)], ["heart rate"]),
-    "To analyse: 1 PEEP trial phase, 7:50 min · 1 exclusion · no heart rate",
+    summaryText([phase(90, 560), exclusion(250, 262)], ["airway pressure"]),
+    "To analyse: 1 PEEP trial phase, 7:50 min · 1 exclusion · no airway pressure",
   );
   assert.equal(summaryText([phase(0, 90, "tidal"), phase(100, 190, "tidal")], []), "To analyse: 2 tidal phases, 3:00 min");
   assert.equal(summaryText([exclusion(1, 2)], []), "Add a phase first: everything outside the phases is cut.");
@@ -105,4 +107,28 @@ test("a name drawn by Plotly is text, not HTML", () => {
     plotlyText('<a href="https://evil.example">cough</a> & co'),
     '&lt;a href="https://evil.example"&gt;cough&lt;/a&gt; &amp; co',
   );
+});
+
+test("a segment is grabbed by an edge or by its middle", () => {
+  // The segment is drawn from pixel 100 to pixel 300; an edge is 6 pixels wide on each side.
+  assert.equal(grabPart(103, 100, 300), "start");
+  assert.equal(grabPart(297, 100, 300), "end");
+  assert.equal(grabPart(200, 100, 300), "move");
+  assert.equal(grabPart(50, 100, 300), null);
+  assert.equal(grabPart(102, 100, 106), "start"); // a very short segment: the nearer edge
+  assert.equal(grabPart(104, 100, 106), "end");
+});
+
+test("dragging an edge changes one end, dragging the middle moves the whole segment", () => {
+  assert.deepEqual(dragTimes("start", 60, 300, -10, 612), [50, 300]);
+  assert.deepEqual(dragTimes("end", 60, 300, 25.5, 612), [60, 325.5]);
+  assert.deepEqual(dragTimes("move", 60, 300, 100, 612), [160, 400]); // the same length
+});
+
+test("a drag stays inside the file and keeps a segment at least 0.1 s long", () => {
+  assert.deepEqual(dragTimes("move", 60, 300, 500, 612), [372, 612]);
+  assert.deepEqual(dragTimes("move", 60, 300, -100, 612), [0, 240]);
+  assert.deepEqual(dragTimes("start", 60, 300, 400, 612), [299.9, 300]);
+  assert.deepEqual(dragTimes("end", 60, 300, -400, 612), [60, 60.1]);
+  assert.deepEqual(dragTimes("end", 60, 300, 400, 612), [60, 612]);
 });
