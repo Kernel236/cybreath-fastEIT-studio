@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
 
 from cybreath.fasteit_bridge import (
     EXCLUSION_MARGIN,
@@ -194,3 +195,22 @@ def test_a_file_gone_from_the_disk(tmp_path):
 
 def test_the_exclusion_margin_comes_from_fasteit():
     assert EXCLUSION_MARGIN == 0.5
+
+
+def test_json_values_turns_infinity_into_none():
+    assert json_values(np.array([np.inf, -np.inf, 1.0])) == [None, None, 1.0]
+
+
+def test_the_no_data_pixels_of_draeger_are_gaps_as_for_fasteit(synthetic_bin):
+    # Dräger writes "no data" pixels in two ways: -1000, and a bit pattern that is a huge negative float32 (an
+    # electrode not connected). fastEIT (pixel_values) reads both as missing: the frame is a gap, not a dip.
+    path = synthetic_bin(pixel_values=True)
+    frames = np.fromfile(path, dtype=FRAME_BASE_DTYPE)
+    frames["pixels"][5, 0, 0] = -1000.0
+    frames["pixels"][6, 0, :2] = np.array([0xFF7FC99E, 0xFF7FC99E], dtype=np.uint32).view(np.float32)
+    frames.tofile(path)
+
+    values = timeline(path)["signals"][0]["values"]
+    assert values[4] == 4 * 1024
+    assert values[5] is None and values[6] is None
+    assert frame(path, 5)["pixels"][0][0] is None

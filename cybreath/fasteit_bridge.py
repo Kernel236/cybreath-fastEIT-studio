@@ -9,14 +9,17 @@ import math
 import numpy as np
 from fasteit.config import PreprocessingConfig
 from fasteit.models.reconstructed_data import ReconstructedFrameData
+from fasteit.parsers.draeger.bin.bin_utils import replace_draeger_sentinels
 from fasteit.parsers.errors import ParserError
 from fasteit.parsers.loader import load_data
 from fasteit.preprocessing.auxiliary import DRAEGER_MARKERS, auxiliary_signals
+from fasteit.preprocessing.exclusions import missing_frames
 from fasteit.preprocessing.pipeline import (
     FLOW_CHANNEL,
     PRESSURE_CHANNELS,
     TIDAL_VOLUME_VALUE_CHANNELS,
     VOLUME_CHANNEL,
+    pixel_values,
     recording_time,
 )
 
@@ -59,12 +62,26 @@ def load_images(path):
 
 
 def json_values(values):
-    """Numbers ready for JSON: Python floats rounded to 3 decimals, and None (null) where a value is missing (NaN).
+    """Numbers ready for JSON: Python floats rounded to 3 decimals, and None (null) where a value is missing.
 
-    NaN is not valid JSON, and a float32 seen by Python has 17 digits (0.02 becomes 0.019999999552965164).
+    NaN and infinity are not valid JSON, and a float32 seen by Python has 17 digits (0.02 becomes
+    0.019999999552965164).
     """
     rounded = np.round(np.asarray(values, dtype=float), 3).tolist()
-    return [None if math.isnan(value) else value for value in rounded]
+    return [value if math.isfinite(value) else None for value in rounded]
+
+
+def global_impedance(raw):
+    """The global impedance as fastEIT draws it in its figure of the segments (plot_segments): the sum of the pixels
+    that have a value (pixel_values turns the "no data" values of Dräger into NaN). A frame with missing pixels,
+    which preprocess excludes (missing_frames), is a gap, not a dip.
+
+    pixel_values copies every pixel as float: about 250 MB for 10 minutes at 50 Hz, freed after the request.
+    """
+    pixels = pixel_values(raw)
+    signal = np.nansum(pixels.reshape(len(pixels), -1), axis=1)
+    signal[missing_frames(pixels)] = np.nan
+    return signal
 
 
 def timeline(path):
@@ -81,7 +98,7 @@ def timeline(path):
     """
     raw = load_images(path)
     table, units = auxiliary_signals(raw)
-    signals = [{"name": "global_impedance", "unit": "a.u.", "values": json_values(raw.global_signal)}]
+    signals = [{"name": "global_impedance", "unit": "a.u.", "values": json_values(global_impedance(raw))}]
     for name in TIMELINE_SIGNALS:
         if name in table.columns:
             signals.append({"name": name, "unit": units.get(name), "values": json_values(table[name].to_numpy())})
@@ -102,7 +119,11 @@ def frame(path, index):
     if not 0 <= index < raw.n_frames:
         raise IndexError(f"no image {index}: the file has {raw.n_frames}.")
     time = json_values(recording_time(raw)[index : index + 1])[0]  # rounded as on the timeline
-    return {"index": index, "time": time, "pixels": [json_values(row) for row in raw.pixels[index]]}
+    image = raw.pixels[index]
+    if raw.vendor == "draeger":
+        # As pixel_values, for one image only (pixel_values copies them all): "no data" becomes NaN, then null.
+        image = replace_draeger_sentinels(image)
+    return {"index": index, "time": time, "pixels": [json_values(row) for row in image]}
 
 
 def read_header(path):
