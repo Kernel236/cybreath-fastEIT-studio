@@ -2,8 +2,10 @@
 
 import numpy as np
 import pytest
+from django.core.files import File
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
 
+from cybreath.importing import import_file
 from cybreath.models import Recording, Study, StudyMembership
 
 
@@ -80,5 +82,23 @@ def make_recording():
         return Recording.objects.create(
             study=study, patient=patient, uploaded_by=user, filename=filename, **(values | fields)
         )
+
+    return make
+
+
+@pytest.fixture
+def file_recording(synthetic_bin):
+    """A recording with its file in the app, imported as the upload page does: 10 s at 50 Hz, image i worth i.
+
+    Other fields (duration, analysable, status...) are written over it by name, after the import.
+    """
+
+    def make(user, study=None, **fields):
+        with open(synthetic_bin(pixel_values=True), "rb") as content:
+            recording = import_file(File(content), "P01_T0.bin", user, study)
+        if fields:
+            Recording.objects.filter(pk=recording.pk).update(**fields)
+            recording.refresh_from_db()
+        return recording
 
     return make

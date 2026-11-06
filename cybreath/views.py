@@ -12,10 +12,11 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .fasteit_bridge import USED_SIGNALS, UnreadableFile, missing_inputs
+from .fasteit_bridge import USED_SIGNALS, UnreadableFile, frame, missing_inputs, timeline
 from .forms import EIT_EXTENSIONS, RecordingForm, UploadForm
 from .importing import AlreadyUploaded, import_file
 from .models import Recording, Segment, Study
@@ -245,3 +246,40 @@ def upload(request):
         },
         status=201,
     )
+
+
+# The Segment page: its data as JSON.
+
+UNREADABLE = "The file of this recording cannot be read."
+
+
+def analysable_recordings(user):
+    """The recordings of the user that the Segment page can open: with a file that has reconstructed images."""
+    return Recording.objects.visible_to(user).filter(analysable=True).exclude(file="")
+
+
+def recording_signals(request, pk):
+    """Every sample of the signals of a recording, as JSON, for the timeline of the Segment page."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    try:
+        data = timeline(recording.file.path)
+    except UnreadableFile as error:
+        logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
+        return JsonResponse({"error": UNREADABLE}, status=404)
+    response = JsonResponse(data)
+    # The file of a recording never changes: the browser keeps the signals for a day, for this user only (private).
+    # Only a good answer: an error must not be kept.
+    patch_cache_control(response, private=True, max_age=86400)
+    return response
+
+
+def recording_frame(request, pk, index):
+    """One image of a recording, as JSON: the image at the cursor of the Segment page."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    try:
+        return JsonResponse(frame(recording.file.path, index))
+    except UnreadableFile as error:
+        logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
+        return JsonResponse({"error": UNREADABLE}, status=404)
+    except IndexError:
+        return JsonResponse({"error": "No such frame."}, status=404)
