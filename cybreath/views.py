@@ -1,5 +1,6 @@
 """The pages of the app."""
 
+import json
 import logging
 from collections import Counter
 
@@ -17,7 +18,15 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from .fasteit_bridge import USED_SIGNALS, UnreadableFile, frame, missing_inputs, timeline
-from .forms import EIT_EXTENSIONS, RecordingForm, UploadForm
+from .forms import (
+    DRAWN_CATEGORIES,
+    EIT_EXTENSIONS,
+    PHASE_TYPES,
+    RecordingForm,
+    SegmentForm,
+    UploadForm,
+    overlapping_phases,
+)
 from .importing import AlreadyUploaded, import_file
 from .models import Recording, Segment, Study
 
@@ -92,9 +101,6 @@ def study_column(user):
 
     n_unassigned = Recording.objects.visible_to(user).filter(study=None).count()
     return {"studies": studies, "n_unassigned": n_unassigned}
-
-
-PHASE_TYPES = {"tidal": "tidal", "peep_trial": "PEEP trial"}
 
 
 def phase_text(segment):
@@ -283,3 +289,50 @@ def recording_frame(request, pk, index):
         return JsonResponse({"error": UNREADABLE}, status=404)
     except IndexError:
         return JsonResponse({"error": "No such frame."}, status=404)
+
+
+NOT_A_LIST = "The page sent something that is not a list of segments."
+
+
+def segments_json(recording):
+    """The phases and exclusions of a recording, in time order, as the Segment page sends them (with their id)."""
+    drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)
+    return list(drawn.values("id", "category", "label", "phase_name", "start", "end"))
+
+
+@require_POST
+def save_segments(request, pk):
+    """Keep the phases and exclusions sent by the Segment page: the whole list, at every change. Any member.
+
+    Every segment is checked (SegmentForm), then the phases together (overlapping_phases). With a single error
+    nothing changes; otherwise the new list replaces the old one in one transaction. The PEEP steps are not touched.
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    try:
+        items = json.loads(request.body)["segments"]
+    except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without "segments"
+        return JsonResponse({"errors": [NOT_A_LIST]}, status=400)
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        return JsonResponse({"errors": [NOT_A_LIST]}, status=400)
+
+    forms = [SegmentForm(item, duration=recording.duration) for item in items]
+    errors = [
+        f"Segment {number}: {message}"
+        for number, form in enumerate(forms, start=1)
+        if not form.is_valid()
+        for messages in form.errors.values()
+        for message in messages
+    ]
+    if not errors:
+        errors = overlapping_phases([form.instance for form in forms])
+    if errors:
+        return JsonResponse({"errors": errors}, status=400)
+
+    with transaction.atomic():  # all or nothing: the page never finds half a list
+        recording.segments.filter(category__in=DRAWN_CATEGORIES).delete()
+        for form in forms:
+            segment = form.save(commit=False)
+            segment.recording = recording
+            segment.source = "manual"
+            segment.save()
+    return JsonResponse({"segments": segments_json(recording)})
