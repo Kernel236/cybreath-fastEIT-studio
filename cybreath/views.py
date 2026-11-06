@@ -34,7 +34,7 @@ def home(request):
     first = Study.objects.visible_to(request.user).first()
     if first is not None:
         return redirect("cybreath:study", pk=first.pk)
-    return render(request, "cybreath/studies.html", column(request.user))
+    return render(request, "cybreath/studies.html", study_column(request.user))
 
 
 def study(request, pk):
@@ -42,9 +42,9 @@ def study(request, pk):
     # visible_to first: the study of someone else is "not found" (404), even with its id in the address bar.
     selected = get_object_or_404(Study.objects.visible_to(request.user), pk=pk)
     recordings = selected.recordings.select_related("patient").prefetch_related("segments")
-    context = column(request.user) | {
+    context = study_column(request.user) | {
         "selected": selected,
-        "recordings": rows(recordings.order_by("patient__code", "label", "filename"), request.user),
+        "recordings": table_rows(recordings.order_by("patient__code", "label", "filename"), request.user),
     }
     return render(request, "cybreath/studies.html", context)
 
@@ -52,14 +52,14 @@ def study(request, pk):
 def unassigned(request):
     """The files not assigned to a study: those the user uploaded (every one for the administrator)."""
     recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
-    context = column(request.user) | {
+    context = study_column(request.user) | {
         "unassigned": True,
-        "recordings": rows(recordings.order_by("filename"), request.user),
+        "recordings": table_rows(recordings.order_by("filename"), request.user),
     }
     return render(request, "cybreath/studies.html", context)
 
 
-def column(user):
+def study_column(user):
     """The left column: the studies of the user, each with its counts, and the number of unassigned files."""
     approved = Q(recordings__status=Recording.Status.APPROVED)
     # pk__in and not visible_to(user).annotate(...): for a member, visible_to joins the memberships and keeps only
@@ -102,17 +102,17 @@ def phase_text(segment):
     return f"{segment.phase_name} ({kind})" if segment.phase_name and segment.phase_name != segment.label else kind
 
 
-def rows(recordings, user):
+def table_rows(recordings, user):
     """The recordings of a table, each with its phases (marked in Segment), its missing inputs and whether the user
     can delete it (one query for the whole table)."""
     deletable = set(recordings.deletable_by(user).values_list("pk", flat=True))
-    rows = list(recordings)
-    for recording in rows:
+    table = list(recordings)
+    for recording in table:
         phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
         recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)
         recording.can_delete = recording.pk in deletable
-    return rows
+    return table
 
 
 def table_url(recording):

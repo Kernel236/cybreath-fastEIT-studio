@@ -3,25 +3,11 @@
 import pytest
 from django.core.files.base import ContentFile
 
-from cybreath.models import Recording, StudyMembership
+from cybreath.models import Recording
 
 pytestmark = pytest.mark.django_db
 
 URL = "/recordings/delete/"
-
-
-@pytest.fixture
-def member(client, user, study):
-    StudyMembership.objects.create(study=study, user=user)
-    client.force_login(user)
-    return user
-
-
-@pytest.fixture
-def colleague(django_user_model, study):
-    other = django_user_model.objects.create_user(username="colleague", password="test-password")
-    StudyMembership.objects.create(study=study, user=other)
-    return other
 
 
 def test_the_table_has_a_box_only_for_the_recordings_the_user_can_delete(

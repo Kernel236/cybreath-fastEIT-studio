@@ -214,7 +214,7 @@ class Analysis(models.Model):
     """The result of "Process" for a recording: one per recording, "Rerun" replaces it."""
 
     recording = models.OneToOneField(Recording, on_delete=models.CASCADE, related_name="analysis")
-    fasteit_version = models.CharField(max_length=50)  # e.g. "0.6.0a1"
+    fasteit_version = models.CharField(max_length=50)  # e.g. "0.7.0a1"
     settings_used = models.JSONField(default=dict)  # study + recording settings, as they were used
     processed_at = models.DateTimeField()
     # PROTECT: a user who approved analyses cannot be deleted (deactivate them instead).

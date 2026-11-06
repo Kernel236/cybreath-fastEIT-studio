@@ -7,14 +7,6 @@ from cybreath.models import Patient, Recording, Segment, Study, StudyMembership
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def member(client, user, study):
-    """The user, member of the study SPARK and logged in."""
-    StudyMembership.objects.create(study=study, user=user)
-    client.force_login(user)
-    return user
-
-
 def test_the_studies_open_the_first_study_of_the_user(client, member, study):
     response = client.get("/studies/")
 

@@ -9,22 +9,6 @@ from cybreath.models import Analysis, Patient, Recording, Study, StudyMembership
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def member(client, user, study):
-    """The user, member of the study SPARK and logged in."""
-    StudyMembership.objects.create(study=study, user=user)
-    client.force_login(user)
-    return user
-
-
-@pytest.fixture
-def colleague(django_user_model, study):
-    """Another member of SPARK, who uploads the recordings of some tests."""
-    other = django_user_model.objects.create_user(username="colleague", password="test-password")
-    StudyMembership.objects.create(study=study, user=other)
-    return other
-
-
 def form_data(recording, **changes):
     """What the browser sends for the form of a recording, with some fields changed."""
     data = {

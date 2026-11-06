@@ -2,19 +2,11 @@
 
 import pytest
 
-from cybreath.models import Recording, Study, StudyMembership
+from cybreath.models import Recording, Study
 
 pytestmark = pytest.mark.django_db
 
 URL = "/recordings/upload/"
-
-
-@pytest.fixture
-def member(client, user, study):
-    """The user, member of the study SPARK and logged in."""
-    StudyMembership.objects.create(study=study, user=user)
-    client.force_login(user)
-    return user
 
 
 def upload(client, path, study=None):

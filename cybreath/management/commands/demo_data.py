@@ -16,6 +16,7 @@ from cybreath.models import Analysis, Patient, Recording, Segment, Study, StudyM
 
 PEEP_STUDY = "Demo - PEEP supine and park bench"
 NIV_STUDY = "Demo - NIV interfaces"
+DEMO_STUDIES = [PEEP_STUDY, NIV_STUDY]
 UNASSIGNED_FILES = ["demo_unassigned.bin", "demo_unassigned.eit"]
 
 # The ventilator signals as fastEIT names them.
@@ -70,7 +71,7 @@ class Command(BaseCommand):
             delete_demo_data()
             create_demo_data(user)
 
-        n_patients = Patient.objects.filter(study__name__in=[PEEP_STUDY, NIV_STUDY]).count()
+        n_patients = Patient.objects.filter(study__name__in=DEMO_STUDIES).count()
         n_recordings = demo_recordings().count()
         message = f"Demo data for {user.username}: 2 studies, {n_patients} patients, {n_recordings} recordings."
         self.stdout.write(self.style.SUCCESS(message))
@@ -78,15 +79,15 @@ class Command(BaseCommand):
 
 def demo_recordings():
     return Recording.objects.filter(
-        models.Q(study__name__in=[PEEP_STUDY, NIV_STUDY]) | models.Q(study=None, filename__in=UNASSIGNED_FILES)
+        models.Q(study__name__in=DEMO_STUDIES) | models.Q(study=None, filename__in=UNASSIGNED_FILES)
     )
 
 
 def delete_demo_data():
     """Delete the demo data, children first: PROTECT refuses a study that still has patients or recordings."""
     demo_recordings().delete()  # their segments and analyses go with them (CASCADE)
-    Patient.objects.filter(study__name__in=[PEEP_STUDY, NIV_STUDY]).delete()
-    Study.objects.filter(name__in=[PEEP_STUDY, NIV_STUDY]).delete()  # the memberships go with them
+    Patient.objects.filter(study__name__in=DEMO_STUDIES).delete()
+    Study.objects.filter(name__in=DEMO_STUDIES).delete()  # the memberships go with them
 
 
 def create_demo_data(user):

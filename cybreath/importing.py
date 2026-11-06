@@ -36,11 +36,12 @@ def import_file(file, name, user, study):
     digest = hashlib.sha256()
     for chunk in file.chunks():
         digest.update(chunk)
-    twin = Recording.objects.visible_to(user).filter(sha256=digest.hexdigest()).first()
+    sha256 = digest.hexdigest()
+    twin = Recording.objects.visible_to(user).filter(sha256=sha256).first()
     if twin is not None:
         raise AlreadyUploaded(twin)
 
-    recording = Recording(study=study, uploaded_by=user, filename=name, sha256=digest.hexdigest())
+    recording = Recording(study=study, uploaded_by=user, filename=name, sha256=sha256)
     recording.file.save(name, file, save=False)  # a copy in MEDIA_ROOT/recordings/, with a generated name
     try:
         for field, value in read_header(recording.file.path).items():
