@@ -52,6 +52,8 @@ a { color: var(--used-dark); text-underline-offset: 3px; }  /* the underline doe
 
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text-wrap: balance; margin: 0; }
 
+[hidden] { display: none !important; }  /* hidden stays hidden, even on an element we lay out as a grid */
+
 .wrap { max-width: var(--page); margin: 0 auto; padding-inline: var(--gutter); }
 .wrap.wide { max-width: var(--page-wide); }
 .muted { color: var(--muted); }

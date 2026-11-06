@@ -20,7 +20,7 @@ def test_the_page_of_a_recording(client, member, study, file_recording):
     assert response.status_code == 200
     data = response.context["page_data"]
     assert data["margin"] == 0.5  # from fastEIT
-    assert (data["duration"], data["fs"]) == (recording.duration, recording.fs)
+    assert (data["duration"], data["fs"], data["n_frames"]) == (recording.duration, recording.fs, 500)
     assert data["segments"] == []
     assert data["urls"] == {
         "signals": reverse("cybreath:recording_signals", args=[recording.pk]),

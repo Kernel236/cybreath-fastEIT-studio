@@ -378,6 +378,7 @@ def segment_page(request, pk):
     page_data = {
         "duration": recording.duration,
         "fs": recording.fs,
+        "n_frames": recording.n_frames,
         "margin": EXCLUSION_MARGIN,
         "segments": segments_json(recording),
         "missing": missing,
