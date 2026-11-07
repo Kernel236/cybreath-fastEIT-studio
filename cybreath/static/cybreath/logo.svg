@@ -1,16 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="CyBreath">
-  <!-- Provisional logo: two lungs made of pixels, as an EIT image. Replace this file to change it everywhere. -->
-  <rect width="40" height="40" rx="9" fill="#2a6fc2"/>
-  <g fill="#fff">
-    <rect x="9" y="10" width="4" height="4" opacity=".55"/><rect x="13" y="10" width="4" height="4" opacity=".8"/>
-    <rect x="7" y="14" width="4" height="4" opacity=".6"/><rect x="11" y="14" width="4" height="4"/><rect x="15" y="14" width="4" height="4" opacity=".9"/>
-    <rect x="7" y="18" width="4" height="4" opacity=".85"/><rect x="11" y="18" width="4" height="4"/><rect x="15" y="18" width="4" height="4"/>
-    <rect x="7" y="22" width="4" height="4" opacity=".9"/><rect x="11" y="22" width="4" height="4"/><rect x="15" y="22" width="4" height="4"/>
-    <rect x="9" y="26" width="4" height="4" opacity=".7"/><rect x="13" y="26" width="4" height="4" opacity=".85"/>
-    <rect x="23" y="10" width="4" height="4" opacity=".8"/><rect x="27" y="10" width="4" height="4" opacity=".55"/>
-    <rect x="21" y="14" width="4" height="4" opacity=".9"/><rect x="25" y="14" width="4" height="4"/><rect x="29" y="14" width="4" height="4" opacity=".6"/>
-    <rect x="21" y="18" width="4" height="4"/><rect x="25" y="18" width="4" height="4"/><rect x="29" y="18" width="4" height="4" opacity=".85"/>
-    <rect x="21" y="22" width="4" height="4"/><rect x="25" y="22" width="4" height="4"/><rect x="29" y="22" width="4" height="4" opacity=".9"/>
-    <rect x="23" y="26" width="4" height="4" opacity=".85"/><rect x="27" y="26" width="4" height="4" opacity=".7"/>
-  </g>
+  <!-- The C that breathes: one stroke, the C goes on into a breath. Replace this file to change the logo everywhere. -->
+  <path d="M 29.5 10.8 A 12.6 12.6 0 1 0 25.5 31.3 c 1.6,-0.9 2.2,-8.3 4.3,-8.3 c 2.1,0 2.6,6.3 4.2,6.3 c 1.2,0 1.8,-1.6 3.2,-1.6"
+        fill="none" stroke="#2a6fc2" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
