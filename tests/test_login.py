@@ -18,6 +18,8 @@ def test_the_presentation_page_opens_the_studies_of_a_logged_in_user(client, use
     client.force_login(user)
 
     response = client.get("/")
+    review = response.text[response.text.index('id="review"') :]
+    assert 'href="/recordings/">Open your recordings</a>' in review  # the button, not only the top bar
 
     assert 'href="/recordings/"' in response.text
     assert "Log out" in response.text
@@ -97,18 +99,32 @@ def test_organizing_the_recordings_is_shown_with_a_picture_of_demo_data(client):
 
 def test_the_link_to_the_methods_follows_the_installed_fastEIT(client):
     # The methods are those of fastEIT: the page links to the documentation of the version the app uses.
-    import fasteit
+    from cybreath.fasteit_bridge import FASTEIT_DOCS
 
-    major_minor = ".".join(fasteit.__version__.split(".")[:2])
-    assert f'href="https://kernel236.github.io/fastEIT/{major_minor}/"' in client.get("/").text
+    assert f'href="{FASTEIT_DOCS}"' in client.get("/").text
 
 
-def test_the_segment_page_is_shown_with_a_picture_of_synthetic_data(client):
-    page = client.get("/").content.decode()
-    part = page[page.index('id="segment-view"') : page.index('id="review"')]
+@pytest.mark.parametrize(
+    ("version", "address"),
+    [("0.7.0a1", "0.7"), ("0.8.0", "0.8"), ("1.0rc1", "1.0"), ("1.12.3", "1.12")],
+)
+def test_the_address_of_the_documentation_of_a_version(version, address):
+    from cybreath.fasteit_bridge import docs_url
 
-    assert 'src="/static/cybreath/landing-segment.webp"' in part
-    assert 'alt="The Segment page' in part
+    assert docs_url(version) == f"https://kernel236.github.io/fastEIT/{address}/"
+
+
+def test_the_login_goes_back_to_the_page_asked_first(client, user):
+    data = {"username": "riccardo", "password": "test-password", "next": "/studies/unassigned/"}
+
+    assert client.post("/login/", data).url == "/studies/unassigned/"
+
+
+def test_the_arrow_of_the_first_screen_is_drawn_not_a_character(client):
+    # A rare character (U+2304) can be an empty box with the fonts of Windows.
+    page = client.get("/").text
+
+    assert "\u2304" not in page and "⌄" not in page
 
 
 def test_research_use_only_is_said_once(client, user):

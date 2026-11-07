@@ -48,6 +48,11 @@ def landing(request):
     return render(request, "cybreath/landing.html", {"fasteit_docs": FASTEIT_DOCS})
 
 
+# The order of the rows of a table: by patient (those without one at the end, the same on SQLite and PostgreSQL),
+# label and file name; the id last, so two equal rows never swap places between two reloads.
+TABLE_ORDER = (F("patient__code").asc(nulls_last=True), "label", "filename", "pk")
+
+
 def home(request):
     """All the recordings of the user, of every study and unassigned: the first page after the login.
 
@@ -55,9 +60,7 @@ def home(request):
     Someone working alone, without studies, sees the same page with every file unassigned.
     """
     recordings = Recording.objects.visible_to(request.user).select_related("patient", "study")
-    ordered = recordings.prefetch_related("segments").order_by(
-        F("study__name").asc(nulls_last=True), "patient__code", "label", "filename"
-    )
+    ordered = recordings.prefetch_related("segments").order_by(F("study__name").asc(nulls_last=True), *TABLE_ORDER)
     context = study_column(request.user) | {"all_recordings": True, "recordings": table_rows(ordered, request.user)}
     return render(request, "cybreath/studies.html", context)
 
@@ -69,7 +72,7 @@ def study(request, pk):
     recordings = selected.recordings.select_related("patient").prefetch_related("segments")
     context = study_column(request.user) | {
         "selected": selected,
-        "recordings": table_rows(recordings.order_by("patient__code", "label", "filename"), request.user),
+        "recordings": table_rows(recordings.order_by(*TABLE_ORDER), request.user),
     }
     return render(request, "cybreath/studies.html", context)
 
@@ -79,7 +82,7 @@ def unassigned(request):
     recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
     context = study_column(request.user) | {
         "unassigned": True,
-        "recordings": table_rows(recordings.order_by("filename"), request.user),
+        "recordings": table_rows(recordings.order_by(*TABLE_ORDER), request.user),
     }
     return render(request, "cybreath/studies.html", context)
 
@@ -219,8 +222,9 @@ def delete_recordings(request):
 
     if "confirm" not in request.POST:
         context = {
-            "deletable": deletable.order_by("filename"),
-            "kept": chosen.exclude(pk__in=deletable.values("pk")).order_by("filename"),
+            # With their study: the same file name can be in two studies, and the deletion cannot be undone.
+            "deletable": deletable.select_related("study").order_by(F("study__name").asc(nulls_last=True), "filename"),
+            "kept": chosen.exclude(pk__in=deletable.values("pk")).select_related("study").order_by("filename"),
             "any_approved": deletable.filter(status=Recording.Status.APPROVED).exists(),
             "back": back,
         }

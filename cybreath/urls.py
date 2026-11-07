@@ -1,6 +1,7 @@
 """The URLs of the cybreath app."""
 
 from django.urls import path
+from django.views.generic import RedirectView
 
 from . import views
 
@@ -8,6 +9,7 @@ app_name = "cybreath"
 urlpatterns = [
     path("", views.landing, name="landing"),
     path("recordings/", views.home, name="home"),
+    path("studies/", RedirectView.as_view(pattern_name="cybreath:home")),  # the old address of the home
     path("studies/<int:pk>/", views.study, name="study"),
     path("studies/unassigned/", views.unassigned, name="unassigned"),
     path("upload/", views.upload_page, name="upload_page"),

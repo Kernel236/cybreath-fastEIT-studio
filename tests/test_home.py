@@ -22,6 +22,7 @@ def test_the_recordings_page_lists_every_recording_the_user_can_see(
     assert response.status_code == 200
     assert {r.filename for r in response.context["recordings"]} == {in_study.filename, mine.filename}
     assert response.context["all_recordings"] is True
+    assert response.context["n_all"] == 2  # not the recordings of others
     assert "<h1>All recordings</h1>" in response.text
     # The study of each recording is a column of the table: a link to the study, or "Unassigned".
     assert f'href="/studies/{study.pk}/">SPARK</a>' in response.text
@@ -132,3 +133,45 @@ def test_a_file_that_cannot_be_analysed_says_so(client, member, make_recording):
     recording.save()
 
     assert "cannot be analysed" in client.get("/studies/unassigned/").text
+
+
+@pytest.mark.parametrize("role", ["member", "lead", "admin", "alone"])
+def test_the_counts_of_the_column_match_the_table(client, study, colleague, make_recording, django_user_model, role):
+    person = django_user_model.objects.create_user(
+        username="person", is_superuser=role == "admin", is_staff=role == "admin"
+    )
+    if role in ("member", "lead"):
+        lead = StudyMembership.Role.LEAD if role == "lead" else StudyMembership.Role.MEMBER
+        StudyMembership.objects.create(study=study, user=person, role=lead)
+    make_recording(colleague, study=study, filename="in_spark.bin")
+    make_recording(person, filename="mine.bin")
+    make_recording(colleague, filename="colleague_unassigned.bin")
+    make_recording(colleague, study=Study.objects.create(name="I-RESP"), filename="other_study.bin")
+    client.force_login(person)
+
+    context = client.get("/recordings/").context
+
+    rows = len(context["recordings"])
+    assert context["n_all"] == rows == sum(s.n_recordings for s in context["studies"]) + context["n_unassigned"]
+
+
+def test_the_text_says_who_sees_an_unassigned_file(client, member):
+    assert "the person who uploaded it and the administrator" in client.get("/recordings/").text
+
+
+def test_the_old_address_of_the_home_still_works(client, member):
+    response = client.get("/studies/")
+
+    assert response.status_code in (301, 302)
+    assert response["Location"] == "/recordings/"
+
+
+def test_the_order_is_the_same_on_every_database(client, member, study, make_recording):
+    # A recording without a patient comes after those with one (SQLite and PostgreSQL disagree by default).
+    patient = Patient.objects.create(study=study, code="P01")
+    make_recording(member, study=study, filename="b_without_patient.bin")
+    make_recording(member, study=study, patient=patient, filename="a_with_patient.bin")
+
+    rows = client.get("/recordings/").context["recordings"]
+
+    assert [r.filename for r in rows] == ["a_with_patient.bin", "b_without_patient.bin"]

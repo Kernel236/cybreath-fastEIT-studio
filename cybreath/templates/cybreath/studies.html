@@ -70,7 +70,7 @@
       </div>
       <p class="about">
         Every recording you can see. A study groups recordings and shares them with its members; a file not assigned
-        to a study is seen only by the person who uploaded it.
+        to a study is seen only by the person who uploaded it and the administrator.
       </p>
     {% elif unassigned %}
       <h1>Unassigned files</h1>
@@ -92,7 +92,11 @@
             <table class="recordings-table">
               <thead>
                 <tr>
-                  <th class="pick"><input type="checkbox" id="pick-all" aria-label="Select every recording you can delete"></th>
+                  <th class="pick">
+                    {% if not all_recordings %}{# one click must not tick the recordings of every study #}
+                      <input type="checkbox" id="pick-all" aria-label="Select every recording you can delete">
+                    {% endif %}
+                  </th>
                   {% if all_recordings %}<th>Study</th>{% endif %}
                   <th>Patient</th><th>Label</th><th>State</th><th>Phases</th><th>File</th>
                 </tr>
@@ -138,7 +142,7 @@
             deleteButton.disabled = n === 0;
             deleteButton.textContent = n === 0 ? "Delete selected" : `Delete ${n} selected`;
           }
-          document.getElementById("pick-all").addEventListener("change", (event) => {
+          document.getElementById("pick-all")?.addEventListener("change", (event) => {
             for (const box of boxes) box.checked = event.target.checked;
             countTicked();
           });

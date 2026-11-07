@@ -3,7 +3,7 @@
 import pytest
 from django.core.files.base import ContentFile
 
-from cybreath.models import Recording
+from cybreath.models import Recording, Study, StudyMembership
 
 pytestmark = pytest.mark.django_db
 
@@ -80,3 +80,27 @@ def test_an_id_that_is_not_a_number_is_ignored(client, member, study):
 
     assert response.status_code == 200  # not an error 500
     assert "Tick the recordings you can delete first." in response.text
+
+
+def test_the_confirmation_names_the_study_of_each_file(client, member, study, make_recording):
+    # The same file name in two studies (patient and label are often the name): the last page before an
+    # irreversible delete must say which is which.
+    other = Study.objects.create(name="I-RESP")
+    StudyMembership.objects.create(study=other, user=member)
+    one = make_recording(member, study=study, filename="P01_T0.bin")
+    two = make_recording(member, study=other, filename="P01_T0.bin")
+    three = make_recording(member, filename="P01_T0.bin")  # unassigned
+
+    page = client.post(URL, {"recording": [one.pk, two.pk, three.pk], "back": "/recordings/"}).content.decode()
+
+    assert "P01_T0.bin (I-RESP)" in page
+    assert "P01_T0.bin (SPARK)" in page
+    assert "P01_T0.bin (Unassigned)" in page
+
+
+def test_all_recordings_has_no_select_all(client, member, study, make_recording):
+    # One click must not tick the recordings of every study at once: that box stays on the page of one group.
+    make_recording(member, study=study)
+
+    assert 'id="pick-all"' not in client.get("/recordings/").text
+    assert 'id="pick-all"' in client.get(f"/studies/{study.pk}/").text

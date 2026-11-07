@@ -5,6 +5,7 @@ reading one file.
 """
 
 import math
+import re
 
 import fasteit
 import numpy as np
@@ -34,7 +35,15 @@ TIMELINE_SIGNALS = (*PRESSURE_CHANNELS, FLOW_CHANNEL, VOLUME_CHANNEL)
 # The version of fastEIT the app uses (pinned in pyproject.toml), and its documentation: the methods of the app are
 # those of fastEIT, so the pages link to them instead of describing them again.
 FASTEIT_VERSION = fasteit.__version__
-FASTEIT_DOCS = "https://kernel236.github.io/fastEIT/{}/".format(".".join(FASTEIT_VERSION.split(".")[:2]))
+
+
+def docs_url(version):
+    """The documentation of a version of fastEIT, published by minor version: "0.7.0a1" and "0.7.2" -> .../0.7/."""
+    major, minor = re.match(r"(\d+)\.(\d+)", version).groups()
+    return f"https://kernel236.github.io/fastEIT/{major}.{minor}/"
+
+
+FASTEIT_DOCS = docs_url(FASTEIT_VERSION)
 # fastEIT widens every exclusion by this much on both sides: the Segment page shows it.
 EXCLUSION_MARGIN = PreprocessingConfig().exclusion_margin_seconds
 
