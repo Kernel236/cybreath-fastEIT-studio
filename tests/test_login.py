@@ -18,16 +18,18 @@ def test_the_presentation_page_opens_the_studies_of_a_logged_in_user(client, use
     client.force_login(user)
 
     response = client.get("/")
+    review = response.text[response.text.index('id="review"') :]
+    assert 'href="/recordings/">Open your recordings</a>' in review  # the button, not only the top bar
 
-    assert 'href="/studies/"' in response.text
+    assert 'href="/recordings/"' in response.text
     assert "Log out" in response.text
 
 
 def test_a_visitor_who_is_not_logged_in_is_sent_to_the_login_page(client):
-    response = client.get("/studies/")
+    response = client.get("/recordings/")
 
     assert response.status_code == 302
-    assert response.url == "/login/?next=/studies/"
+    assert response.url == "/login/?next=/recordings/"
 
 
 def test_the_login_page_opens_without_a_login(client):
@@ -41,8 +43,8 @@ def test_the_right_password_logs_in_and_opens_the_studies(client, user):
     response = client.post("/login/", {"username": "riccardo", "password": "test-password"})
 
     assert response.status_code == 302
-    assert response.url == "/studies/"
-    assert client.get("/studies/").status_code == 200
+    assert response.url == "/recordings/"
+    assert client.get("/recordings/").status_code == 200
 
 
 def test_a_wrong_password_stays_on_the_login_page(client, user):
@@ -50,7 +52,7 @@ def test_a_wrong_password_stays_on_the_login_page(client, user):
 
     assert response.status_code == 200  # the form again, with the error
     assert response.context["form"].errors
-    assert client.get("/studies/").status_code == 302  # still not logged in
+    assert client.get("/recordings/").status_code == 302  # still not logged in
 
 
 def test_the_logout_closes_the_session(client, user):
@@ -59,7 +61,7 @@ def test_the_logout_closes_the_session(client, user):
     response = client.post("/logout/")
 
     assert response.url == "/"  # back to the presentation page
-    assert client.get("/studies/").status_code == 302
+    assert client.get("/recordings/").status_code == 302
 
 
 def test_the_presentation_page_names_no_statistics_software(client):
@@ -74,20 +76,55 @@ def test_the_presentation_page_names_no_statistics_software(client):
 def test_the_first_screen_says_what_the_app_is(client):
     page = client.get("/").content.decode()
 
-    first = page[page.index('class="intro"') : page.index('id="segment-view"')]
+    first = page[page.index('class="intro"') : page.index('id="organize"')]
     assert "CyBreath" in first and "fastEIT Studio" in first
     assert "EIT recordings of a clinical study" in first
-    assert 'href="#segment-view"' in first  # "See how it works" goes down to the next part
-    # Then the Segment page, the review with the button to log in, and the steps.
-    assert page.index('id="segment-view"') < page.index('id="review"') < page.index("How a recording goes")
+    assert 'href="#organize"' in first  # "See how it works" goes down to the first step
+    # Then the steps of the pipeline, each with its page: organize, segment, review; then the summary.
+    assert (
+        page.index('id="organize"')
+        < page.index('id="segment-view"')
+        < page.index('id="review"')
+        < page.index("How a recording goes")
+    )
 
 
-def test_the_segment_page_is_shown_with_a_picture_of_synthetic_data(client):
+def test_organizing_the_recordings_is_shown_with_a_picture_of_demo_data(client):
     page = client.get("/").content.decode()
-    part = page[page.index('id="segment-view"') : page.index('id="review"')]
+    part = page[page.index('id="organize"') : page.index('id="segment-view"')]
 
-    assert 'src="/static/cybreath/landing-segment.webp"' in part
-    assert 'alt="The Segment page' in part
+    assert 'src="/static/cybreath/landing-recordings.webp"' in part
+    assert 'alt="The Recordings page' in part
+
+
+def test_the_link_to_the_methods_follows_the_installed_fastEIT(client):
+    # The methods are those of fastEIT: the page links to the documentation of the version the app uses.
+    from cybreath.fasteit_bridge import FASTEIT_DOCS
+
+    assert f'href="{FASTEIT_DOCS}"' in client.get("/").text
+
+
+@pytest.mark.parametrize(
+    ("version", "address"),
+    [("0.7.0a1", "0.7"), ("0.8.0", "0.8"), ("1.0rc1", "1.0"), ("1.12.3", "1.12")],
+)
+def test_the_address_of_the_documentation_of_a_version(version, address):
+    from cybreath.fasteit_bridge import docs_url
+
+    assert docs_url(version) == f"https://kernel236.github.io/fastEIT/{address}/"
+
+
+def test_the_login_goes_back_to_the_page_asked_first(client, user):
+    data = {"username": "riccardo", "password": "test-password", "next": "/studies/unassigned/"}
+
+    assert client.post("/login/", data).url == "/studies/unassigned/"
+
+
+def test_the_arrow_of_the_first_screen_is_drawn_not_a_character(client):
+    # A rare character (U+2304) can be an empty box with the fonts of Windows.
+    page = client.get("/").text
+
+    assert "\u2304" not in page and "⌄" not in page
 
 
 def test_research_use_only_is_said_once(client, user):

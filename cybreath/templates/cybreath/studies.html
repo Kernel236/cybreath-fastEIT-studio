@@ -1,11 +1,18 @@
 {% extends "cybreath/base.html" %}
 
-{% block title %}{% if selected %}{{ selected.name }}{% elif unassigned %}Unassigned files{% else %}Studies{% endif %} - {{ block.super }}{% endblock %}
+{% block title %}{% if selected %}{{ selected.name }}{% elif unassigned %}Unassigned files{% else %}Recordings{% endif %} - {{ block.super }}{% endblock %}
 
 {% block content %}
 <div class="wrap wide studies-page">
-  <aside class="study-list" aria-label="Studies">
+  <aside class="study-list" aria-label="Groups of recordings">
     <ul>
+      <li>
+        <a class="study{% if all_recordings %} is-selected{% endif %}" href="{% url 'cybreath:home' %}"
+           {% if all_recordings %}aria-current="page"{% endif %}>
+          <span class="study-name">All recordings</span>
+          <span class="study-meta">{{ n_all }} recording{{ n_all|pluralize }}, of every study and unassigned</span>
+        </a>
+      </li>
       {% for study in studies %}
         <li>
           <a class="study{% if study.pk == selected.pk %} is-selected{% endif %}" href="{% url 'cybreath:study' study.pk %}"
@@ -56,18 +63,24 @@
       {% with levels=selected.analysis_settings.peep_levels %}
         {% if levels %}<p class="about">PEEP levels of the protocol: {{ levels|join:", " }} cmH2O</p>{% endif %}
       {% endwith %}
+    {% elif all_recordings %}
+      <div class="recordings-head">
+        <h1>All recordings</h1>
+        <a class="button quiet" href="{% url 'cybreath:upload_page' %}">Upload files</a>
+      </div>
+      <p class="about">
+        Every recording you can see. A study groups recordings and shares them with its members; a file not assigned
+        to a study is seen only by the person who uploaded it and the administrator.
+      </p>
     {% elif unassigned %}
       <h1>Unassigned files</h1>
       <p class="about">
         Files not assigned to a study yet. Only the person who uploaded them and the administrator can see them.
         Open a file to assign it to a study.
       </p>
-    {% else %}
-      <h1>No studies yet</h1>
-      <p class="about">The administrator adds you to the studies you work on.</p>
     {% endif %}
 
-    {% if selected or unassigned %}
+    {% if selected or unassigned or all_recordings %}
       {% if recordings %}
         <form method="post" action="{% url 'cybreath:delete_recordings' %}" id="table-form">
           {% csrf_token %}
@@ -79,7 +92,12 @@
             <table class="recordings-table">
               <thead>
                 <tr>
-                  <th class="pick"><input type="checkbox" id="pick-all" aria-label="Select every recording you can delete"></th>
+                  <th class="pick">
+                    {% if not all_recordings %}{# one click must not tick the recordings of every study #}
+                      <input type="checkbox" id="pick-all" aria-label="Select every recording you can delete">
+                    {% endif %}
+                  </th>
+                  {% if all_recordings %}<th>Study</th>{% endif %}
                   <th>Patient</th><th>Label</th><th>State</th><th>Phases</th><th>File</th>
                 </tr>
               </thead>
@@ -91,6 +109,9 @@
                         <input type="checkbox" name="recording" value="{{ recording.pk }}" aria-label="Select {{ recording.filename }}">
                       {% endif %}
                     </td>
+                    {% if all_recordings %}
+                      <td>{% if recording.study %}<a href="{% url 'cybreath:study' recording.study_id %}">{{ recording.study.name }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+                    {% endif %}
                     <td>{{ recording.patient.code|default:"-" }}</td>
                     <td>{{ recording.label|default:"-" }}</td>
                     <td>
@@ -121,7 +142,7 @@
             deleteButton.disabled = n === 0;
             deleteButton.textContent = n === 0 ? "Delete selected" : `Delete ${n} selected`;
           }
-          document.getElementById("pick-all").addEventListener("change", (event) => {
+          document.getElementById("pick-all")?.addEventListener("change", (event) => {
             for (const box of boxes) box.checked = event.target.checked;
             countTicked();
           });

@@ -8,7 +8,7 @@
   <p>Their files, segments and results are deleted for everyone. This cannot be undone.</p>
   <ul class="plain-list">
     {% for recording in deletable %}
-      <li>{{ recording.filename }}{% if recording.status == "approved" %} <span class="state approved">Approved</span>{% endif %}</li>
+      <li>{{ recording.filename }} ({{ recording.study.name|default:"Unassigned" }}){% if recording.status == "approved" %} <span class="state approved">Approved</span>{% endif %}</li>
     {% endfor %}
   </ul>
   {% if any_approved %}
@@ -17,7 +17,7 @@
   {% if kept %}
     <p class="warning">
       Kept, because only the person who uploaded them, the study lead and the administrator can delete them:
-      {% for recording in kept %}{{ recording.filename }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+      {% for recording in kept %}{{ recording.filename }} ({{ recording.study.name|default:"Unassigned" }}){% if not forloop.last %}, {% endif %}{% endfor %}.
     </p>
   {% endif %}
   <form method="post" class="form-actions">

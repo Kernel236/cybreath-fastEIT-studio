@@ -104,6 +104,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text
 html { scroll-behavior: smooth; }
 .intro {
   min-height: calc(100vh - 3.5rem);  /* the window under the top bar */
+  min-height: calc(100svh - 3.5rem);  /* on a phone: the window with its address bar shown (older browsers: the line above) */
   display: flex;
   align-items: center;
   text-align: center;
@@ -114,9 +115,9 @@ html { scroll-behavior: smooth; }
 .intro-sub { font-size: 1.15rem; color: var(--muted); margin: 0.35rem 0 1.5rem; }
 .intro-what { font-size: 1.15rem; max-width: 38rem; margin: 0 0 2.5rem; }
 .intro-down { display: inline-flex; flex-direction: column; align-items: center; text-decoration: none; font-size: 0.95rem; }
-.intro-down span { font-size: 1.6rem; line-height: 1; animation: nudge 1.8s ease-in-out infinite; }
+.intro-down svg { margin-top: 0.35rem; animation: nudge 1.8s ease-in-out infinite; }
 @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) { .intro-down span { animation: none; } html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { .intro-down svg { animation: none; } html { scroll-behavior: auto; } }
 
 /* Landing: the Segment page, in a picture of synthetic data */
 
@@ -285,6 +286,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 
 .login-page {
   min-height: calc(100vh - 3.5rem - 3.6rem);  /* between the top bar and the footer */
+  min-height: calc(100svh - 3.5rem - 3.6rem);
   display: flex;
   align-items: center;
   justify-content: center;
