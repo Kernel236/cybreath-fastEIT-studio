@@ -74,12 +74,33 @@ def test_the_presentation_page_names_no_statistics_software(client):
 def test_the_first_screen_says_what_the_app_is(client):
     page = client.get("/").content.decode()
 
-    first = page[page.index('class="intro"') : page.index('id="segment-view"')]
+    first = page[page.index('class="intro"') : page.index('id="organize"')]
     assert "CyBreath" in first and "fastEIT Studio" in first
     assert "EIT recordings of a clinical study" in first
-    assert 'href="#segment-view"' in first  # "See how it works" goes down to the next part
-    # Then the Segment page, the review with the button to log in, and the steps.
-    assert page.index('id="segment-view"') < page.index('id="review"') < page.index("How a recording goes")
+    assert 'href="#organize"' in first  # "See how it works" goes down to the first step
+    # Then the steps of the pipeline, each with its page: organize, segment, review; then the summary.
+    assert (
+        page.index('id="organize"')
+        < page.index('id="segment-view"')
+        < page.index('id="review"')
+        < page.index("How a recording goes")
+    )
+
+
+def test_organizing_the_recordings_is_shown_with_a_picture_of_demo_data(client):
+    page = client.get("/").content.decode()
+    part = page[page.index('id="organize"') : page.index('id="segment-view"')]
+
+    assert 'src="/static/cybreath/landing-recordings.webp"' in part
+    assert 'alt="The Recordings page' in part
+
+
+def test_the_link_to_the_methods_follows_the_installed_fastEIT(client):
+    # The methods are those of fastEIT: the page links to the documentation of the version the app uses.
+    import fasteit
+
+    major_minor = ".".join(fasteit.__version__.split(".")[:2])
+    assert f'href="https://kernel236.github.io/fastEIT/{major_minor}/"' in client.get("/").text
 
 
 def test_the_segment_page_is_shown_with_a_picture_of_synthetic_data(client):

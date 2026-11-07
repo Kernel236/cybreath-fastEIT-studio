@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 
 from .fasteit_bridge import (
     EXCLUSION_MARGIN,
+    FASTEIT_DOCS,
     USED_SIGNALS,
     UnreadableFile,
     frame,
@@ -44,7 +45,7 @@ logger = logging.getLogger(__name__)
 @login_not_required
 def landing(request):
     """The presentation page: open to everyone, the only page besides the login."""
-    return render(request, "cybreath/landing.html")
+    return render(request, "cybreath/landing.html", {"fasteit_docs": FASTEIT_DOCS})
 
 
 def home(request):

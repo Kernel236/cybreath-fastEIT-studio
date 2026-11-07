@@ -6,6 +6,7 @@ reading one file.
 
 import math
 
+import fasteit
 import numpy as np
 from fasteit.config import PreprocessingConfig
 from fasteit.models.reconstructed_data import ReconstructedFrameData
@@ -30,6 +31,10 @@ USED_SIGNALS = (*PRESSURE_CHANNELS, *TIDAL_VOLUME_CHANNELS)
 # The ventilator waveforms drawn on the timeline of the Segment page, under the global impedance, in this order.
 # Not the "value" channels of the ventilator (one number per breath, e.g. the set tidal volume).
 TIMELINE_SIGNALS = (*PRESSURE_CHANNELS, FLOW_CHANNEL, VOLUME_CHANNEL)
+# The version of fastEIT the app uses (pinned in pyproject.toml), and its documentation: the methods of the app are
+# those of fastEIT, so the pages link to them instead of describing them again.
+FASTEIT_VERSION = fasteit.__version__
+FASTEIT_DOCS = "https://kernel236.github.io/fastEIT/{}/".format(".".join(FASTEIT_VERSION.split(".")[:2]))
 # fastEIT widens every exclusion by this much on both sides: the Segment page shows it.
 EXCLUSION_MARGIN = PreprocessingConfig().exclusion_margin_seconds
 

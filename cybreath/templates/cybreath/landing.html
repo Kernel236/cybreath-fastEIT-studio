@@ -10,7 +10,22 @@
       A web app for the EIT recordings of a clinical study: from the files of the device to tables ready for
       statistical analysis, with every breath checked by a person.
     </p>
-    <a class="intro-down" href="#segment-view">See how it works <span aria-hidden="true">⌄</span></a>
+    <a class="intro-down" href="#organize">See how it works <span aria-hidden="true">⌄</span></a>
+  </div>
+</section>
+
+<section class="showcase" id="organize">
+  <div class="wrap">
+    <h2>Keep every recording in one place.</h2>
+    <p class="lead">
+      Upload the files once: each recording stays in the app with its patient, label and state. Group them in studies
+      to share them with your team, or keep them for yourself. The collection grows with your work.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-recordings.webp' %}" width="1392" height="1080" loading="lazy"
+           alt="The Recordings page with demo data: the studies on the left, every recording in one table with its study, patient, label, state and phases.">
+      <figcaption>Demo data: the state of each recording, and what is missing for its analysis.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -35,7 +50,7 @@
       <h2>Review every breath before you export.</h2>
       <p class="lead">
         You cut each recording into phases, review the breaths, approve and export. All the analysis is done by
-        the <a href="https://kernel236.github.io/fastEIT/0.7/">fastEIT</a> library.
+        the <a href="{{ fasteit_docs }}">fastEIT</a> library.
       </p>
       <div class="actions">
         {% if user.is_authenticated %}
