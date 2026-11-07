@@ -20,7 +20,7 @@ def test_the_presentation_page_opens_the_studies_of_a_logged_in_user(client, use
     response = client.get("/")
 
     assert 'href="/studies/"' in response.text
-    assert "Sign out" in response.text
+    assert "Log out" in response.text
 
 
 def test_a_visitor_who_is_not_logged_in_is_sent_to_the_login_page(client):
@@ -69,3 +69,47 @@ def test_the_presentation_page_names_no_statistics_software(client):
     assert "ready for statistical analysis" in response.text
     assert "SPSS" not in response.text
     assert " R " not in response.text and " R." not in response.text
+
+
+def test_the_first_screen_says_what_the_app_is(client):
+    page = client.get("/").content.decode()
+
+    first = page[page.index('class="intro"') : page.index('id="segment-view"')]
+    assert "CyBreath" in first and "fastEIT Studio" in first
+    assert "EIT recordings of a clinical study" in first
+    assert 'href="#segment-view"' in first  # "See how it works" goes down to the next part
+    # Then the Segment page, the review with the button to log in, and the steps.
+    assert page.index('id="segment-view"') < page.index('id="review"') < page.index("How a recording goes")
+
+
+def test_the_segment_page_is_shown_with_a_picture_of_synthetic_data(client):
+    page = client.get("/").content.decode()
+    part = page[page.index('id="segment-view"') : page.index('id="review"')]
+
+    assert 'src="/static/cybreath/landing-segment.webp"' in part
+    assert 'alt="The Segment page' in part
+
+
+def test_research_use_only_is_said_once(client, user):
+    for url in ("/", "/login/"):
+        page = client.get(url).text
+        assert page.count("Research use only") == 1, url  # in the footer of every page
+        assert "medical device" not in page, url
+
+
+def test_log_in_and_log_out_not_sign_in(client, user):
+    page = client.get("/").text
+    login = client.get("/login/").text
+
+    assert "Sign in" not in page and "Sign in" not in login
+    assert "<h1>Log in</h1>" in login
+    assert 'type="submit">Log in</button>' in login
+
+
+def test_the_logo_is_one_file_used_everywhere(client):
+    page = client.get("/").text
+    login = client.get("/login/").text
+
+    assert 'rel="icon" href="/static/cybreath/logo.svg"' in page  # the icon of the browser tab
+    assert page.count("/static/cybreath/logo.svg") >= 3  # tab, top bar, first screen
+    assert "/static/cybreath/logo.svg" in login.split("</header>")[1]  # on the login card too

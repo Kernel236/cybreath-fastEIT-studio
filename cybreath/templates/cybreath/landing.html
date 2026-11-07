@@ -1,12 +1,39 @@
 {% extends "cybreath/base.html" %}
-
+{% load static %}
 {% block content %}
-<section class="hero">
+<section class="intro">
+  <div class="wrap">
+    <img class="intro-logo" src="{% static 'cybreath/logo.svg' %}" alt="" width="96" height="96">
+    <h1>CyBreath</h1>
+    <p class="intro-sub">fastEIT Studio</p>
+    <p class="intro-what">
+      A web app for the EIT recordings of a clinical study: from the files of the device to tables ready for
+      statistical analysis, with every breath checked by a person.
+    </p>
+    <a class="intro-down" href="#segment-view">See how it works <span aria-hidden="true">⌄</span></a>
+  </div>
+</section>
+
+<section class="showcase" id="segment-view">
+  <div class="wrap">
+    <h2>Mark what to analyse, as in a video editor.</h2>
+    <p class="lead">
+      Every sample of the file on one timeline. Draw the phases, tidal or PEEP trial, cut out what you do not want,
+      and look at the image of any instant.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-segment.webp' %}" width="1392" height="1352" loading="lazy"
+           alt="The Segment page: the signals of a synthetic recording on one timeline, a PEEP trial phase, an excluded cough and the image at the cursor.">
+      <figcaption>A synthetic recording: a baseline, a decremental PEEP trial, a cough and a recalibration.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="hero" id="review">
   <div class="wrap">
     <div>
-      <h1>Review every breath before you export.</h1>
+      <h2>Review every breath before you export.</h2>
       <p class="lead">
-        CyBreath - fastEIT Studio takes the EIT recordings of a study from the file to tables ready for statistical analysis.
         You cut each recording into phases, review the breaths, approve and export. All the analysis is done by
         the <a href="https://kernel236.github.io/fastEIT/0.7/">fastEIT</a> library.
       </p>
@@ -14,7 +41,7 @@
         {% if user.is_authenticated %}
           <a class="button" href="{% url 'cybreath:home' %}">Open your studies</a>
         {% else %}
-          <a class="button" href="{% url 'login' %}">Sign in</a>
+          <a class="button" href="{% url 'login' %}">Log in</a>
           <p class="note">Accounts are created by the administrator of this instance.</p>
         {% endif %}
       </div>

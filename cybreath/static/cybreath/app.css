@@ -66,7 +66,8 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text
 
 .topbar { border-bottom: 1px solid var(--rule); }
 .topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; flex-wrap: wrap; }
-.brand { color: var(--ink); text-decoration: none; font-family: var(--serif); font-size: 1.2rem; font-weight: 600; }
+.brand { color: var(--ink); text-decoration: none; font-family: var(--serif); font-size: 1.2rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.5rem; }
+.brand img { display: block; }
 .brand span { font-family: var(--sans); font-size: 0.95rem; font-weight: 400; color: var(--muted); margin-left: 0.35rem; }
 .topbar nav { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
 .topbar nav a { color: var(--ink); text-decoration: none; }
@@ -98,8 +99,38 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text
 .button.danger-quiet:hover { background: #fbeceb; }
 .button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-/* Landing: the hero */
+/* Landing: the first screen says what the app is; the rest comes when you scroll */
 
+html { scroll-behavior: smooth; }
+.intro {
+  min-height: calc(100vh - 3.5rem);  /* the window under the top bar */
+  display: flex;
+  align-items: center;
+  text-align: center;
+  background: radial-gradient(ellipse at 50% 35%, #f3f8ff 0, var(--paper) 62%);
+}
+.intro .wrap { display: flex; flex-direction: column; align-items: center; padding-block: 3rem; }
+.intro h1 { font-size: clamp(2.6rem, 2rem + 3vw, 4rem); line-height: 1.05; margin-top: 1.25rem; }
+.intro-sub { font-size: 1.15rem; color: var(--muted); margin: 0.35rem 0 1.5rem; }
+.intro-what { font-size: 1.15rem; max-width: 38rem; margin: 0 0 2.5rem; }
+.intro-down { display: inline-flex; flex-direction: column; align-items: center; text-decoration: none; font-size: 0.95rem; }
+.intro-down span { font-size: 1.6rem; line-height: 1; animation: nudge 1.8s ease-in-out infinite; }
+@keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .intro-down span { animation: none; } html { scroll-behavior: auto; } }
+
+/* Landing: the Segment page, in a picture of synthetic data */
+
+.showcase { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
+.showcase .wrap { padding-block: 3.5rem; }
+.showcase h2 { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.5rem); max-width: 22ch; }
+.showcase .lead { color: var(--muted); font-size: 1.1rem; max-width: 44rem; margin: 0.75rem 0 1.75rem; }
+.showcase figure { margin: 0; }
+.showcase img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 10px 40px rgba(43, 43, 43, 0.1); }
+.showcase figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.75rem; }
+
+/* Landing: review every breath */
+
+.hero { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
 .hero .wrap {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
@@ -107,7 +138,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text
   align-items: center;
   padding-block: 4rem 3rem;
 }
-.hero h1 { font-size: clamp(2rem, 1.4rem + 2.2vw, 3rem); max-width: 16ch; }
+.hero h2 { font-size: clamp(2rem, 1.4rem + 2.2vw, 3rem); max-width: 16ch; }
 .hero .lead { font-size: 1.125rem; color: var(--muted); max-width: 36rem; margin: 1.25rem 0 1.75rem; }
 .hero .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
 .hero .note { color: var(--muted); font-size: 0.9rem; margin: 0; }
@@ -249,6 +280,33 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .file-facts dd .state-cell { margin-top: 0.15rem; }
 .note-small { color: var(--muted); font-size: 0.85rem; }
 .danger-zone { border-top: 1px solid var(--rule); padding-top: 1rem; margin-top: 1rem; }
+
+/* Login: a card in the middle of the page */
+
+.login-page {
+  min-height: calc(100vh - 3.5rem - 3.6rem);  /* between the top bar and the footer */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem var(--gutter);
+  background: radial-gradient(ellipse at 50% 30%, #f3f8ff 0, var(--paper) 62%);
+}
+.login-card {
+  width: min(22rem, 100%);
+  margin: 0 auto;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 1.75rem 1.75rem 1.25rem;
+  background: var(--paper);
+  box-shadow: 0 8px 30px rgba(42, 111, 194, 0.08);
+  text-align: center;
+}
+.login-card img { display: block; margin: 0 auto; }
+.login-card h1 { font-size: 1.6rem; margin-top: 0.75rem; }
+.login-sub { color: var(--muted); margin: 0.15rem 0 1.25rem; }
+.login-card form { text-align: left; }
+.login-card .button { width: 100%; margin-top: 0.5rem; }
+.login-card .note-small { margin: 1rem 0 0; }
 
 /* Upload: one row per file, its state as the breath marks of the app */
 

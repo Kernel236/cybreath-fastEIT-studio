@@ -1,16 +1,19 @@
 {% extends "cybreath/base.html" %}
+{% load static %}
 
-{% block title %}Sign in - {{ block.super }}{% endblock %}
+{% block title %}Log in - {{ block.super }}{% endblock %}
 
 {% block content %}
-<div class="wrap page">
-  <div class="narrow">
-    <h1>Sign in</h1>
+<div class="login-page">
+  <div class="login-card">
+    <img src="{% static 'cybreath/logo.svg' %}" alt="" width="56" height="56">
+    <h1>Log in</h1>
+    <p class="login-sub">CyBreath - fastEIT Studio</p>
     <form method="post">
       {% csrf_token %}
       {{ form.as_p }}
       <input type="hidden" name="next" value="{{ next }}">
-      <button class="button" type="submit">Sign in</button>
+      <button class="button" type="submit">Log in</button>
     </form>
     <p class="note-small">Forgot your password? The administrator of this instance can set a new one.</p>
   </div>
