@@ -188,7 +188,7 @@ def test_changing_the_segments_of_an_approved_recording_withdraws_its_approval(c
 
     assert post(client, recording, [TRIAL, COUGH]).status_code == 200
     recording.refresh_from_db()
-    assert recording.status == Recording.Status.TO_REVIEW
+    assert recording.status == Recording.Status.TO_PROCESS  # its analysis no longer matches: Process again
     assert (recording.analysis.approved_by, recording.analysis.approved_at) == (None, None)
 
 
@@ -202,8 +202,25 @@ def test_saving_the_same_segments_again_keeps_the_approval(client, recording, me
     assert recording.analysis.approved_by == member
 
 
-def test_a_recording_to_segment_stays_to_segment(client, recording):
+def test_saving_a_phase_makes_the_recording_to_process(client, recording):
+    answer = post(client, recording, [TRIAL]).json()
+    recording.refresh_from_db()
+
+    assert recording.status == Recording.Status.TO_PROCESS
+    # The page updates its badge from the answer, without a reload.
+    assert (answer["status"], answer["status_display"]) == ("to_process", "To process")
+
+
+def test_exclusions_without_a_phase_leave_it_to_segment(client, recording):
+    post(client, recording, [COUGH])
+    recording.refresh_from_db()
+
+    assert recording.status == Recording.Status.TO_SEGMENT
+
+
+def test_removing_every_phase_brings_it_back_to_segment(client, recording):
     post(client, recording, [TRIAL])
+    post(client, recording, [COUGH])
     recording.refresh_from_db()
 
     assert recording.status == Recording.Status.TO_SEGMENT

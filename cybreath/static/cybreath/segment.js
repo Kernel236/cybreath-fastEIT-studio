@@ -547,6 +547,10 @@ async function save() {
   state.saving = false;
   const outcome = response ? saveOutcome(response) : "failed";
   if (outcome === "saved") {
+    const answer = await response.json();
+    const badge = $("recording-state");
+    badge.textContent = answer.status_display; // "To process", or "To segment" without a phase
+    badge.className = `state ${answer.status}`;
     state.unsaved = state.version !== version; // a change made meanwhile waits for the next Save
     showSave(state.unsaved ? "Not saved yet" : "✓ saved", state.unsaved ? "pending" : "");
   } else if (outcome === "refused") {

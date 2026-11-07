@@ -344,8 +344,9 @@ def save_segments(request, pk):
     before = sorted(drawn.values_list(*fields))
     after = sorted(tuple(form.cleaned_data[name] for name in fields) for form in forms)
     with transaction.atomic():  # all or nothing: the page never finds half a list
-        if after != before:  # new segments: an approved analysis no longer matches them
-            recording.withdraw_approval()
+        if after != before:  # new segments: the recording waits for Process (or for a phase), not approved
+            has_phase = any(form.cleaned_data["category"] == Segment.Category.PHASE for form in forms)
+            recording.segments_changed(has_phase)
             recording.save(update_fields=["status"])
         drawn.delete()
         for form in forms:
@@ -353,7 +354,9 @@ def save_segments(request, pk):
             segment.recording = recording
             segment.source = "manual"
             segment.save()
-    return JsonResponse({"segments": segments_json(recording)})
+    # The new state too: the page updates its badge without a reload.
+    answer = {"segments": segments_json(recording), "status": recording.status}
+    return JsonResponse(answer | {"status_display": recording.get_status_display()})
 
 
 # The Segment page itself.

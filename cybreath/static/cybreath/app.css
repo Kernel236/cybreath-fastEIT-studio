@@ -231,6 +231,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .state, .missing { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.82rem; white-space: nowrap; }
 .state { font-weight: 600; }
 .state.to_segment { background: #eef0f2; color: #4d555d; }
+.state.to_process { background: var(--paper); color: var(--used-dark); box-shadow: inset 0 0 0 1px var(--used); }  /* outlined blue: ready, not processed */
 .state.processing, .state.to_review { background: #e7f0fc; color: var(--used-dark); }
 .state.approved { background: #e5f4ea; color: var(--ok-ink); }
 .state.cannot { padding-inline: 0; color: var(--muted); font-weight: 400; }

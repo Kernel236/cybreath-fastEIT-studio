@@ -6,7 +6,7 @@
 <div class="wrap page narrow-page">
   <h1>Delete {{ recording.filename }}?</h1>
   <p>
-    The file{% if recording.status != "to_segment" %}, its segments and its results are{% else %} and its segments are{% endif %}
+    The file{% if recording.status == "to_segment" or recording.status == "to_process" %} and its segments are{% else %}, its segments and its results are{% endif %}
     deleted for everyone. This cannot be undone.
   </p>
   {% if recording.status == "approved" %}
