@@ -39,7 +39,7 @@
       </p>
       <div class="actions">
         {% if user.is_authenticated %}
-          <a class="button" href="{% url 'cybreath:home' %}">Open your studies</a>
+          <a class="button" href="{% url 'cybreath:home' %}">Open your recordings</a>
         {% else %}
           <a class="button" href="{% url 'login' %}">Log in</a>
           <p class="note">Accounts are created by the administrator of this instance.</p>

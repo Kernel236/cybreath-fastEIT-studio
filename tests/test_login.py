@@ -19,15 +19,15 @@ def test_the_presentation_page_opens_the_studies_of_a_logged_in_user(client, use
 
     response = client.get("/")
 
-    assert 'href="/studies/"' in response.text
+    assert 'href="/recordings/"' in response.text
     assert "Log out" in response.text
 
 
 def test_a_visitor_who_is_not_logged_in_is_sent_to_the_login_page(client):
-    response = client.get("/studies/")
+    response = client.get("/recordings/")
 
     assert response.status_code == 302
-    assert response.url == "/login/?next=/studies/"
+    assert response.url == "/login/?next=/recordings/"
 
 
 def test_the_login_page_opens_without_a_login(client):
@@ -41,8 +41,8 @@ def test_the_right_password_logs_in_and_opens_the_studies(client, user):
     response = client.post("/login/", {"username": "riccardo", "password": "test-password"})
 
     assert response.status_code == 302
-    assert response.url == "/studies/"
-    assert client.get("/studies/").status_code == 200
+    assert response.url == "/recordings/"
+    assert client.get("/recordings/").status_code == 200
 
 
 def test_a_wrong_password_stays_on_the_login_page(client, user):
@@ -50,7 +50,7 @@ def test_a_wrong_password_stays_on_the_login_page(client, user):
 
     assert response.status_code == 200  # the form again, with the error
     assert response.context["form"].errors
-    assert client.get("/studies/").status_code == 302  # still not logged in
+    assert client.get("/recordings/").status_code == 302  # still not logged in
 
 
 def test_the_logout_closes_the_session(client, user):
@@ -59,7 +59,7 @@ def test_the_logout_closes_the_session(client, user):
     response = client.post("/logout/")
 
     assert response.url == "/"  # back to the presentation page
-    assert client.get("/studies/").status_code == 302
+    assert client.get("/recordings/").status_code == 302
 
 
 def test_the_presentation_page_names_no_statistics_software(client):

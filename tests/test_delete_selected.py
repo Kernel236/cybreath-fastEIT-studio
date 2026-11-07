@@ -72,7 +72,7 @@ def test_the_way_back_never_leads_to_another_site(client, member, study, make_re
 
     response = client.post(URL, {"recording": [recording.pk], "back": "https://example.com/", "confirm": "yes"})
 
-    assert response.url == "/studies/"
+    assert response.url == "/recordings/"
 
 
 def test_an_id_that_is_not_a_number_is_ignored(client, member, study):

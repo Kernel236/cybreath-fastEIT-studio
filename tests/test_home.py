@@ -1,4 +1,5 @@
-"""The studies pages: the column with its counts, the table of a study, the unassigned files."""
+"""The recordings pages: all the recordings of the user, the column of the groups (studies, unassigned) with their
+counts, the table of a study, the unassigned files."""
 
 import pytest
 
@@ -7,20 +8,53 @@ from cybreath.models import Patient, Recording, Segment, Study, StudyMembership
 pytestmark = pytest.mark.django_db
 
 
-def test_the_studies_open_the_first_study_of_the_user(client, member, study):
-    response = client.get("/studies/")
+def test_the_recordings_page_lists_every_recording_the_user_can_see(
+    client, member, colleague, study, make_recording, django_user_model
+):
+    in_study = make_recording(colleague, study=study, filename="in_spark.bin")
+    mine = make_recording(member, filename="mine.bin")  # unassigned, uploaded by the user
+    stranger = django_user_model.objects.create_user(username="stranger")
+    make_recording(stranger, filename="theirs.bin")  # unassigned, of someone else
+    make_recording(stranger, study=Study.objects.create(name="I-RESP"), filename="other_study.bin")
 
-    assert response.status_code == 302
-    assert response.url == f"/studies/{study.pk}/"
-
-
-def test_without_studies_the_page_says_so(client, user):
-    client.force_login(user)
-
-    response = client.get("/studies/")
+    response = client.get("/recordings/")
 
     assert response.status_code == 200
-    assert "No studies yet" in response.text
+    assert {r.filename for r in response.context["recordings"]} == {in_study.filename, mine.filename}
+    assert response.context["all_recordings"] is True
+    assert "<h1>All recordings</h1>" in response.text
+    # The study of each recording is a column of the table: a link to the study, or "Unassigned".
+    assert f'href="/studies/{study.pk}/">SPARK</a>' in response.text
+    assert "Unassigned</span>" in response.text
+
+
+def test_without_any_study_the_recordings_are_still_there(client, user, make_recording):
+    # Someone working alone, without studies: every file is unassigned, and the page is the same.
+    client.force_login(user)
+    make_recording(user, filename="alone.bin")
+
+    response = client.get("/recordings/")
+
+    assert [r.filename for r in response.context["recordings"]] == ["alone.bin"]
+    assert response.context["studies"] == []
+
+
+def test_the_column_starts_with_all_the_recordings(client, member, study, make_recording):
+    make_recording(member, study=study)
+    make_recording(member, filename="mine.bin")
+
+    page = client.get(f"/studies/{study.pk}/")
+
+    assert page.context["n_all"] == 2
+    column = page.text[page.text.index('class="study-list"') :]
+    assert column.index('href="/recordings/"') < column.index(f'href="/studies/{study.pk}/"')
+
+
+def test_the_top_bar_says_recordings(client, member):
+    page = client.get("/recordings/").text
+
+    assert 'aria-current="page">Recordings</a>' in page
+    assert ">Studies</a>" not in page
 
 
 def test_the_column_shows_only_the_studies_of_the_user(client, member, study):

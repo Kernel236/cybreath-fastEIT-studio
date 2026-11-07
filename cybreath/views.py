@@ -8,7 +8,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.template.defaultfilters import pluralize
@@ -48,11 +48,17 @@ def landing(request):
 
 
 def home(request):
-    """The studies: open the first one, or say that there is none yet."""
-    first = Study.objects.visible_to(request.user).first()
-    if first is not None:
-        return redirect("cybreath:study", pk=first.pk)
-    return render(request, "cybreath/studies.html", study_column(request.user))
+    """All the recordings of the user, of every study and unassigned: the first page after the login.
+
+    The recordings are the centre of the app; a study is a way to group them and to share them with its members.
+    Someone working alone, without studies, sees the same page with every file unassigned.
+    """
+    recordings = Recording.objects.visible_to(request.user).select_related("patient", "study")
+    ordered = recordings.prefetch_related("segments").order_by(
+        F("study__name").asc(nulls_last=True), "patient__code", "label", "filename"
+    )
+    context = study_column(request.user) | {"all_recordings": True, "recordings": table_rows(ordered, request.user)}
+    return render(request, "cybreath/studies.html", context)
 
 
 def study(request, pk):
@@ -107,8 +113,8 @@ def study_column(user):
         # s.missing.items is first tried as s.missing["items"], and a Counter answers 0 for a missing key.
         s.missing = s.missing.most_common()
 
-    n_unassigned = Recording.objects.visible_to(user).filter(study=None).count()
-    return {"studies": studies, "n_unassigned": n_unassigned}
+    visible = Recording.objects.visible_to(user)
+    return {"studies": studies, "n_all": visible.count(), "n_unassigned": visible.filter(study=None).count()}
 
 
 def phase_text(segment):
