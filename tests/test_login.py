@@ -60,3 +60,12 @@ def test_the_logout_closes_the_session(client, user):
 
     assert response.url == "/"  # back to the presentation page
     assert client.get("/studies/").status_code == 302
+
+
+def test_the_presentation_page_names_no_statistics_software(client):
+    # The tables suit any statistics software: R or SPSS are examples, not what the app is made for.
+    response = client.get("/")
+
+    assert "ready for statistical analysis" in response.text
+    assert "SPSS" not in response.text
+    assert " R " not in response.text and " R." not in response.text
