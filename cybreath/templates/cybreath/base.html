@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CyBreath - fastEIT Studio{% endblock %}</title>
+  <link rel="icon" href="{% static 'cybreath/logo.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'cybreath/app.css' %}">
 </head>
 <body>
   <header class="topbar">
     <div class="wrap">
-      <a class="brand" href="{% url 'cybreath:landing' %}">CyBreath <span>fastEIT Studio</span></a>
+      <a class="brand" href="{% url 'cybreath:landing' %}"><img src="{% static 'cybreath/logo.svg' %}" alt="" width="24" height="24">CyBreath <span>fastEIT Studio</span></a>
       <nav>
         {% if user.is_authenticated %}
           {% with page=request.resolver_match.url_name %}
@@ -21,10 +22,10 @@
           <span class="who">{{ user.username }}</span>
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
-            <button class="button quiet" type="submit">Sign out</button>
+            <button class="button quiet" type="submit">Log out</button>
           </form>
         {% else %}
-          <a href="{% url 'login' %}">Sign in</a>
+          <a href="{% url 'login' %}">Log in</a>
         {% endif %}
       </nav>
     </div>
