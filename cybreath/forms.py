@@ -1,17 +1,23 @@
 """The forms of the app: Django checks what the browser sends before a view uses it."""
 
+from itertools import pairwise
 from pathlib import Path
 
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 
-from .models import Analysis, Patient, Recording, Study
+from .models import Patient, Recording, Segment, Study
 
 # The files fastEIT can open: Dräger .bin (and .eit, kept but not analysable), Timpel .csv, .txt and .asc.
 EIT_EXTENSIONS = {".bin", ".eit", ".csv", ".txt", ".asc"}
 
 # The information that changes the analysis: changed on a processed recording, it brings it back to "To review".
 ANALYSIS_FIELDS = {"study", "patient", "label", "position", "interface", "tidal_volume_ml", "heart_rate_bpm"}
+
+# The types of phase, as fastEIT names them (the label of a phase), and as the pages show them.
+PHASE_TYPES = {"tidal": "tidal", "peep_trial": "PEEP trial"}
+# The segments drawn on the Segment page. The PEEP steps are placed later, on the breaths found by Process.
+DRAWN_CATEGORIES = (Segment.Category.PHASE, Segment.Category.EXCLUSION)
 
 
 class UploadForm(forms.Form):
@@ -107,8 +113,61 @@ class RecordingForm(forms.ModelForm):
         if code:
             # An existing code of the study is reused: the same patient is never written twice.
             recording.patient, _ = Patient.objects.get_or_create(study=recording.study, code=code)
-        processed = recording.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED)
-        if processed and (ANALYSIS_FIELDS.intersection(self.changed_data) or code):
-            recording.status = Recording.Status.TO_REVIEW
-            Analysis.objects.filter(recording=recording).update(approved_by=None, approved_at=None)
+        if ANALYSIS_FIELDS.intersection(self.changed_data) or code:
+            recording.withdraw_approval()
         return super().save(commit)
+
+
+def clock(seconds):
+    """A time of the file as the pages write it: 90 -> "01:30.0".
+
+    Rounded to a tenth first, then split: 119.96 is "02:00.0", not "01:60.0" (as formatTime in segment_rules.js).
+    """
+    minutes, tenths = divmod(round(seconds * 10), 600)
+    return f"{minutes:02d}:{tenths / 10:04.1f}"
+
+
+class SegmentForm(forms.ModelForm):
+    """One phase or exclusion sent by the Segment page. No HTML: the form checks data that comes from the browser.
+
+    For a phase, label is its type (tidal or peep_trial) and phase_name its name in the export; for an exclusion,
+    label is its name (e.g. "cough").
+    """
+
+    class Meta:
+        model = Segment
+        fields = ["category", "label", "phase_name", "start", "end"]
+
+    def __init__(self, *args, duration, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.duration = duration  # of the file, in seconds
+
+    def clean(self):
+        cleaned = super().clean()
+        category, start, end = cleaned.get("category"), cleaned.get("start"), cleaned.get("end")
+        if category and category not in DRAWN_CATEGORIES:
+            raise forms.ValidationError("only phases and exclusions are drawn here.")
+        if category == Segment.Category.PHASE and cleaned.get("label") not in PHASE_TYPES:
+            raise forms.ValidationError("a phase is tidal or PEEP trial.")
+        if start is not None and end is not None:
+            if start < 0:
+                raise forms.ValidationError("a segment must start within the file.")
+            if end > self.duration:
+                raise forms.ValidationError(f"a segment must end within the file ({clock(self.duration)}).")
+            if end <= start:
+                raise forms.ValidationError("a segment must end after it starts.")
+        return cleaned
+
+
+def overlapping_phases(segments):
+    """Phases that overlap, which fastEIT would analyse twice: a message for each. Touching phases do not overlap.
+
+    Args:
+        segments: Segment objects, saved or not.
+    """
+    phases = sorted((s for s in segments if s.category == Segment.Category.PHASE), key=lambda s: s.start)
+    return [
+        f"The phases at {clock(first.start)} and {clock(second.start)} overlap."
+        for first, second in pairwise(phases)
+        if second.start < first.end
+    ]

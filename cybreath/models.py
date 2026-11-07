@@ -114,6 +114,7 @@ class Recording(models.Model):
 
     class Status(models.TextChoices):
         TO_SEGMENT = "to_segment", "To segment"
+        TO_PROCESS = "to_process", "To process"  # segmented and saved: waits for Process
         PROCESSING = "processing", "Processing"
         TO_REVIEW = "to_review", "To review"
         APPROVED = "approved", "Approved"
@@ -160,6 +161,23 @@ class Recording(models.Model):
         # Run by forms and the admin (full_clean), not by save().
         if self.patient is not None and self.patient.study_id != self.study_id:
             raise ValidationError({"patient": "The patient belongs to another study."})
+
+    def withdraw_approval(self):
+        """An input of the analysis changed (information or segments): a processed recording goes back to
+        "To review" and its approval is withdrawn. The caller saves the recording.
+        """
+        if self.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED):
+            self.status = Recording.Status.TO_REVIEW
+            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+
+    def segments_changed(self, has_phase):
+        """New segments were saved on the Segment page: an analysis, if any, no longer matches them.
+
+        With a phase the recording waits for Process ("To process"); without any it is "To segment" again. An
+        approval is withdrawn. The caller saves the recording.
+        """
+        self.status = Recording.Status.TO_PROCESS if has_phase else Recording.Status.TO_SEGMENT
+        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
     def can_be_deleted_by(self, user):
         """Whether the user can delete this recording, or move it to another study (the rule: deletable_by).

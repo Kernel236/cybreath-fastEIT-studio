@@ -52,6 +52,8 @@ a { color: var(--used-dark); text-underline-offset: 3px; }  /* the underline doe
 
 h1, h2, h3 { font-family: var(--serif); font-weight: 600; line-height: 1.2; text-wrap: balance; margin: 0; }
 
+[hidden] { display: none !important; }  /* hidden stays hidden, even on an element we lay out as a grid */
+
 .wrap { max-width: var(--page); margin: 0 auto; padding-inline: var(--gutter); }
 .wrap.wide { max-width: var(--page-wide); }
 .muted { color: var(--muted); }
@@ -229,6 +231,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .state, .missing { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.82rem; white-space: nowrap; }
 .state { font-weight: 600; }
 .state.to_segment { background: #eef0f2; color: #4d555d; }
+.state.to_process { background: var(--paper); color: var(--used-dark); box-shadow: inset 0 0 0 1px var(--used); }  /* outlined blue: ready, not processed */
 .state.processing, .state.to_review { background: #e7f0fc; color: var(--used-dark); }
 .state.approved { background: #e5f4ea; color: var(--ok-ink); }
 .state.cannot { padding-inline: 0; color: var(--muted); font-weight: 400; }
@@ -278,6 +281,62 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .queue li:has(.mark.refused) .note { color: var(--danger); }
 .done { margin-top: 1.5rem; }
 
+/* The Segment page: an editing desk, as in a video editor. Image and panel on top, the timeline below,
+   the bar with "Process" always at the bottom of the window. */
+
+.segment-page { padding-block: 1.25rem 2rem; }
+.workflow { list-style: none; display: flex; gap: 1.5rem; margin: 0.5rem 0 1rem; padding: 0 0 0.5rem; border-bottom: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }
+.workflow [aria-current="step"] { color: var(--ink); font-weight: 600; border-bottom: 2px solid var(--used); padding-bottom: 0.15rem; }
+.segment-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem 1.5rem; flex-wrap: wrap; }
+.segment-header h1 { font-size: 1.5rem; }
+.segment-header .facts { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.92rem; }
+.signal-mark { margin-left: 0.6rem; white-space: nowrap; }
+.signal-mark.yes { color: var(--ok-ink); font-weight: 600; }
+.signal-mark.no { color: var(--muted); }
+.save-state { font-size: 0.9rem; color: var(--ok-ink); }
+.save-state.pending { color: var(--warn-ink); }
+.save-state.problem { color: var(--danger); }
+
+.segment-top { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 1rem; margin-top: 1rem; }
+.panel { border: 1px solid var(--rule); border-radius: 8px; padding: 0.75rem 0.9rem; min-width: 0; }
+.panel-title { font-family: var(--sans); font-size: 0.9rem; font-weight: 600; color: var(--muted); margin-bottom: 0.5rem; }
+.frame-image { width: 100%; aspect-ratio: 1; }
+.frame-panel .note-small { text-align: center; margin: 0.25rem 0 0; }
+
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--rule); margin-bottom: 0.6rem; }
+.tabs button { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 0.3rem 0.7rem; cursor: pointer; color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--used); }
+.segment-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.15rem; }
+.segment-list button { width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 1px solid transparent; border-radius: 6px; padding: 0.3rem 0.5rem; cursor: pointer; display: flex; align-items: center; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.segment-list button:hover { border-color: var(--rule); }
+.segment-list button[aria-pressed="true"], .segment-tools button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); }  /* the chosen segment, the chosen tool */
+.swatch { width: 0.8rem; height: 0.8rem; border-radius: 2px; flex: none; }
+.swatch.tidal { background: var(--used); }
+.swatch.peep_trial { background: var(--flag); }
+.swatch.exclusion { background: repeating-linear-gradient(45deg, var(--excluded) 0 3px, transparent 3px 6px); border: 1px solid var(--excluded); }
+.segment-editor { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.4rem 0.6rem; align-items: center; margin-top: 0.6rem; padding: 0.6rem; border: 1px dashed var(--used); border-radius: 6px; }
+.segment-editor.is-empty { visibility: hidden; }  /* keeps its place: the timeline does not jump when a segment is chosen */
+.segment-editor label { margin: 0; font-weight: 400; color: var(--muted); }
+.segment-editor input, .segment-editor select { padding: 0.25rem 0.45rem; font-variant-numeric: tabular-nums; }
+.segment-editor input[aria-invalid="true"] { border-color: var(--danger); background: #fbeceb; }
+.segment-editor #editor-name, .segment-editor #editor-type { grid-column: 2 / -1; }  /* a row each; Start and End share one */
+.segment-editor #editor-delete { grid-column: 1 / -1; justify-self: end; }
+.segment-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+#tool-message.problem { color: var(--danger); }
+.information-form { max-width: 32rem; }
+
+.timeline-panel { margin-top: 1rem; }
+.timeline { width: 100%; min-height: 24rem; }
+.timeline .problem { color: var(--danger); padding: 2rem 0; text-align: center; }
+.overview { width: 100%; height: 4.5rem; margin-top: 0.25rem; }
+
+.process-bar { position: sticky; bottom: 0; z-index: 10; border-top: 1px solid var(--rule); background: #f5f9fe; }
+.process-bar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; flex-wrap: wrap; min-height: 3.75rem; }
+.process-bar p { margin: 0; font-variant-numeric: tabular-nums; }
+.process-bar .bar-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.process-bar .button { font-size: 1.05rem; padding: 0.6rem 1.5rem; }
+.process-bar #save-button:not(:disabled) { border-color: var(--used-dark); color: var(--used-dark); font-weight: 600; }
+
 /* Footer */
 
 .footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }
@@ -294,4 +353,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
   .steps ol { grid-template-columns: minmax(0, 1fr); }
   .studies-page { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .edit-layout { grid-template-columns: minmax(0, 1fr); }
+  .segment-top { grid-template-columns: minmax(0, 1fr); }
+  .frame-image { max-width: 16rem; margin: 0 auto; }
 }

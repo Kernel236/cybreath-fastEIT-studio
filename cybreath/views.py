@@ -1,5 +1,6 @@
 """The pages of the app."""
 
+import json
 import logging
 from collections import Counter
 
@@ -12,11 +13,28 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .fasteit_bridge import USED_SIGNALS, UnreadableFile, missing_inputs
-from .forms import EIT_EXTENSIONS, RecordingForm, UploadForm
+from .fasteit_bridge import (
+    EXCLUSION_MARGIN,
+    USED_SIGNALS,
+    UnreadableFile,
+    frame,
+    missing_inputs,
+    signal_marks,
+    timeline,
+)
+from .forms import (
+    DRAWN_CATEGORIES,
+    EIT_EXTENSIONS,
+    PHASE_TYPES,
+    RecordingForm,
+    SegmentForm,
+    UploadForm,
+    overlapping_phases,
+)
 from .importing import AlreadyUploaded, import_file
 from .models import Recording, Segment, Study
 
@@ -93,9 +111,6 @@ def study_column(user):
     return {"studies": studies, "n_unassigned": n_unassigned}
 
 
-PHASE_TYPES = {"tidal": "tidal", "peep_trial": "PEEP trial"}
-
-
 def phase_text(segment):
     """A phase as the table shows it: its name for the export and its type, e.g. "trial (PEEP trial)"."""
     kind = PHASE_TYPES.get(segment.label, segment.label)
@@ -144,14 +159,19 @@ def edit_recording(request, pk):
     # The form gets its own copy: when it is not valid, the page still shows the recording as it is saved.
     editable = Recording.objects.get(pk=recording.pk)
     form = RecordingForm(request.POST or None, instance=editable, user=request.user, can_move=can_delete)
+    # The page the form was sent from (the Segment page), if it is a page of this site: after Save, back there.
+    return_to = request.POST.get("back", "")
+    if not url_has_allowed_host_and_scheme(return_to, allowed_hosts={request.get_host()}):
+        return_to = ""
     if request.method == "POST" and form.is_valid():
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
         messages.success(request, f"{editable.filename} saved.")
-        return redirect(table_url(editable))
+        return redirect(return_to or table_url(editable))
     context = {
         "recording": recording,
         "form": form,
+        "return_to": return_to,  # kept in the form after an error, so the next Save still goes back there
         "back": table_url(recording),
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "signals": signals_text(recording.signals),
@@ -245,3 +265,144 @@ def upload(request):
         },
         status=201,
     )
+
+
+# The Segment page: its data as JSON.
+
+UNREADABLE = "The file of this recording cannot be read."
+
+
+def analysable_recordings(user):
+    """The recordings of the user that the Segment page can open: with a file that has reconstructed images."""
+    return Recording.objects.visible_to(user).filter(analysable=True).exclude(file="")
+
+
+def recording_signals(request, pk):
+    """Every sample of the signals of a recording, as JSON, for the timeline of the Segment page."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    try:
+        data = timeline(recording.file.path)
+    except UnreadableFile as error:
+        logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
+        return JsonResponse({"error": UNREADABLE}, status=404)
+    response = JsonResponse(data)
+    # The file of a recording never changes: the browser keeps the signals for a day, for this user only (private).
+    # Only a good answer: an error must not be kept.
+    patch_cache_control(response, private=True, max_age=86400)
+    return response
+
+
+def recording_frame(request, pk, index):
+    """One image of a recording, as JSON: the image at the cursor of the Segment page."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    try:
+        return JsonResponse(frame(recording.file.path, index))
+    except UnreadableFile as error:
+        logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
+        return JsonResponse({"error": UNREADABLE}, status=404)
+    except IndexError:
+        return JsonResponse({"error": "No such frame."}, status=404)
+
+
+NOT_A_LIST = "The page sent something that is not a list of segments."
+
+
+def segments_json(recording):
+    """The phases and exclusions of a recording, in time order: the fields the Segment page sends, and their id."""
+    drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)
+    return list(drawn.values("id", "category", "label", "phase_name", "start", "end"))
+
+
+@require_POST
+def save_segments(request, pk):
+    """Keep the phases and exclusions sent by the Segment page: the whole list, at every change. Any member.
+
+    Every segment is checked (SegmentForm), then the phases together (overlapping_phases). With a single error
+    nothing changes; otherwise the new list replaces the old one in one transaction. The PEEP steps are not touched.
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    try:
+        items = json.loads(request.body)["segments"]
+    except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without "segments"
+        return JsonResponse({"errors": [NOT_A_LIST]}, status=400)
+    if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+        return JsonResponse({"errors": [NOT_A_LIST]}, status=400)
+
+    forms = [SegmentForm(item, duration=recording.duration) for item in items]
+    errors = []
+    for number, form in enumerate(forms, start=1):
+        if not form.is_valid():
+            for field_errors in form.errors.values():
+                errors += [f"Segment {number}: {message}" for message in field_errors]
+    if not errors:
+        errors = overlapping_phases([form.instance for form in forms])
+    if errors:
+        return JsonResponse({"errors": errors}, status=400)
+
+    drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)  # the PEEP steps stay out
+    fields = ("category", "label", "phase_name", "start", "end")
+    before = sorted(drawn.values_list(*fields))
+    after = sorted(tuple(form.cleaned_data[name] for name in fields) for form in forms)
+    with transaction.atomic():  # all or nothing: the page never finds half a list
+        if after != before:  # new segments: the recording waits for Process (or for a phase), not approved
+            has_phase = any(form.cleaned_data["category"] == Segment.Category.PHASE for form in forms)
+            recording.segments_changed(has_phase)
+            recording.save(update_fields=["status"])
+        drawn.delete()
+        for form in forms:
+            segment = form.save(commit=False)
+            segment.recording = recording
+            segment.source = "manual"
+            segment.save()
+    # The new state too: the page updates its badge without a reload.
+    answer = {"segments": segments_json(recording), "status": recording.status}
+    return JsonResponse(answer | {"status_display": recording.get_status_display()})
+
+
+# The Segment page itself.
+
+
+def segment_page(request, pk):
+    """The Segment page: the phases and exclusions of a recording, drawn on the timeline of its signals.
+
+    The page is HTML; its signals, its images and the saving of the segments go through the JSON views above.
+    A file without reconstructed images, or a recording without a file (demo data), goes to its information.
+    """
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    if not recording.analysable:
+        messages.warning(request, "This file has no reconstructed images: it cannot be segmented yet.")
+        return redirect("cybreath:edit_recording", pk=recording.pk)
+    if not recording.file:
+        messages.warning(request, "This recording has no file: it is demo data.")
+        return redirect("cybreath:edit_recording", pk=recording.pk)
+
+    missing = missing_inputs(recording)
+    # What the JavaScript of the page needs, written by json_script: safe whatever the names typed by the users.
+    page_data = {
+        "duration": recording.duration,
+        "fs": recording.fs,
+        "n_frames": recording.n_frames,
+        "margin": EXCLUSION_MARGIN,
+        "segments": segments_json(recording),
+        "missing": missing,
+        "urls": {
+            "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
+            "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
+            "save": reverse("cybreath:save_segments", args=[recording.pk]),
+        },
+    }
+    minutes, seconds = divmod(round(recording.duration), 60)
+    context = {
+        "recording": recording,
+        "page_data": page_data,
+        "signal_marks": signal_marks(recording.signals),
+        "missing": missing,
+        "length": f"{minutes}:{seconds:02d} min",
+        "vendor": VENDORS.get(recording.vendor, recording.vendor),
+        "back": table_url(recording),
+        # The Information tab: the form of the edit page, sent to it, which comes back here.
+        "form": RecordingForm(
+            instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
+        ),
+    }
+    return render(request, "cybreath/segment.html", context)

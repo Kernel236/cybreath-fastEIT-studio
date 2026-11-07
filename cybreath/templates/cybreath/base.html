@@ -14,7 +14,7 @@
         {% if user.is_authenticated %}
           {% with page=request.resolver_match.url_name %}
             <a href="{% url 'cybreath:home' %}"
-               {% if page == "home" or page == "study" or page == "unassigned" or page == "edit_recording" %}aria-current="page"{% endif %}>Studies</a>
+               {% if page == "home" or page == "study" or page == "unassigned" or page == "edit_recording" or page == "segment" %}aria-current="page"{% endif %}>Studies</a>
             <a href="{% url 'cybreath:upload_page' %}" {% if page == "upload_page" %}aria-current="page"{% endif %}>Upload files</a>
           {% endwith %}
           {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}

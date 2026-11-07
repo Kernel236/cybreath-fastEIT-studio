@@ -10,6 +10,7 @@
   <div class="edit-layout">
     <form method="post" class="edit-form">
       {% csrf_token %}
+      {% if return_to %}<input type="hidden" name="back" value="{{ return_to }}">{% endif %}
       {{ form.as_p }}
       <div class="form-actions">
         <button class="button" type="submit">Save</button>
@@ -33,7 +34,7 @@
         </dd>
         <dt>Uploaded</dt><dd>{{ recording.created_at|date:"j M Y, H:i" }} by {{ recording.uploaded_by }}</dd>
       </dl>
-      {% if recording.status != "to_segment" %}
+      {% if recording.status == "to_review" or recording.status == "approved" %}
         <p class="note-small">Changing the patient, the label, the volume or the heart rate brings the recording back to "To review".</p>
       {% endif %}
       {% if can_delete %}

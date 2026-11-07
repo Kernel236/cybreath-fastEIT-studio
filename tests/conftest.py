@@ -2,8 +2,10 @@
 
 import numpy as np
 import pytest
+from django.core.files import File
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
 
+from cybreath.importing import import_file
 from cybreath.models import Recording, Study, StudyMembership
 
 
@@ -20,13 +22,16 @@ def synthetic_bin(tmp_path):
 
     Call it with ventilator=False for a file recorded without a ventilator: its Medibus values are the
     Dräger "no data" value (-1000), as in the example file of the ventilator software.
+    With pixel_values=True every pixel of image i is worth i, so the expected values are known.
     """
 
-    def write(name="synthetic.bin", ventilator=True, n_frames=500):
+    def write(name="synthetic.bin", ventilator=True, n_frames=500, pixel_values=False):
         frames = np.zeros(n_frames, dtype=FRAME_BASE_DTYPE)
         frames["ts"] = np.arange(n_frames) / (50.0 * 86400.0)  # Dräger time: a fraction of a day
         if not ventilator:
             frames["medibus_data"] = -1000.0
+        if pixel_values:
+            frames["pixels"] = np.arange(n_frames, dtype=np.float32)[:, None, None]
         path = tmp_path / name
         frames.tofile(path)
         return path
@@ -77,5 +82,23 @@ def make_recording():
         return Recording.objects.create(
             study=study, patient=patient, uploaded_by=user, filename=filename, **(values | fields)
         )
+
+    return make
+
+
+@pytest.fixture
+def file_recording(synthetic_bin):
+    """A recording with its file in the app, imported as the upload page does: 10 s at 50 Hz, image i worth i.
+
+    Other fields (duration, analysable, status...) are written over it by name, after the import.
+    """
+
+    def make(user, study=None, **fields):
+        with open(synthetic_bin(pixel_values=True), "rb") as content:
+            recording = import_file(File(content), "P01_T0.bin", user, study)
+        if fields:
+            Recording.objects.filter(pk=recording.pk).update(**fields)
+            recording.refresh_from_db()
+        return recording
 
     return make
