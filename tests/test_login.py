@@ -74,13 +74,27 @@ def test_the_presentation_page_names_no_statistics_software(client):
 def test_the_first_screen_says_what_the_app_is(client):
     page = client.get("/").content.decode()
 
-    first = page[page.index('class="intro"') : page.index('id="review"')]
+    first = page[page.index('class="intro"') : page.index('id="segment-view"')]
     assert "CyBreath" in first and "fastEIT Studio" in first
     assert "EIT recordings of a clinical study" in first
-    assert "Not a medical device" in first
-    assert 'href="#review"' in first  # "See how it works" goes down to the next part
-    # Then the review, with the button to log in, then the steps.
-    assert page.index('id="review"') < page.index("Review every breath") < page.index("How a recording goes")
+    assert 'href="#segment-view"' in first  # "See how it works" goes down to the next part
+    # Then the Segment page, the review with the button to log in, and the steps.
+    assert page.index('id="segment-view"') < page.index('id="review"') < page.index("How a recording goes")
+
+
+def test_the_segment_page_is_shown_with_a_picture_of_synthetic_data(client):
+    page = client.get("/").content.decode()
+    part = page[page.index('id="segment-view"') : page.index('id="review"')]
+
+    assert 'src="/static/cybreath/landing-segment.webp"' in part
+    assert 'alt="The Segment page' in part
+
+
+def test_research_use_only_is_said_once(client, user):
+    for url in ("/", "/login/"):
+        page = client.get(url).text
+        assert page.count("Research use only") == 1, url  # in the footer of every page
+        assert "medical device" not in page, url
 
 
 def test_log_in_and_log_out_not_sign_in(client, user):

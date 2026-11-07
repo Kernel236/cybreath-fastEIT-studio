@@ -5,20 +5,17 @@
 
 {% block content %}
 <div class="login-page">
-  <div>
-    <div class="login-card">
-      <img src="{% static 'cybreath/logo.svg' %}" alt="" width="56" height="56">
-      <h1>Log in</h1>
-      <p class="login-sub">CyBreath - fastEIT Studio</p>
-      <form method="post">
-        {% csrf_token %}
-        {{ form.as_p }}
-        <input type="hidden" name="next" value="{{ next }}">
-        <button class="button" type="submit">Log in</button>
-      </form>
-      <p class="note-small">Forgot your password? The administrator of this instance can set a new one.</p>
-    </div>
-    <p class="login-ruo">For research. Not a medical device.</p>
+  <div class="login-card">
+    <img src="{% static 'cybreath/logo.svg' %}" alt="" width="56" height="56">
+    <h1>Log in</h1>
+    <p class="login-sub">CyBreath - fastEIT Studio</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="button" type="submit">Log in</button>
+    </form>
+    <p class="note-small">Forgot your password? The administrator of this instance can set a new one.</p>
   </div>
 </div>
 {% endblock %}

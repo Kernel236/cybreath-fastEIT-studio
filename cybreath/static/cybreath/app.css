@@ -112,12 +112,21 @@ html { scroll-behavior: smooth; }
 .intro .wrap { display: flex; flex-direction: column; align-items: center; padding-block: 3rem; }
 .intro h1 { font-size: clamp(2.6rem, 2rem + 3vw, 4rem); line-height: 1.05; margin-top: 1.25rem; }
 .intro-sub { font-size: 1.15rem; color: var(--muted); margin: 0.35rem 0 1.5rem; }
-.intro-what { font-size: 1.15rem; max-width: 38rem; margin: 0 0 0.75rem; }
-.intro-ruo { font-size: 0.9rem; color: var(--muted); margin: 0 0 2.5rem; }
+.intro-what { font-size: 1.15rem; max-width: 38rem; margin: 0 0 2.5rem; }
 .intro-down { display: inline-flex; flex-direction: column; align-items: center; text-decoration: none; font-size: 0.95rem; }
 .intro-down span { font-size: 1.6rem; line-height: 1; animation: nudge 1.8s ease-in-out infinite; }
 @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .intro-down span { animation: none; } html { scroll-behavior: auto; } }
+
+/* Landing: the Segment page, in a picture of synthetic data */
+
+.showcase { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
+.showcase .wrap { padding-block: 3.5rem; }
+.showcase h2 { font-size: clamp(1.8rem, 1.3rem + 1.8vw, 2.5rem); max-width: 22ch; }
+.showcase .lead { color: var(--muted); font-size: 1.1rem; max-width: 44rem; margin: 0.75rem 0 1.75rem; }
+.showcase figure { margin: 0; }
+.showcase img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 10px 40px rgba(43, 43, 43, 0.1); }
+.showcase figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 0.75rem; }
 
 /* Landing: review every breath */
 
@@ -284,6 +293,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 }
 .login-card {
   width: min(22rem, 100%);
+  margin: 0 auto;
   border: 1px solid var(--rule);
   border-radius: 12px;
   padding: 1.75rem 1.75rem 1.25rem;
@@ -297,7 +307,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .login-card form { text-align: left; }
 .login-card .button { width: 100%; margin-top: 0.5rem; }
 .login-card .note-small { margin: 1rem 0 0; }
-.login-ruo { text-align: center; color: var(--muted); font-size: 0.85rem; margin: 0.9rem 0 0; }
 
 /* Upload: one row per file, its state as the breath marks of the app */
 
