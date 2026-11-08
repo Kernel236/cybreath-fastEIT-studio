@@ -6,7 +6,7 @@ from django.core.files import File
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE, MEDIBUS_BASE_INDEX
 
 from cybreath.importing import import_file
-from cybreath.models import Recording, Study, StudyMembership
+from cybreath.models import Recording, Segment, Study, StudyMembership
 
 
 @pytest.fixture(autouse=True)
@@ -148,3 +148,27 @@ def breathing_bin(tmp_path):
         return path
 
     return write
+
+
+@pytest.fixture
+def processable(member, study, file_recording, breathing_bin):
+    """A recording of the synthetic breathing file, segmented and saved: a tidal baseline and a PEEP trial."""
+
+    def make(pressure=True):
+        study.analysis_settings = {"peep_levels": [12, 10, 8, 6]}
+        study.save()
+        recording = file_recording(
+            member,
+            study,
+            source=breathing_bin(f"breathing_{pressure}.bin", pressure=pressure),
+            status=Recording.Status.TO_PROCESS,
+        )
+        Segment.objects.create(
+            recording=recording, category="phase", label="tidal", phase_name="baseline", start=10, end=28
+        )
+        Segment.objects.create(
+            recording=recording, category="phase", label="peep_trial", phase_name="trial", start=30, end=150
+        )
+        return recording
+
+    return make

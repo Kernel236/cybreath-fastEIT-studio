@@ -43,30 +43,6 @@ pytestmark = pytest.mark.django_db
 # The work: from the segments in the database to the saved analysis.
 
 
-@pytest.fixture
-def processable(member, study, file_recording, breathing_bin):
-    """A recording of the synthetic breathing file, segmented and saved: a tidal baseline and a PEEP trial."""
-
-    def make(pressure=True):
-        study.analysis_settings = {"peep_levels": [12, 10, 8, 6]}
-        study.save()
-        recording = file_recording(
-            member,
-            study,
-            source=breathing_bin(f"breathing_{pressure}.bin", pressure=pressure),
-            status=Recording.Status.TO_PROCESS,
-        )
-        Segment.objects.create(
-            recording=recording, category="phase", label="tidal", phase_name="baseline", start=10, end=28
-        )
-        Segment.objects.create(
-            recording=recording, category="phase", label="peep_trial", phase_name="trial", start=30, end=150
-        )
-        return recording
-
-    return make
-
-
 def process(recording):
     """What the button and the worker do: claim the recording, then run the work."""
     assert Recording.claim_for_processing(recording.pk)

@@ -13,6 +13,7 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -38,6 +39,7 @@ from .forms import (
 )
 from .importing import AlreadyUploaded, import_file
 from .models import Recording, Segment, Study
+from .tasks import process_recording_task
 
 logger = logging.getLogger(__name__)
 
@@ -326,12 +328,15 @@ def segments_json(recording):
 
 @require_POST
 def save_segments(request, pk):
-    """Keep the phases and exclusions sent by the Segment page: the whole list, at every change. Any member.
+    """Keep the phases and exclusions sent by the Segment page: the whole list, when Save is pressed. Any member.
 
     Every segment is checked (SegmentForm), then the phases together (overlapping_phases). With a single error
     nothing changes; otherwise the new list replaces the old one in one transaction. The PEEP steps are not touched.
+    While the recording is processed nothing changes: the work would end on segments that are no longer there.
     """
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    if recording.status == Recording.Status.PROCESSING:
+        return JsonResponse({"errors": ["Wait: the recording is being processed."]}, status=409)
     try:
         items = json.loads(request.body)["segments"]
     except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without "segments"
@@ -417,3 +422,41 @@ def segment_page(request, pk):
         ),
     }
     return render(request, "cybreath/segment.html", context)
+
+
+# Process: start the work in the background, and say how it is going.
+
+
+def status_json(recording):
+    """The state of a recording for the page: while Processing, since when and for how many seconds."""
+    started = recording.processing_started_at
+    return {
+        "status": recording.status,
+        "status_display": recording.get_status_display(),
+        "error": recording.process_error,
+        "started_at": started.isoformat() if started else None,
+        "seconds": int((timezone.now() - started).total_seconds()) if started else None,
+    }
+
+
+@require_POST
+def start_processing(request, pk):
+    """The Process button: claim the recording ("Processing") and put its work in the queue. Any member.
+
+    The work is enqueued only once the new state is saved (on_commit): the worker never finds a recording that is
+    not Processing yet. A second click, or a second person, finds it claimed: 409.
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    if not recording.segments.filter(category=Segment.Category.PHASE).exists():
+        return JsonResponse({"error": "Add a phase and save first."}, status=400)
+    if not Recording.claim_for_processing(recording.pk):
+        return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
+    transaction.on_commit(lambda: process_recording_task.enqueue(recording.pk))
+    recording.refresh_from_db()
+    return JsonResponse(status_json(recording), status=202)
+
+
+def recording_status(request, pk):
+    """How Process is going, as JSON: the page asks it every 2 seconds while the recording is Processing."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    return JsonResponse(status_json(recording))
