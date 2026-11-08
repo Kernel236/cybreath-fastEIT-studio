@@ -4,6 +4,7 @@ from pathlib import Path
 
 import fasteit
 import pytest
+from django.utils import timezone
 
 from cybreath.fasteit_bridge import read_header
 from cybreath.models import Analysis, Recording, ResultTable, Segment
@@ -44,9 +45,10 @@ pytestmark = pytest.mark.django_db
 
 
 def process(recording):
-    """What the button and the worker do: claim the recording, then run the work."""
-    assert Recording.claim_for_processing(recording.pk)
-    run(recording.pk)
+    """What the button and the worker do: claim the recording, then run the work with the ticket of the claim."""
+    claimed_at = Recording.claim_for_processing(recording.pk)
+    assert claimed_at is not None
+    run(recording.pk, claimed_at)
     recording.refresh_from_db()
 
 
@@ -116,7 +118,7 @@ def test_two_phases_with_the_same_name_get_a_number(user, make_recording):
 
 
 def test_a_deleted_recording_is_skipped():
-    run(987654)  # no recording with this id: nothing to do, no error
+    run(987654, timezone.now())  # no recording with this id: nothing to do, no error
 
 
 def test_a_file_gone_from_the_disk_fails_with_a_message(processable, media_root):
@@ -131,9 +133,9 @@ def test_a_file_gone_from_the_disk_fails_with_a_message(processable, media_root)
 
 def test_the_task_runs_the_processing(processable):
     recording = processable()
-    assert Recording.claim_for_processing(recording.pk)
+    claimed_at = Recording.claim_for_processing(recording.pk)
 
-    process_recording_task.enqueue(recording.pk)  # in the tests the immediate backend runs it at once
+    process_recording_task.enqueue(recording.pk, claimed_at.isoformat())  # the immediate backend runs it at once
     recording.refresh_from_db()
 
     assert recording.status == Recording.Status.TO_REVIEW

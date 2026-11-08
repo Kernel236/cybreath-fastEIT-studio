@@ -188,10 +188,14 @@ class Recording(models.Model):
 
     @classmethod
     def claim_for_processing(cls, pk):
-        """Start Process on a recording "To process" (or on a Processing taken for dead): True if this call did it.
+        """Start Process on a recording "To process" (or on a Processing taken for dead).
 
         One conditional UPDATE: the database changes the row only if its state is still the expected one, so of two
         clicks, two windows or two people at the same instant only one starts the work.
+
+        Returns:
+            The time of the claim, the ticket of this run (finish_processing and fail_processing need it); None if
+            the recording was not claimed.
         """
         now = timezone.now()
         ready = models.Q(status=cls.Status.TO_PROCESS)
@@ -199,18 +203,24 @@ class Recording(models.Model):
         changed = cls.objects.filter(ready | stale, pk=pk).update(
             status=cls.Status.PROCESSING, processing_started_at=now, process_error=""
         )
-        return changed == 1
+        return now if changed == 1 else None
 
-    def finish_processing(self):
-        """The work is done: "To review", but only if nothing changed meanwhile (the state is still Processing)."""
-        changed = Recording.objects.filter(pk=self.pk, status=Recording.Status.PROCESSING).update(
-            status=Recording.Status.TO_REVIEW, processing_started_at=None
+    def _own_claim(self, claimed_at):
+        """The row of this recording only while it is Processing for the run that claimed it at claimed_at.
+
+        A run that hung and was claimed again after STALE_AFTER has an old ticket: it can no longer end anything.
+        """
+        return Recording.objects.filter(
+            pk=self.pk, status=Recording.Status.PROCESSING, processing_started_at=claimed_at
         )
-        return changed == 1
 
-    def fail_processing(self, message):
+    def finish_processing(self, claimed_at):
+        """The work is done: "To review", only if it is still this run's claim (nothing changed meanwhile)."""
+        return self._own_claim(claimed_at).update(status=Recording.Status.TO_REVIEW, processing_started_at=None) == 1
+
+    def fail_processing(self, message, claimed_at):
         """The work failed: back to "To process", with the reason for the user (never a path of the server)."""
-        Recording.objects.filter(pk=self.pk).update(
+        self._own_claim(claimed_at).update(
             status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
         )
 

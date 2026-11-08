@@ -449,9 +449,10 @@ def start_processing(request, pk):
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
     if not recording.segments.filter(category=Segment.Category.PHASE).exists():
         return JsonResponse({"error": "Add a phase and save first."}, status=400)
-    if not Recording.claim_for_processing(recording.pk):
+    claimed_at = Recording.claim_for_processing(recording.pk)
+    if claimed_at is None:
         return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
-    transaction.on_commit(lambda: process_recording_task.enqueue(recording.pk))
+    transaction.on_commit(lambda: process_recording_task.enqueue(recording.pk, claimed_at.isoformat()))
     recording.refresh_from_db()
     return JsonResponse(status_json(recording), status=202)
 

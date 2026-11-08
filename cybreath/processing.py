@@ -68,12 +68,13 @@ def phase_inputs(recording):
     return phases
 
 
-def run(recording_id):
+def run(recording_id, claimed_at):
     """The work of Process, in the worker: analyse the recording with fastEIT and save what it gives.
 
-    The recording was claimed before (Recording.claim_for_processing). If it no longer exists, there is nothing to
-    do. A file fastEIT cannot read, or any other error, sends it back to "To process" with a message for the user.
-    If its segments changed while the work ran, the results belong to the old ones: nothing is saved.
+    The recording was claimed before (Recording.claim_for_processing), at claimed_at: the run ends only that claim.
+    If it no longer exists, there is nothing to do. A file fastEIT cannot read, or any other error, sends it back to
+    "To process" with a message for the user. If the claim is no longer this run's (the segments changed, or the
+    recording was claimed again), its results are old: nothing is saved.
     """
     try:
         recording = Recording.objects.select_related("study", "patient").get(pk=recording_id)
@@ -86,11 +87,11 @@ def run(recording_id):
         result = process_recording(recording.file.path, **inputs)
     except UnreadableFile as error:
         logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
-        recording.fail_processing(UNREADABLE)
+        recording.fail_processing(UNREADABLE, claimed_at)
         return
     except Exception as error:  # the worker must go on with the next recording; the error is in the log
         logger.exception("Recording %s: processing failed.", recording.pk)
-        recording.fail_processing(f"Processing failed: {type(error).__name__}.")
+        recording.fail_processing(f"Processing failed: {type(error).__name__}.", claimed_at)
         return
 
     with transaction.atomic():  # the analysis, its tables and the new state together, or nothing
@@ -111,7 +112,7 @@ def run(recording_id):
             for phase, tables in result["tables"].items()
             for name, text in tables.items()
         )
-        if not recording.finish_processing():  # the segments changed meanwhile: these results are old
+        if not recording.finish_processing(claimed_at):  # no longer this run's claim: these results are old
             transaction.set_rollback(True)
 
 

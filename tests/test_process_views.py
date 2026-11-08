@@ -85,7 +85,7 @@ def test_the_status_while_processing(client, processable):
 
 def test_the_status_after_a_failure(client, processable):
     recording = processable()
-    recording.fail_processing("The file of this recording cannot be read.")
+    Recording.objects.filter(pk=recording.pk).update(process_error="The file of this recording cannot be read.")
 
     status = status_of(client, recording)
 
