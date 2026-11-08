@@ -33,7 +33,7 @@ def test_a_phase_from_the_start_to_the_end_excludes_nothing():
 def test_the_breathing_file_is_read_by_fastEIT(breathing_bin):
     header = read_header(breathing_bin())
 
-    assert (header["fs"], header["duration"]) == (50.0, 180.0)
+    assert (header["fs"], header["duration"]) == (20.0, 180.0)
     assert "airway_pressure" in header["signals"]
     assert "airway_pressure" not in read_header(breathing_bin("no_pressure.bin", pressure=False))["signals"]
 

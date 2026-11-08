@@ -113,15 +113,15 @@ def file_recording(synthetic_bin):
 
 @pytest.fixture
 def breathing_bin(tmp_path):
-    """Write a synthetic Dräger .bin that breathes, so fastEIT finds breaths and PEEP steps: 180 s at 50 Hz.
+    """Write a synthetic Dräger .bin that breathes, so fastEIT finds breaths and PEEP steps: 180 s at 20 Hz (16 MB).
 
     One breath every 3 s; PEEP 5, then a PEEP trial from 30 to 150 s at 12, 10, 8 and 6 cmH2O (30 s each), then 5
     again. The pressure is in the Medibus channel airway_pressure; with pressure=False every Medibus value is the
-    Dräger "no data" value. Tried on 2026-11-08: fastEIT finds 58 breaths and, with the pressure, the 4 steps.
+    Dräger "no data" value. At 20 Hz, a real rate of the PulmoVista, the file is 16 MB instead of 39 at 50 Hz.
     """
 
     def write(name="breathing.bin", pressure=True):
-        fs, seconds, period, levels, trial = 50.0, 180, 3.0, (12, 10, 8, 6), (30, 150)
+        fs, seconds, period, levels, trial = 20.0, 180, 3.0, (12, 10, 8, 6), (30, 150)
         n = int(fs * seconds)
         t = np.arange(n) / fs
         step = (trial[1] - trial[0]) / len(levels)
