@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from django.core.files import File
-from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
+from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE, MEDIBUS_BASE_INDEX
 
 from cybreath.importing import import_file
 from cybreath.models import Recording, Study, StudyMembership
@@ -108,3 +108,42 @@ def file_recording(synthetic_bin):
         return recording
 
     return make
+
+
+@pytest.fixture
+def breathing_bin(tmp_path):
+    """Write a synthetic Dräger .bin that breathes, so fastEIT finds breaths and PEEP steps: 180 s at 50 Hz.
+
+    One breath every 3 s; PEEP 5, then a PEEP trial from 30 to 150 s at 12, 10, 8 and 6 cmH2O (30 s each), then 5
+    again. The pressure is in the Medibus channel airway_pressure; with pressure=False every Medibus value is the
+    Dräger "no data" value. Tried on 2026-11-08: fastEIT finds 58 breaths and, with the pressure, the 4 steps.
+    """
+
+    def write(name="breathing.bin", pressure=True):
+        fs, seconds, period, levels, trial = 50.0, 180, 3.0, (12, 10, 8, 6), (30, 150)
+        n = int(fs * seconds)
+        t = np.arange(n) / fs
+        step = (trial[1] - trial[0]) / len(levels)
+        peep = np.full(n, 5.0)
+        for i, level in enumerate(levels):
+            peep[(t >= trial[0] + i * step) & (t < trial[0] + (i + 1) * step)] = level
+        phase = (t % period) / period
+        breath = np.where(phase < 0.35, np.sin(np.pi * phase / 0.7), np.exp(-(phase - 0.35) * 7))
+        rows, cols = np.mgrid[0:32, 0:32]
+        right = ((cols - 10) / 6) ** 2 + ((rows - 16) / 9) ** 2 < 1  # the image left is the patient right
+        left = ((cols - 22) / 6) ** 2 + ((rows - 16) / 9) ** 2 < 1
+        lungs = right | left
+        noise = 0.002 * np.random.default_rng(1).standard_normal((n, 32, 32))
+        level = 0.02 * peep + 0.10 * breath
+        frames = np.zeros(n, dtype=FRAME_BASE_DTYPE)
+        frames["ts"] = t / 86400.0  # Dräger time: a fraction of a day
+        frames["pixels"] = lungs[None] * (level[:, None, None] * (0.6 + 0.8 * rows[None] / 31.0)) + noise
+        medibus = np.full((n, 52), -1000.0, dtype=np.float32)
+        if pressure:
+            medibus[:, MEDIBUS_BASE_INDEX["airway_pressure"]] = peep + np.where(phase < 0.35, 13.0, 0.0)
+        frames["medibus_data"] = medibus
+        path = tmp_path / name
+        frames.tofile(path)
+        return path
+
+    return write
