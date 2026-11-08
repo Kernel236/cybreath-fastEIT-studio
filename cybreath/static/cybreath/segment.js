@@ -13,10 +13,12 @@ import {
   grabPart,
   overlappingPhases,
   plotlyText,
+  processButton,
   saveOutcome,
   segmentKind,
   segmentTitle,
   summaryText,
+  waitingText,
 } from "./segment_rules.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
@@ -63,6 +65,7 @@ const state = {
   unsaved: false, // changes not saved yet: Save is on, and the browser asks before the page is left
   version: 0, // counts the changes: a change made while a save is on its way still waits for the next Save
   saving: false,
+  status: data.status, // of the recording: to_segment, to_process, processing, to_review, approved
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
   cursor: 0,
   signals: null, // {time, signals: [{name, unit, values}]}
@@ -502,11 +505,8 @@ function render() {
 
   $("process-summary").textContent = summaryText(state.segments, data.missing);
   const hasPhase = state.segments.some((x) => x.category === "phase");
-  $("process-button").title = !hasPhase
-    ? "Add a phase first."
-    : state.unsaved
-      ? "Save first."
-      : "Processing comes in the next step of the app.";
+  const process = processButton(state.status, state.unsaved, hasPhase);
+  Object.assign($("process-button"), { disabled: process.disabled, title: process.title });
   updateSaveButton();
 
   if (state.signals) redrawShapes();
@@ -525,7 +525,8 @@ function showSave(text, kind = "") {
 }
 
 function updateSaveButton() {
-  saveButton.disabled = state.saving || !state.unsaved;
+  // While the recording is processed the server refuses new segments: the work would end on old ones.
+  saveButton.disabled = state.saving || !state.unsaved || state.status === "processing";
 }
 
 async function save() {
@@ -548,9 +549,7 @@ async function save() {
   const outcome = response ? saveOutcome(response) : "failed";
   if (outcome === "saved") {
     const answer = await response.json();
-    const badge = $("recording-state");
-    badge.textContent = answer.status_display; // "To process", or "To segment" without a phase
-    badge.className = `state ${answer.status}`;
+    showState(answer); // "To process", or "To segment" without a phase
     state.unsaved = state.version !== version; // a change made meanwhile waits for the next Save
     showSave(state.unsaved ? "Not saved yet" : "✓ saved", state.unsaved ? "pending" : "");
   } else if (outcome === "refused") {
@@ -563,6 +562,64 @@ async function save() {
     showSave(response ? `Not saved: the server answered ${response.status}.` : "Not saved: no connection to the server.", "problem");
   }
   render();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Process: the work runs in the worker; the page asks how it is going every 2 seconds while it is Processing.
+
+function showState(answer) {
+  state.status = answer.status;
+  const badge = $("recording-state");
+  badge.textContent = answer.status_display;
+  badge.className = `state ${answer.status}`;
+  render();
+}
+
+async function startProcessing() {
+  $("process-button").disabled = true;
+  let response = null;
+  try {
+    response = await fetch(data.urls.process, { method: "POST", headers: { "X-CSRFToken": csrfToken }, credentials: "same-origin" });
+  } catch {
+    // no connection: said below
+  }
+  const answer = response ? await response.json().catch(() => ({})) : {};
+  if (!response?.ok || response.redirected) {
+    showSave(answer.error || "Process could not start: reload the page.", "problem");
+    render();
+    return;
+  }
+  showState(answer);
+  showSave(waitingText(0), "pending");
+  poll();
+}
+
+let pollTimer = null;
+
+function poll() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    let answer = null;
+    try {
+      const response = await fetch(data.urls.status);
+      if (response.ok && !response.redirected) answer = await response.json();
+    } catch {
+      // no connection: said below
+    }
+    if (!answer) {
+      showSave("Cannot read the state of the work: reload the page.", "problem");
+      return;
+    }
+    showState(answer);
+    if (answer.status === "processing") {
+      showSave(waitingText(answer.seconds ?? 0), "pending");
+      poll(); // still working: ask again in 2 seconds
+    } else if (answer.error) {
+      showSave(answer.error, "problem");
+    } else {
+      showSave("✓ Processed: review the breaths next.");
+    }
+  }, 2000);
 }
 
 function changed() {
@@ -597,6 +654,11 @@ async function start() {
   render();
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
   saveButton.addEventListener("click", save);
+  $("process-button").addEventListener("click", startProcessing);
+  if (state.status === "processing") {
+    showSave(waitingText(0), "pending"); // the page opened while the work runs: follow it
+    poll();
+  }
   let answer = {};
   try {
     answer = await (await fetch(data.urls.signals)).json();

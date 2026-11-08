@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   clampToFile,
+  elapsedText,
   dragTimes,
   grabPart,
   cutZones,
@@ -15,10 +16,12 @@ import {
   overlappingPhases,
   parseTime,
   plotlyText,
+  processButton,
   saveOutcome,
   segmentKind,
   segmentTitle,
   summaryText,
+  waitingText,
 } from "../../cybreath/static/cybreath/segment_rules.js";
 
 const phase = (start, end, label = "peep_trial", phase_name = "") => ({ category: "phase", label, phase_name, start, end });
@@ -131,4 +134,23 @@ test("a drag stays inside the file and keeps a segment at least 0.1 s long", () 
   assert.deepEqual(dragTimes("start", 60, 300, 400, 612), [299.9, 300]);
   assert.deepEqual(dragTimes("end", 60, 300, -400, 612), [60, 60.1]);
   assert.deepEqual(dragTimes("end", 60, 300, 400, 612), [60, 612]);
+});
+
+test("the Process button says why it is off", () => {
+  assert.deepEqual(processButton("to_segment", false, false), { disabled: true, title: "Add a phase first." });
+  assert.deepEqual(processButton("to_process", true, true), { disabled: true, title: "Save first." });
+  assert.deepEqual(processButton("to_process", false, true), { disabled: false, title: "Analyse the phases with fastEIT." });
+  assert.deepEqual(processButton("processing", false, true), { disabled: true, title: "It is being processed." });
+  assert.deepEqual(processButton("to_review", false, true), { disabled: true, title: "Processed: review the breaths next." });
+});
+
+test("the time of the work is written as m:ss", () => {
+  assert.equal(elapsedText(0), "0:00");
+  assert.equal(elapsedText(7), "0:07");
+  assert.equal(elapsedText(65), "1:05");
+});
+
+test("after two minutes the bar asks about the worker", () => {
+  assert.equal(waitingText(12), "Processing… 0:12");
+  assert.equal(waitingText(120), "Processing… 2:00 · still waiting: is the worker running?");
 });

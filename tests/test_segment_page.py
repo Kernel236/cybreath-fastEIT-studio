@@ -26,6 +26,8 @@ def test_the_page_of_a_recording(client, member, study, file_recording):
         "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
         "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
         "save": reverse("cybreath:save_segments", args=[recording.pk]),
+        "process": reverse("cybreath:start_processing", args=[recording.pk]),
+        "status": reverse("cybreath:recording_status", args=[recording.pk]),
     }
     content = response.content.decode()
     assert 'id="segment-data"' in content
@@ -164,3 +166,12 @@ def test_a_back_to_another_site_is_not_kept_after_an_error(client, member, study
     response = client.post(reverse("cybreath:edit_recording", args=[recording.pk]), wrong)
 
     assert "evil.example" not in response.content.decode()
+
+
+def test_the_page_knows_its_state_and_the_process_urls(client, member, study, file_recording):
+    recording = file_recording(member, study, status="to_process")
+    data = client.get(page_url(recording)).context["page_data"]
+
+    assert data["status"] == "to_process"
+    assert data["urls"]["process"] == reverse("cybreath:start_processing", args=[recording.pk])
+    assert data["urls"]["status"] == reverse("cybreath:recording_status", args=[recording.pk])

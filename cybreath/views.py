@@ -401,10 +401,13 @@ def segment_page(request, pk):
         "margin": EXCLUSION_MARGIN,
         "segments": segments_json(recording),
         "missing": missing,
+        "status": recording.status,
         "urls": {
             "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
             "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
             "save": reverse("cybreath:save_segments", args=[recording.pk]),
+            "process": reverse("cybreath:start_processing", args=[recording.pk]),
+            "status": reverse("cybreath:recording_status", args=[recording.pk]),
         },
     }
     minutes, seconds = divmod(round(recording.duration), 60)

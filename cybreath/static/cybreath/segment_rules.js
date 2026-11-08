@@ -136,3 +136,26 @@ export function saveOutcome(response) {
   if (response.status === 400) return "refused";
   return response.ok ? "saved" : "failed";
 }
+
+/** The Process button: on only "To process", with everything saved and a phase; otherwise it says why. */
+export function processButton(status, unsaved, hasPhase) {
+  if (!hasPhase) return { disabled: true, title: "Add a phase first." };
+  if (unsaved) return { disabled: true, title: "Save first." };
+  if (status === "processing") return { disabled: true, title: "It is being processed." };
+  if (status === "to_process") return { disabled: false, title: "Analyse the phases with fastEIT." };
+  return { disabled: true, title: "Processed: review the breaths next." };
+}
+
+const WAIT_FOR_WORKER = 120; // seconds: a work of a few minutes of recording takes much less
+
+/** The time of a work: 65 -> "1:05". */
+export function elapsedText(seconds) {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
+/** The text of the bar while Processing; after two minutes it asks whether the worker is running at all. */
+export function waitingText(seconds) {
+  const text = `Processing… ${elapsedText(seconds)}`;
+  return seconds >= WAIT_FOR_WORKER ? `${text} · still waiting: is the worker running?` : text;
+}
