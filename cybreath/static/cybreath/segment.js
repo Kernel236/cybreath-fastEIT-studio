@@ -4,6 +4,7 @@
 // The segments are saved when the user presses Save: the whole list goes to the server, which checks it again.
 
 import {
+  afterProcessing,
   clampToFile,
   cutZones,
   dragTimes,
@@ -66,6 +67,7 @@ const state = {
   version: 0, // counts the changes: a change made while a save is on its way still waits for the next Save
   saving: false,
   status: data.status, // of the recording: to_segment, to_process, processing, to_review, approved
+  stale: data.stale, // Processing for too long: the worker stopped during the work, Process can start again
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
   cursor: 0,
   signals: null, // {time, signals: [{name, unit, values}]}
@@ -505,7 +507,7 @@ function render() {
 
   $("process-summary").textContent = summaryText(state.segments, data.missing);
   const hasPhase = state.segments.some((x) => x.category === "phase");
-  const process = processButton(state.status, state.unsaved, hasPhase);
+  const process = processButton(state.status, state.unsaved, hasPhase, state.stale);
   Object.assign($("process-button"), { disabled: process.disabled, title: process.title });
   updateSaveButton();
 
@@ -526,7 +528,7 @@ function showSave(text, kind = "") {
 
 function updateSaveButton() {
   // While the recording is processed the server refuses new segments: the work would end on old ones.
-  saveButton.disabled = state.saving || !state.unsaved || state.status === "processing";
+  saveButton.disabled = state.saving || !state.unsaved || (state.status === "processing" && !state.stale);
 }
 
 async function save() {
@@ -569,6 +571,7 @@ async function save() {
 
 function showState(answer) {
   state.status = answer.status;
+  state.stale = Boolean(answer.stale);
   const badge = $("recording-state");
   badge.textContent = answer.status_display;
   badge.className = `state ${answer.status}`;
@@ -584,8 +587,13 @@ async function startProcessing() {
     // no connection: said below
   }
   const answer = response ? await response.json().catch(() => ({})) : {};
+  if (response?.status === 409) {
+    poll(); // someone, or another window, started it already: follow that work
+    return;
+  }
   if (!response?.ok || response.redirected) {
     showSave(answer.error || "Process could not start: reload the page.", "problem");
+    if (answer.status) showState(answer);
     render();
     return;
   }
@@ -595,6 +603,7 @@ async function startProcessing() {
 }
 
 let pollTimer = null;
+let pollMisses = 0; // requests in a row without an answer: a short Wi-Fi blip is not the end of the work
 
 function poll() {
   clearTimeout(pollTimer);
@@ -604,20 +613,24 @@ function poll() {
       const response = await fetch(data.urls.status);
       if (response.ok && !response.redirected) answer = await response.json();
     } catch {
-      // no connection: said below
+      // no connection: tried again below
     }
     if (!answer) {
-      showSave("Cannot read the state of the work: reload the page.", "problem");
+      pollMisses += 1;
+      if (pollMisses < 3) poll();
+      else showSave("Cannot read the state of the work: reload the page.", "problem");
       return;
     }
+    pollMisses = 0;
     showState(answer);
-    if (answer.status === "processing") {
+    if (answer.status === "processing" && !answer.stale) {
       showSave(waitingText(answer.seconds ?? 0), "pending");
       poll(); // still working: ask again in 2 seconds
-    } else if (answer.error) {
-      showSave(answer.error, "problem");
+    } else if (answer.status === "processing") {
+      showSave("The last work did not finish: Process again.", "problem");
     } else {
-      showSave("✓ Processed: review the breaths next.");
+      const { text, kind } = afterProcessing(answer.status, answer.error);
+      showSave(text, kind);
     }
   }, 2000);
 }
@@ -655,9 +668,13 @@ async function start() {
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
   saveButton.addEventListener("click", save);
   $("process-button").addEventListener("click", startProcessing);
-  if (state.status === "processing") {
+  if (state.status === "processing" && !state.stale) {
     showSave(waitingText(0), "pending"); // the page opened while the work runs: follow it
     poll();
+  } else if (state.stale) {
+    showSave("The last work did not finish: Process again.", "problem");
+  } else if (data.error) {
+    showSave(data.error, "problem"); // why the last work failed, also after the page was closed
   }
   let answer = {};
   try {

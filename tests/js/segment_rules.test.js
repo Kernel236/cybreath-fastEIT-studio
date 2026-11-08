@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  afterProcessing,
   clampToFile,
   elapsedText,
   dragTimes,
@@ -153,4 +154,28 @@ test("the time of the work is written as m:ss", () => {
 test("after two minutes the bar asks about the worker", () => {
   assert.equal(waitingText(12), "Processing… 0:12");
   assert.equal(waitingText(120), "Processing… 2:00 · still waiting: is the worker running?");
+});
+
+test("a work taken for dead can be started again", () => {
+  assert.deepEqual(processButton("processing", false, true, true), {
+    disabled: false,
+    title: "Process again: the last work did not finish.",
+  });
+});
+
+test("what the bar says when the work is over", () => {
+  assert.deepEqual(afterProcessing("to_review", ""), { text: "✓ Processed: review the breaths next.", kind: "" });
+  assert.deepEqual(afterProcessing("to_process", "Processing failed: ValueError."), {
+    text: "Processing failed: ValueError.",
+    kind: "problem",
+  });
+  // The segments changed while it worked: its results were thrown away, it is not "processed".
+  assert.deepEqual(afterProcessing("to_process", ""), {
+    text: "Not processed: the segments changed meanwhile. Process again.",
+    kind: "pending",
+  });
+});
+
+test("a 409 of the server is a refusal with its reason", () => {
+  assert.equal(saveOutcome({ redirected: false, status: 409, ok: false }), "refused");
 });

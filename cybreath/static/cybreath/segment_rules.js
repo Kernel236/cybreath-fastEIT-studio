@@ -133,14 +133,18 @@ export function summaryText(segments, missing) {
  */
 export function saveOutcome(response) {
   if (response.redirected || response.status === 403) return "signed-out";
-  if (response.status === 400) return "refused";
+  if (response.status === 400 || response.status === 409) return "refused"; // the server says why
   return response.ok ? "saved" : "failed";
 }
 
-/** The Process button: on only "To process", with everything saved and a phase; otherwise it says why. */
-export function processButton(status, unsaved, hasPhase) {
+/**
+ * The Process button: on only "To process", with everything saved and a phase; otherwise it says why. A work
+ * Processing for too long (stale: the worker stopped during it) can be started again.
+ */
+export function processButton(status, unsaved, hasPhase, stale = false) {
   if (!hasPhase) return { disabled: true, title: "Add a phase first." };
   if (unsaved) return { disabled: true, title: "Save first." };
+  if (status === "processing" && stale) return { disabled: false, title: "Process again: the last work did not finish." };
   if (status === "processing") return { disabled: true, title: "It is being processed." };
   if (status === "to_process") return { disabled: false, title: "Analyse the phases with fastEIT." };
   return { disabled: true, title: "Processed: review the breaths next." };
@@ -158,4 +162,12 @@ export function elapsedText(seconds) {
 export function waitingText(seconds) {
   const text = `Processing… ${elapsedText(seconds)}`;
   return seconds >= WAIT_FOR_WORKER ? `${text} · still waiting: is the worker running?` : text;
+}
+
+/** What the bar says when a work is over: processed, failed (with the reason), or thrown away. */
+export function afterProcessing(status, error) {
+  if (status === "to_review") return { text: "✓ Processed: review the breaths next.", kind: "" };
+  if (error) return { text: error, kind: "problem" };
+  if (status === "to_process") return { text: "Not processed: the segments changed meanwhile. Process again.", kind: "pending" };
+  return { text: "", kind: "" };
 }
