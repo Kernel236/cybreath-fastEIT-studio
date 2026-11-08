@@ -15,6 +15,7 @@ from .models import Analysis, Recording, ResultTable, Segment
 logger = logging.getLogger(__name__)
 
 UNREADABLE = "The file of this recording cannot be read."
+MAX_NAME = 50  # characters of ResultTable.phase
 
 # Two phases closer than this are one piece of recording: the short gap between them is not cut.
 SHORTEST_GAP = 1.0  # seconds
@@ -24,7 +25,8 @@ def outside_phase_exclusions(phases, duration, margin):
     """The parts of the file outside every phase, as exclusions for fastEIT: what is not in a phase is cut.
 
     fastEIT widens every exclusion by `margin` on both sides, so each one is shortened by the margin on the side of
-    a phase: after the widening it ends exactly on the edge of the phase, and no breath of the phase is lost. A gap
+    a phase: after the widening it ends exactly on the edge of the phase. fastEIT counts touching as overlapping, so
+    a breath that starts exactly on the edge of a phase is excluded with the outside (at most one per edge). A gap
     shorter than SHORTEST_GAP between two phases is not cut.
 
     Args:
@@ -56,14 +58,18 @@ def phase_inputs(recording):
     """The phases of a recording, in time order, as the bridge wants them: {"name", "type", "start", "end"}.
 
     The name is the one typed for the export, or the type. Two phases with the same name would mix their rows in the
-    tables of fastEIT, so the second becomes "name 2", the third "name 3".
+    tables of fastEIT, so a name already used gets the first free number: "tidal", "tidal 2", "tidal 3". A name
+    stays within the 50 characters of ResultTable.phase.
     """
-    phases, seen = [], {}
+    phases, used = [], set()
     for segment in recording.segments.filter(category=Segment.Category.PHASE).order_by("start"):
-        name = segment.phase_name or segment.label
-        seen[name] = seen.get(name, 0) + 1
-        if seen[name] > 1:
-            name = f"{name} {seen[name]}"
+        base = (segment.phase_name or segment.label)[:MAX_NAME]
+        name, number = base, 1
+        while name in used:
+            number += 1
+            suffix = f" {number}"
+            name = base[: MAX_NAME - len(suffix)] + suffix
+        used.add(name)
         phases.append({"name": name, "type": segment.label, "start": segment.start, "end": segment.end})
     return phases
 
@@ -82,38 +88,46 @@ def run(recording_id, claimed_at):
         logger.info("Recording %s was deleted before its processing.", recording_id)
         return
 
-    inputs = _inputs(recording)
     try:
+        inputs = _inputs(recording)
         result = process_recording(recording.file.path, **inputs)
     except UnreadableFile as error:
         logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
         recording.fail_processing(UNREADABLE, claimed_at)
         return
     except Exception as error:  # the worker must go on with the next recording; the error is in the log
-        logger.exception("Recording %s: processing failed.", recording.pk)
-        recording.fail_processing(f"Processing failed: {type(error).__name__}.", claimed_at)
+        _failed(recording, claimed_at, error)
         return
 
-    with transaction.atomic():  # the analysis, its tables and the new state together, or nothing
-        analysis, _ = Analysis.objects.update_or_create(
-            recording=recording,
-            defaults={
-                "fasteit_version": result["fasteit_version"],
-                "settings_used": inputs,
-                "processed_at": timezone.now(),
-                "review": {"phases": result["phases"]},
-                "approved_by": None,
-                "approved_at": None,
-            },
-        )
-        analysis.tables.all().delete()
-        ResultTable.objects.bulk_create(
-            ResultTable(analysis=analysis, phase=phase, name=name, content=text)
-            for phase, tables in result["tables"].items()
-            for name, text in tables.items()
-        )
-        if not recording.finish_processing(claimed_at):  # no longer this run's claim: these results are old
-            transaction.set_rollback(True)
+    try:
+        with transaction.atomic():  # the analysis, its tables and the new state together, or nothing
+            analysis, _ = Analysis.objects.update_or_create(
+                recording=recording,
+                defaults={
+                    "fasteit_version": result["fasteit_version"],
+                    "settings_used": inputs,
+                    "processed_at": timezone.now(),
+                    "review": {"phases": result["phases"]},
+                    "approved_by": None,
+                    "approved_at": None,
+                },
+            )
+            analysis.tables.all().delete()
+            ResultTable.objects.bulk_create(
+                ResultTable(analysis=analysis, phase=phase, name=name, content=text)
+                for phase, tables in result["tables"].items()
+                for name, text in tables.items()
+            )
+            if not recording.finish_processing(claimed_at):  # no longer this run's claim: these results are old
+                transaction.set_rollback(True)
+    except Exception as error:  # e.g. "database is locked": nothing was saved, the recording must not stay stuck
+        _failed(recording, claimed_at, error)
+
+
+def _failed(recording, claimed_at, error):
+    """A run that failed: the error in the log, a short message for the user (never a path), back to To process."""
+    logger.exception("Recording %s: processing failed.", recording.pk)
+    recording.fail_processing(f"Processing failed: {type(error).__name__}.", claimed_at)
 
 
 def _inputs(recording):

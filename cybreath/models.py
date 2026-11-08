@@ -170,11 +170,24 @@ class Recording(models.Model):
 
     def withdraw_approval(self):
         """An input of the analysis changed (information or segments): a processed recording goes back to
-        "To review" and its approval is withdrawn. The caller saves the recording.
+        "To review" and its approval is withdrawn. During a run it goes back to "To process": the run used the old
+        information, and without its claim it saves nothing. The caller saves the recording.
         """
         if self.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED):
             self.status = Recording.Status.TO_REVIEW
             Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        elif self.status == Recording.Status.PROCESSING:
+            self.status = Recording.Status.TO_PROCESS
+            self.processing_started_at = None
+
+    def is_being_processed(self):
+        """Processing and not taken for dead: a run may still be working on it (see STALE_AFTER)."""
+        started = self.processing_started_at
+        return (
+            self.status == Recording.Status.PROCESSING
+            and started is not None
+            and started >= timezone.now() - self.STALE_AFTER
+        )
 
     def segments_changed(self, has_phase):
         """New segments were saved on the Segment page: an analysis, if any, no longer matches them.
@@ -184,6 +197,7 @@ class Recording(models.Model):
         """
         self.status = Recording.Status.TO_PROCESS if has_phase else Recording.Status.TO_SEGMENT
         self.process_error = ""
+        self.processing_started_at = None
         Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
     @classmethod

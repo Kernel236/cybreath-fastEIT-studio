@@ -236,9 +236,10 @@ def process_recording(
 ):
     """Analyse a recording with fastEIT: the preprocessing of the whole file once, then each phase on its own.
 
-    A tidal phase gives tidal_features; a PEEP trial gives segment_peep_trial (with the steps placed by hand inside
-    it, if any) and peep_trial_features. A trial without pressure and without steps cannot be split by fastEIT: that
-    phase is "needs_steps", with the words of fastEIT, and the other phases go on.
+    A tidal phase gives tidal_features; a PEEP trial gives segment_peep_trial (with the steps placed by hand that
+    touch it, if any) and peep_trial_features. A trial without pressure and without steps cannot be split by fastEIT:
+    that phase is "needs_steps"; a phase fastEIT cannot analyse is "failed"; both with the words of fastEIT, and the
+    other phases go on.
 
     Args:
         path: The file of the recording.
@@ -251,7 +252,7 @@ def process_recording(
         peep_levels: The PEEP levels of the protocol of the study, or None.
 
     Returns:
-        {"fasteit_version", "phases": [{"name", "type", "start", "end", "status" ("done" or "needs_steps"),
+        {"fasteit_version", "phases": [{"name", "type", "start", "end", "status" ("done", "needs_steps" or "failed"),
         "message", "n_breaths", "n_used"}], "tables": {phase name: {table name: CSV text as write_csv writes it}}}.
 
     Raises:
@@ -269,17 +270,23 @@ def process_recording(
         segment = Segment(phase["start"], phase["end"], "phase", phase["type"])
         result = {**phase, "status": "done", "message": "", "n_breaths": None, "n_used": None}
         if phase["type"] == "tidal":
-            features = tidal_features(recording, phase=segment)
+            features = tidal_features
         else:
-            inside = [s for s in steps if s["start"] >= phase["start"] and s["end"] <= phase["end"]]
+            # The steps that touch the phase: fastEIT keeps only their breaths inside it.
+            touching = [s for s in steps if s["start"] < phase["end"] and s["end"] > phase["start"]]
             config = SegmentationConfig(peep_levels=tuple(peep_levels)) if peep_levels else SegmentationConfig()
             try:
-                trial = segment_peep_trial(recording, config, peep_steps=[_step(s) for s in inside], phase=segment)
+                trial = segment_peep_trial(recording, config, peep_steps=[_step(s) for s in touching], phase=segment)
             except ValueError as error:  # no pressure and no steps placed by hand, or steps fastEIT cannot use
                 results.append(result | {"status": "needs_steps", "message": str(error)})
                 continue
-            features = peep_trial_features(trial)
-        phase_tables = recording_tables(features, phase=phase["name"])
+            features = None
+        try:  # a phase fastEIT cannot analyse (e.g. without breaths) fails alone, with the words of fastEIT
+            features = tidal_features(recording, phase=segment) if features else peep_trial_features(trial)
+            phase_tables = recording_tables(features, phase=phase["name"])
+        except ValueError as error:
+            results.append(result | {"status": "failed", "message": str(error)})
+            continue
         summary = phase_tables["recordings"].iloc[0]
         result["n_breaths"], result["n_used"] = int(summary["n_breaths"]), int(summary["n_used"])
         tables[phase["name"]] = _as_csv(phase_tables)

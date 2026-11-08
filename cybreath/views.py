@@ -335,7 +335,7 @@ def save_segments(request, pk):
     While the recording is processed nothing changes: the work would end on segments that are no longer there.
     """
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
-    if recording.status == Recording.Status.PROCESSING:
+    if recording.is_being_processed():
         return JsonResponse({"errors": ["Wait: the recording is being processed."]}, status=409)
     try:
         items = json.loads(request.body)["segments"]
@@ -363,7 +363,7 @@ def save_segments(request, pk):
         if after != before:  # new segments: the recording waits for Process (or for a phase), not approved
             has_phase = any(form.cleaned_data["category"] == Segment.Category.PHASE for form in forms)
             recording.segments_changed(has_phase)
-            recording.save(update_fields=["status"])
+            recording.save(update_fields=["status", "process_error", "processing_started_at"])
         drawn.delete()
         for form in forms:
             segment = form.save(commit=False)
@@ -402,6 +402,8 @@ def segment_page(request, pk):
         "segments": segments_json(recording),
         "missing": missing,
         "status": recording.status,
+        "error": recording.process_error,
+        "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
         "urls": {
             "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
             "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
@@ -439,6 +441,8 @@ def status_json(recording):
         "error": recording.process_error,
         "started_at": started.isoformat() if started else None,
         "seconds": int((timezone.now() - started).total_seconds()) if started else None,
+        # Processing, but for longer than STALE_AFTER: the run is taken for dead, Process can start again.
+        "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
     }
 
 
@@ -446,8 +450,9 @@ def status_json(recording):
 def start_processing(request, pk):
     """The Process button: claim the recording ("Processing") and put its work in the queue. Any member.
 
-    The work is enqueued only once the new state is saved (on_commit): the worker never finds a recording that is
-    not Processing yet. A second click, or a second person, finds it claimed: 409.
+    A second click, or a second person, finds it claimed: 409. The claim is one UPDATE, already saved (each query
+    commits on its own here), so the worker never finds a recording that is not Processing yet. If the work cannot
+    be queued, the claim is given back with a message: the recording must not stay Processing with nothing to do.
     """
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
     if not recording.segments.filter(category=Segment.Category.PHASE).exists():
@@ -455,7 +460,13 @@ def start_processing(request, pk):
     claimed_at = Recording.claim_for_processing(recording.pk)
     if claimed_at is None:
         return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
-    transaction.on_commit(lambda: process_recording_task.enqueue(recording.pk, claimed_at.isoformat()))
+    try:
+        process_recording_task.enqueue(recording.pk, claimed_at.isoformat())
+    except Exception:
+        logger.exception("Recording %s: the work could not be queued.", recording.pk)
+        recording.fail_processing("The work could not be queued: try again.", claimed_at)
+        recording.refresh_from_db()
+        return JsonResponse(status_json(recording) | {"error": recording.process_error}, status=503)
     recording.refresh_from_db()
     return JsonResponse(status_json(recording), status=202)
 

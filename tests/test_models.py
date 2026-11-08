@@ -241,3 +241,23 @@ def test_an_old_run_cannot_end_a_newer_claim(user, make_recording):
     recording.refresh_from_db()
     assert (recording.status, recording.process_error) == (Recording.Status.PROCESSING, "")
     assert recording.finish_processing(new) is True
+
+
+def test_a_stale_processing_is_not_being_processed(user, make_recording):
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    stale = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+    running = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
+
+    assert (stale.is_being_processed(), running.is_being_processed()) == (False, True)
+
+
+def test_new_information_during_a_run_voids_it(user, make_recording):
+    # The run would end with the old tidal volume: it must not say "To review".
+    claimed_at = timezone.now()
+    recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=claimed_at)
+
+    recording.withdraw_approval()
+    recording.save()
+
+    assert (recording.status, recording.processing_started_at) == (Recording.Status.TO_PROCESS, None)
+    assert recording.finish_processing(claimed_at) is False

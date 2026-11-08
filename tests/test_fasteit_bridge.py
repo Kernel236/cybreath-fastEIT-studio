@@ -291,3 +291,13 @@ def test_the_exclusions_reach_fastEIT(breathing_bin):
     with_one_out = run(breathing_bin("again.bin"), exclusions=[(15.0, 16.0, "cough")])["phases"][0]["n_used"]
 
     assert with_one_out < plain
+
+
+def test_a_step_across_the_edge_of_the_trial_still_reaches_fastEIT(breathing_bin):
+    steps = [
+        {"start": 30 + 30 * i + 14, "end": 30 + 30 * i + 29, "peep": level} for i, level in enumerate((12, 10, 8, 6))
+    ]
+    steps[0]["start"] = 25.0  # begins before the trial: fastEIT keeps only the breaths inside the phase
+    result = run(breathing_bin(pressure=False), steps=steps)
+
+    assert result["tables"]["trial"]["steps"].count("\n") == 5  # the header and the 4 steps

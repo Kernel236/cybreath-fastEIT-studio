@@ -168,3 +168,54 @@ def test_results_of_old_segments_are_not_kept(processable, monkeypatch):
 
     assert recording.status == Recording.Status.TO_PROCESS
     assert not Analysis.objects.filter(recording=recording).exists()
+
+
+def test_names_never_collide_even_with_a_typed_name(user, make_recording):
+    recording = make_recording(user)
+    Segment.objects.create(recording=recording, category="phase", label="tidal", start=10, end=20)
+    Segment.objects.create(recording=recording, category="phase", label="tidal", phase_name="tidal 2", start=30, end=40)
+    Segment.objects.create(recording=recording, category="phase", label="tidal", start=50, end=60)
+    long_name = "x" * 50
+    Segment.objects.create(recording=recording, category="phase", label="tidal", phase_name=long_name, start=70, end=80)
+    Segment.objects.create(
+        recording=recording, category="phase", label="tidal", phase_name=long_name, start=90, end=100
+    )
+
+    names = [p["name"] for p in phase_inputs(recording)]
+    assert names[:3] == ["tidal", "tidal 2", "tidal 3"]
+    assert len(set(names)) == 5 and all(len(name) <= 50 for name in names)  # the phase of a ResultTable: 50 at most
+
+
+def test_a_phase_fastEIT_cannot_analyse_is_marked_and_the_others_are_kept(processable):
+    recording = processable()
+    Segment.objects.create(recording=recording, category="phase", label="tidal", phase_name="tiny", start=160, end=161)
+    process(recording)
+
+    assert recording.status == Recording.Status.TO_REVIEW
+    phases = {p["name"]: p for p in recording.analysis.review["phases"]}
+    assert phases["tiny"]["status"] == "failed" and phases["tiny"]["message"]  # the words of fastEIT
+    assert (phases["baseline"]["status"], phases["trial"]["status"]) == ("done", "done")
+
+
+def test_an_error_while_saving_goes_back_with_a_message(processable, monkeypatch):
+    from django.db import OperationalError
+
+    def locked(*args, **kwargs):
+        raise OperationalError("database is locked")
+
+    recording = processable()
+    monkeypatch.setattr(ResultTable.objects, "bulk_create", locked)
+    process(recording)
+
+    assert recording.status == Recording.Status.TO_PROCESS
+    assert recording.process_error == "Processing failed: OperationalError."
+
+
+def test_wrong_settings_of_the_study_go_back_with_a_message(processable):
+    recording = processable()
+    recording.study.analysis_settings = [12, 10]  # typed wrong in the admin: a list, not {"peep_levels": [...]}
+    recording.study.save()
+    process(recording)
+
+    assert recording.status == Recording.Status.TO_PROCESS
+    assert recording.process_error.startswith("Processing failed:")
