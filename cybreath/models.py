@@ -1,6 +1,7 @@
 """The tables of the app (lesson 2)."""
 
 import uuid
+from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -8,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 
 def recording_path(recording, filename):
@@ -148,9 +150,13 @@ class Recording(models.Model):
     heart_rate_bpm = models.FloatField(null=True, blank=True)
     notes = models.TextField(blank=True)
 
-    # Settings and state.
-    analysis_settings = models.JSONField(default=dict, blank=True)  # only what differs from the study
+    # State. The method of fastEIT is the same for every recording: no settings of its own (decision of 2026-11-07).
     status = models.CharField(max_length=20, choices=Status, default=Status.TO_SEGMENT)
+    processing_started_at = models.DateTimeField(null=True, blank=True)  # while Processing: the time in the bar
+    process_error = models.TextField(blank=True)  # why the last Process failed, shown on the page
+
+    # A work Processing for longer than this is taken for dead (the worker was off, or stopped): it can start again.
+    STALE_AFTER = timedelta(minutes=30)
 
     objects = RecordingQuerySet.as_manager()
 
@@ -177,7 +183,36 @@ class Recording(models.Model):
         approval is withdrawn. The caller saves the recording.
         """
         self.status = Recording.Status.TO_PROCESS if has_phase else Recording.Status.TO_SEGMENT
+        self.process_error = ""
         Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+
+    @classmethod
+    def claim_for_processing(cls, pk):
+        """Start Process on a recording "To process" (or on a Processing taken for dead): True if this call did it.
+
+        One conditional UPDATE: the database changes the row only if its state is still the expected one, so of two
+        clicks, two windows or two people at the same instant only one starts the work.
+        """
+        now = timezone.now()
+        ready = models.Q(status=cls.Status.TO_PROCESS)
+        stale = models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=now - cls.STALE_AFTER)
+        changed = cls.objects.filter(ready | stale, pk=pk).update(
+            status=cls.Status.PROCESSING, processing_started_at=now, process_error=""
+        )
+        return changed == 1
+
+    def finish_processing(self):
+        """The work is done: "To review", but only if nothing changed meanwhile (the state is still Processing)."""
+        changed = Recording.objects.filter(pk=self.pk, status=Recording.Status.PROCESSING).update(
+            status=Recording.Status.TO_REVIEW, processing_started_at=None
+        )
+        return changed == 1
+
+    def fail_processing(self, message):
+        """The work failed: back to "To process", with the reason for the user (never a path of the server)."""
+        Recording.objects.filter(pk=self.pk).update(
+            status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
+        )
 
     def can_be_deleted_by(self, user):
         """Whether the user can delete this recording, or move it to another study (the rule: deletable_by).
@@ -244,6 +279,9 @@ class Analysis(models.Model):
         related_name="approved_analyses",
     )
     approved_at = models.DateTimeField(null=True, blank=True)
+    # What the review shows without reading the tables again: for now one summary per phase (state, breaths found
+    # and used); the lung mask and the regions come with lesson 10a. Never the pixels.
+    review = models.JSONField(default=dict, blank=True)
 
     class Meta:
         verbose_name_plural = "analyses"
