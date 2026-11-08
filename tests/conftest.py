@@ -99,8 +99,9 @@ def file_recording(synthetic_bin):
     Other fields (duration, analysable, status...) are written over it by name, after the import.
     """
 
-    def make(user, study=None, **fields):
-        with open(synthetic_bin(pixel_values=True), "rb") as content:
+    def make(user, study=None, source=None, **fields):
+        # source: the file to import (a breathing one for Process); by default the file whose image i is worth i.
+        with open(source or synthetic_bin(pixel_values=True), "rb") as content:
             recording = import_file(File(content), "P01_T0.bin", user, study)
         if fields:
             Recording.objects.filter(pk=recording.pk).update(**fields)

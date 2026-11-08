@@ -4,6 +4,18 @@ As importing.py for the upload, this module holds the rules of one step of the a
 fasteit_bridge (the only module that calls fastEIT) and saves the results. It computes no analysis itself.
 """
 
+import logging
+
+from django.db import transaction
+from django.utils import timezone
+
+from .fasteit_bridge import EXCLUSION_MARGIN, UnreadableFile, process_recording
+from .models import Analysis, Recording, ResultTable, Segment
+
+logger = logging.getLogger(__name__)
+
+UNREADABLE = "The file of this recording cannot be read."
+
 # Two phases closer than this are one piece of recording: the short gap between them is not cut.
 SHORTEST_GAP = 1.0  # seconds
 
@@ -38,3 +50,95 @@ def outside_phase_exclusions(phases, duration, margin):
         if end > start:
             exclusions.append((start, end))
     return exclusions
+
+
+def phase_inputs(recording):
+    """The phases of a recording, in time order, as the bridge wants them: {"name", "type", "start", "end"}.
+
+    The name is the one typed for the export, or the type. Two phases with the same name would mix their rows in the
+    tables of fastEIT, so the second becomes "name 2", the third "name 3".
+    """
+    phases, seen = [], {}
+    for segment in recording.segments.filter(category=Segment.Category.PHASE).order_by("start"):
+        name = segment.phase_name or segment.label
+        seen[name] = seen.get(name, 0) + 1
+        if seen[name] > 1:
+            name = f"{name} {seen[name]}"
+        phases.append({"name": name, "type": segment.label, "start": segment.start, "end": segment.end})
+    return phases
+
+
+def run(recording_id):
+    """The work of Process, in the worker: analyse the recording with fastEIT and save what it gives.
+
+    The recording was claimed before (Recording.claim_for_processing). If it no longer exists, there is nothing to
+    do. A file fastEIT cannot read, or any other error, sends it back to "To process" with a message for the user.
+    If its segments changed while the work ran, the results belong to the old ones: nothing is saved.
+    """
+    try:
+        recording = Recording.objects.select_related("study", "patient").get(pk=recording_id)
+    except Recording.DoesNotExist:
+        logger.info("Recording %s was deleted before its processing.", recording_id)
+        return
+
+    inputs = _inputs(recording)
+    try:
+        result = process_recording(recording.file.path, **inputs)
+    except UnreadableFile as error:
+        logger.warning("Recording %s: fastEIT cannot read its file: %s", recording.pk, error)
+        recording.fail_processing(UNREADABLE)
+        return
+    except Exception as error:  # the worker must go on with the next recording; the error is in the log
+        logger.exception("Recording %s: processing failed.", recording.pk)
+        recording.fail_processing(f"Processing failed: {type(error).__name__}.")
+        return
+
+    with transaction.atomic():  # the analysis, its tables and the new state together, or nothing
+        analysis, _ = Analysis.objects.update_or_create(
+            recording=recording,
+            defaults={
+                "fasteit_version": result["fasteit_version"],
+                "settings_used": inputs,
+                "processed_at": timezone.now(),
+                "review": {"phases": result["phases"]},
+                "approved_by": None,
+                "approved_at": None,
+            },
+        )
+        analysis.tables.all().delete()
+        ResultTable.objects.bulk_create(
+            ResultTable(analysis=analysis, phase=phase, name=name, content=text)
+            for phase, tables in result["tables"].items()
+            for name, text in tables.items()
+        )
+        if not recording.finish_processing():  # the segments changed meanwhile: these results are old
+            transaction.set_rollback(True)
+
+
+def _inputs(recording):
+    """What fastEIT needs, from the database: phases, exclusions (drawn and outside the phases), steps, information.
+
+    Also what is saved in Analysis.settings_used, so it is plain data (lists, numbers, text).
+    """
+    phases = phase_inputs(recording)
+    segments = list(recording.segments.all())
+    drawn = [(s.start, s.end, s.label or "exclusion") for s in segments if s.category == Segment.Category.EXCLUSION]
+    spans = [(phase["start"], phase["end"]) for phase in phases]
+    outside = [
+        (start, end, "outside_phases")
+        for start, end in outside_phase_exclusions(spans, recording.duration, EXCLUSION_MARGIN)
+    ]
+    steps = [
+        {"start": s.start, "end": s.end, **s.parameters} for s in segments if s.category == Segment.Category.PEEP_STEP
+    ]
+    peep_levels = recording.study.analysis_settings.get("peep_levels") if recording.study else None
+    return {
+        "phases": phases,
+        "exclusions": [list(exclusion) for exclusion in drawn + outside],
+        "steps": steps,
+        "patient_id": recording.patient.code if recording.patient else "",
+        "label": recording.label,
+        "tidal_volume_ml": recording.tidal_volume_ml,
+        "heart_rate_bpm": recording.heart_rate_bpm,
+        "peep_levels": peep_levels,
+    }
