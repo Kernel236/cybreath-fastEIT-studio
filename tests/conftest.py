@@ -10,6 +10,12 @@ from cybreath.models import Recording, Study, StudyMembership
 
 
 @pytest.fixture(autouse=True)
+def tasks_at_once(settings):
+    """No worker in the tests: a task runs as soon as it is enqueued."""
+    settings.TASKS = {"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}}
+
+
+@pytest.fixture(autouse=True)
 def media_root(settings, tmp_path):
     """Every test saves its files in a temporary folder, never in the media/ of the project."""
     settings.MEDIA_ROOT = tmp_path / "media"
