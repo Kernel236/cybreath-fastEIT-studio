@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 
 import fasteit
-
 import numpy as np
 import pytest
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
