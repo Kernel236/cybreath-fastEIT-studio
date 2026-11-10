@@ -24,6 +24,7 @@ export const BLUES = [
 ];
 const NAMES = {
   global_impedance: "global impedance",
+  analysed: "global impedance<br>analysed", // the signal fastEIT found the breaths on (review page)
   airway_pressure: "pressure",
   airway_pressure_pod: "pressure (Pod)",
   flow: "flow",
@@ -45,9 +46,10 @@ export function timeTicks([from, to]) {
 
 /**
  * The signals one under the other, under the band of the segments. rows: [{name, unit, values}], the first at the
- * top; traces: more traces drawn with them (for example the marks of the breaths on the first signal, axis "y").
+ * top; traces: more traces drawn with them (for example the marks of the breaths on the first signal, axis "y");
+ * annotations: texts on the timeline (for example the PEEP of each step).
  */
-export function drawTimeline(el, { time, rows, duration, shapes, traces = [] }) {
+export function drawTimeline(el, { time, rows, duration, shapes, traces = [], annotations = [] }) {
   const gap = 0.035;
   const signalsTop = LANE[0] - 0.03; // the signals start a little under the band of the segments
   const height = (signalsTop - gap * (rows.length - 1)) / rows.length;
@@ -64,6 +66,7 @@ export function drawTimeline(el, { time, rows, duration, shapes, traces = [] }) 
     hovermode: "x unified",
     showlegend: false,
     shapes,
+    annotations,
   };
   const lines = rows.map((signal, i) => {
     const top = signalsTop - i * (height + gap);

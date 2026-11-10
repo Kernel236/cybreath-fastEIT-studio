@@ -365,6 +365,7 @@ function render() {
   const hasPhase = state.segments.some((x) => x.category === "phase");
   const process = processButton(state.status, state.unsaved, hasPhase, state.stale);
   Object.assign($("process-button"), { disabled: process.disabled, title: process.title });
+  $("review-link").hidden = !["to_review", "approved"].includes(state.status); // processed: the next step
   updateSaveButton();
 
   if (state.signals) redrawShapes();
