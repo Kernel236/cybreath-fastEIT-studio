@@ -394,15 +394,11 @@ def segment_page(request, pk):
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
     context = page_context(recording)
-    context["page_data"] |= {
-        "margin": EXCLUSION_MARGIN,
-        "missing": context["missing"],
-        "urls": context["page_data"]["urls"]
-        | {
-            "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
-            "save": reverse("cybreath:save_segments", args=[recording.pk]),
-            "review": reverse("cybreath:review", args=[recording.pk]),
-        },
+    context["page_data"] |= {"margin": EXCLUSION_MARGIN, "missing": context["missing"]}
+    context["page_data"]["urls"] |= {
+        "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
+        "save": reverse("cybreath:save_segments", args=[recording.pk]),
+        "review": reverse("cybreath:review", args=[recording.pk]),
     }
     # The Information tab: the form of the edit page, sent to it, which comes back here.
     context["form"] = RecordingForm(
@@ -414,12 +410,11 @@ def segment_page(request, pk):
 def page_context(recording):
     """What the pages Segment and Review the breaths share: the header of the recording and the data of the timeline
     and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
-    missing = missing_inputs(recording)
     minutes, seconds = divmod(round(recording.duration), 60)
     return {
         "recording": recording,
         "signal_marks": signal_marks(recording.signals),
-        "missing": missing,
+        "missing": missing_inputs(recording),
         "length": f"{minutes}:{seconds:02d} min",
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "back": table_url(recording),
@@ -454,10 +449,7 @@ def review_page(request, pk):
         messages.info(request, "Process the recording first: then review its breaths.")
         return redirect("cybreath:segment", pk=recording.pk)
     context = page_context(recording)
-    context["page_data"]["urls"] |= {
-        "data": reverse("cybreath:review_data", args=[recording.pk]),
-        "segment": reverse("cybreath:segment", args=[recording.pk]),
-    }
+    context["page_data"]["urls"]["data"] = reverse("cybreath:review_data", args=[recording.pk])
     context["analysis"] = analysis
     context["old_analysis"] = "signal" not in analysis.review  # made before this page: Rerun to see the breaths
     return render(request, "cybreath/review.html", context)

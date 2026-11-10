@@ -29,7 +29,8 @@ export function markText(breath) {
   return breath.exclusion ? `excluded: ${breath.exclusion}` : "excluded";
 }
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** "1 check", "2 checks": for the Log tab and the bar. */
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** The top line of the Log tab: "12 checks passed · 2 warnings". */
 export function logSummary(log) {

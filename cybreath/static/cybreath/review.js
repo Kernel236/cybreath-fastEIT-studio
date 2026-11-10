@@ -12,6 +12,7 @@ import {
   markText,
   nearestIndex,
   neighbour,
+  plural,
   rerunButton,
   shareText,
 } from "./review_rules.js";
@@ -115,9 +116,8 @@ function markTraces() {
 
 function ring() {
   const breath = state.breath;
-  const x = breath ? [breath.peak] : [];
-  const y = breath ? [state.review.signal[nearestIndex(state.time, breath.peak)]] : [];
-  return { x, y };
+  if (!breath) return { x: [], y: [] };
+  return { x: [breath.peak], y: [state.review.signal[nearestIndex(state.time, breath.peak)]] };
 }
 
 async function drawSignals(signals) {
@@ -238,11 +238,9 @@ function renderPhaseTabs() {
 
 function renderBreaths() {
   const phase = state.phase;
-  const parts = [];
   if (phase.status !== "done") {
     const what = phase.status === "needs_steps" ? "This PEEP trial needs its steps." : "fastEIT could not analyse this phase.";
-    parts.push(element("p", what, "problem"), element("p", phase.message, "note-small"));
-    $("breaths-tab").replaceChildren(...parts);
+    $("breaths-tab").replaceChildren(element("p", what, "problem"), element("p", phase.message, "note-small"));
     return;
   }
   const counts = markCounts(phase.breaths);
@@ -256,7 +254,7 @@ function renderBreaths() {
     `${formatTime(phase.start)} - ${formatTime(phase.end)} · ${elapsedText(phase.end - phase.start)} min`,
     "note-small",
   );
-  parts.push(legend, span);
+  const parts = [legend, span];
 
   const breath = state.breath;
   if (!breath) {
@@ -360,7 +358,7 @@ function renderBar() {
   const warnings = new Set(
     state.review.phases.flatMap((phase) => phase.log.filter((l) => l.level === "warning").map((l) => `${l.layer} ${l.message}`)),
   ).size;
-  if (warnings) phases.push(`${warnings} warning${warnings === 1 ? "" : "s"}`);
+  if (warnings) phases.push(plural(warnings, "warning"));
   $("process-summary").textContent = phases.join(" · ");
 }
 
@@ -446,8 +444,7 @@ for (const box of document.querySelectorAll("#regions input")) box.addEventListe
 $("rerun-button").addEventListener("click", rerun);
 
 function fail(text) {
-  const message = element("p", text, "problem");
-  timelineEl.replaceChildren(message);
+  timelineEl.replaceChildren(element("p", text, "problem"));
 }
 
 async function start() {
