@@ -2,6 +2,8 @@
 
 import pytest
 
+from cybreath import processing
+from cybreath.models import Recording, Segment
 from cybreath.review import breath_mark, review_data
 
 pytestmark = pytest.mark.django_db
@@ -55,3 +57,18 @@ def test_an_analysis_made_before_the_review_has_no_signal(processed):
 
     assert data["signal"] is None and data["image"] is None
     assert data["phases"][0]["breaths"]
+
+
+def test_review_data_reads_the_exclusions_and_the_pressures_of_fastEIT(processable):
+    # The columns of the CSV of fastEIT that the page shows: excluded with its label, the PEEP of each breath.
+    recording = processable()
+    Segment.objects.create(recording=recording, category="exclusion", label="cough", start=15, end=16)
+    processing.run(recording.pk, Recording.claim_for_processing(recording.pk))
+    recording.refresh_from_db()
+
+    baseline = review_data(recording.analysis)["phases"][0]
+
+    coughs = [b for b in baseline["breaths"] if b["mark"] == "excluded"]
+    assert coughs and all(b["exclusion"] == "cough" for b in coughs)
+    used = [b for b in baseline["breaths"] if b["mark"] == "used"]
+    assert used and all(b["peep"] is not None and b["driving_pressure"] is not None for b in used)

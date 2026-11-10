@@ -105,4 +105,25 @@ def test_the_segment_page_links_to_the_review_once_processed(client, processed):
 
     content = client.get(reverse("cybreath:segment", args=[recording.pk])).content.decode()
 
-    assert f'href="{page_url(recording)}"' in content
+    assert f'<li><a href="{page_url(recording)}">2 Review the breaths</a></li>' in content  # the steps of the page
+    assert f'id="review-link" class="button" href="{page_url(recording)}">' in content  # the bar, not hidden
+
+
+def test_the_segment_page_has_no_review_link_before_process(client, member, study, file_recording):
+    recording = file_recording(member, study, status=Recording.Status.TO_PROCESS)
+
+    content = client.get(reverse("cybreath:segment", args=[recording.pk])).content.decode()
+
+    assert "2 Review the breaths</a>" not in content
+    assert f'id="review-link" class="button" href="{page_url(recording)}" hidden>' in content
+
+
+def test_review_page_sends_back_to_segment_after_the_segments_changed(client, processed):
+    recording = processed()
+    recording.segments_changed(has_phase=True)  # Save on the Segment page: To process, the old analysis is kept
+    recording.save()
+
+    response = client.get(page_url(recording))
+
+    assert response.status_code == 302
+    assert response.url == reverse("cybreath:segment", args=[recording.pk])
