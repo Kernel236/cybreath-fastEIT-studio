@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_tasks_db",  # the queue of the background work: a table in the database
     "cybreath",
 ]
 
@@ -109,6 +110,12 @@ AUTH_PASSWORD_VALIDATORS = [
 LANGUAGE_CODE = "en-us"
 
 TIME_ZONE = "Europe/Rome"
+
+# Background work (Process): django.tasks, with the queue in the database. One worker runs it:
+#   systemd-run --user --scope -p MemoryMax=4G .venv/bin/python manage.py db_worker
+# Only one: with SQLite, two workers could run the same task twice; and one heavy job at a time is what the laptop
+# can hold (about 800 MB for 10 minutes of recording).
+TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
 
 USE_I18N = True
 

@@ -151,3 +151,113 @@ def test_a_segment_cannot_be_empty(user, make_recording):
 
     with pytest.raises(IntegrityError):
         Segment.objects.create(recording=recording, category=Segment.Category.EXCLUSION, start=10, end=10)
+
+
+# The states of Process: claimed once, finished only from Processing, a failure goes back with its message.
+
+
+def test_only_one_claim_wins(user, make_recording):
+    # Two clicks, two windows or two people: the database lets only one of them start the work.
+    recording = make_recording(user, status=Recording.Status.TO_PROCESS)
+
+    assert Recording.claim_for_processing(recording.pk) is not None  # the time of the claim: the ticket of the run
+    assert Recording.claim_for_processing(recording.pk) is None
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.PROCESSING
+    assert recording.processing_started_at is not None
+
+
+def test_a_recording_to_segment_cannot_be_processed(user, make_recording):
+    recording = make_recording(user)  # To segment: no phase saved yet
+
+    assert Recording.claim_for_processing(recording.pk) is None
+
+
+def test_a_stale_processing_can_be_claimed_again(user, make_recording):
+    # The worker was off, or died: after STALE_AFTER the work can start again.
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+    recent = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
+
+    assert Recording.claim_for_processing(recording.pk) is not None
+    assert Recording.claim_for_processing(recent.pk) is None
+
+
+def test_finish_only_from_processing(user, make_recording):
+    # Segments changed meanwhile (To process again): a work that ends later does not say "To review".
+    recording = make_recording(user, status=Recording.Status.TO_PROCESS)
+
+    assert recording.finish_processing(timezone.now()) is False
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS
+
+
+def test_a_finished_work_is_to_review(user, make_recording):
+    recording = make_recording(user, status=Recording.Status.TO_PROCESS)
+    claimed_at = Recording.claim_for_processing(recording.pk)
+
+    assert recording.finish_processing(claimed_at) is True
+    recording.refresh_from_db()
+    assert (recording.status, recording.processing_started_at) == (Recording.Status.TO_REVIEW, None)
+
+
+def test_a_failure_goes_back_to_process_with_its_message(user, make_recording):
+    claimed_at = timezone.now()
+    recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=claimed_at)
+
+    recording.fail_processing("The file of this recording cannot be read.", claimed_at)
+    recording.refresh_from_db()
+
+    assert recording.status == Recording.Status.TO_PROCESS
+    assert recording.process_error == "The file of this recording cannot be read."
+    assert recording.processing_started_at is None
+
+
+def test_new_segments_clear_the_error_of_the_last_work(user, make_recording):
+    recording = make_recording(user, status=Recording.Status.TO_PROCESS, process_error="old error")
+
+    recording.segments_changed(has_phase=True)
+
+    assert recording.process_error == ""
+
+
+def test_an_analysis_keeps_a_summary_for_the_review(user, make_recording):
+    analysis = Analysis.objects.create(
+        recording=make_recording(user), fasteit_version="0.7.0a1", processed_at=timezone.now()
+    )
+
+    assert analysis.review == {}
+
+
+def test_an_old_run_cannot_end_a_newer_claim(user, make_recording):
+    # The worker hung; after STALE_AFTER the recording was claimed again. The old run, if it ever ends, must not
+    # finish or fail the new one: each run ends only its own claim.
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+    new = Recording.claim_for_processing(recording.pk)
+
+    recording.fail_processing("old failure", long_ago)
+    assert recording.finish_processing(long_ago) is False
+    recording.refresh_from_db()
+    assert (recording.status, recording.process_error) == (Recording.Status.PROCESSING, "")
+    assert recording.finish_processing(new) is True
+
+
+def test_a_stale_processing_is_not_being_processed(user, make_recording):
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    stale = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+    running = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
+
+    assert (stale.is_being_processed(), running.is_being_processed()) == (False, True)
+
+
+def test_new_information_during_a_run_voids_it(user, make_recording):
+    # The run would end with the old tidal volume: it must not say "To review".
+    claimed_at = timezone.now()
+    recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=claimed_at)
+
+    recording.withdraw_approval()
+    recording.save()
+
+    assert (recording.status, recording.processing_started_at) == (Recording.Status.TO_PROCESS, None)
+    assert recording.finish_processing(claimed_at) is False

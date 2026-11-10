@@ -3,10 +3,16 @@
 import numpy as np
 import pytest
 from django.core.files import File
-from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
+from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE, MEDIBUS_BASE_INDEX
 
 from cybreath.importing import import_file
-from cybreath.models import Recording, Study, StudyMembership
+from cybreath.models import Recording, Segment, Study, StudyMembership
+
+
+@pytest.fixture(autouse=True)
+def tasks_at_once(settings):
+    """No worker in the tests: a task runs as soon as it is enqueued."""
+    settings.TASKS = {"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}}
 
 
 @pytest.fixture(autouse=True)
@@ -93,12 +99,76 @@ def file_recording(synthetic_bin):
     Other fields (duration, analysable, status...) are written over it by name, after the import.
     """
 
-    def make(user, study=None, **fields):
-        with open(synthetic_bin(pixel_values=True), "rb") as content:
+    def make(user, study=None, source=None, **fields):
+        # source: the file to import (a breathing one for Process); by default the file whose image i is worth i.
+        with open(source or synthetic_bin(pixel_values=True), "rb") as content:
             recording = import_file(File(content), "P01_T0.bin", user, study)
         if fields:
             Recording.objects.filter(pk=recording.pk).update(**fields)
             recording.refresh_from_db()
+        return recording
+
+    return make
+
+
+@pytest.fixture
+def breathing_bin(tmp_path):
+    """Write a synthetic Dräger .bin that breathes, so fastEIT finds breaths and PEEP steps: 180 s at 20 Hz (16 MB).
+
+    One breath every 3 s; PEEP 5, then a PEEP trial from 30 to 150 s at 12, 10, 8 and 6 cmH2O (30 s each), then 5
+    again. The pressure is in the Medibus channel airway_pressure; with pressure=False every Medibus value is the
+    Dräger "no data" value. At 20 Hz, a real rate of the PulmoVista, the file is 16 MB instead of 39 at 50 Hz.
+    """
+
+    def write(name="breathing.bin", pressure=True):
+        fs, seconds, period, levels, trial = 20.0, 180, 3.0, (12, 10, 8, 6), (30, 150)
+        n = int(fs * seconds)
+        t = np.arange(n) / fs
+        step = (trial[1] - trial[0]) / len(levels)
+        peep = np.full(n, 5.0)
+        for i, level in enumerate(levels):
+            peep[(t >= trial[0] + i * step) & (t < trial[0] + (i + 1) * step)] = level
+        phase = (t % period) / period
+        breath = np.where(phase < 0.35, np.sin(np.pi * phase / 0.7), np.exp(-(phase - 0.35) * 7))
+        rows, cols = np.mgrid[0:32, 0:32]
+        right = ((cols - 10) / 6) ** 2 + ((rows - 16) / 9) ** 2 < 1  # the image left is the patient right
+        left = ((cols - 22) / 6) ** 2 + ((rows - 16) / 9) ** 2 < 1
+        lungs = right | left
+        noise = 0.002 * np.random.default_rng(1).standard_normal((n, 32, 32))
+        level = 0.02 * peep + 0.10 * breath
+        frames = np.zeros(n, dtype=FRAME_BASE_DTYPE)
+        frames["ts"] = t / 86400.0  # Dräger time: a fraction of a day
+        frames["pixels"] = lungs[None] * (level[:, None, None] * (0.6 + 0.8 * rows[None] / 31.0)) + noise
+        medibus = np.full((n, 52), -1000.0, dtype=np.float32)
+        if pressure:
+            medibus[:, MEDIBUS_BASE_INDEX["airway_pressure"]] = peep + np.where(phase < 0.35, 13.0, 0.0)
+        frames["medibus_data"] = medibus
+        path = tmp_path / name
+        frames.tofile(path)
+        return path
+
+    return write
+
+
+@pytest.fixture
+def processable(member, study, file_recording, breathing_bin):
+    """A recording of the synthetic breathing file, segmented and saved: a tidal baseline and a PEEP trial."""
+
+    def make(pressure=True):
+        study.analysis_settings = {"peep_levels": [12, 10, 8, 6]}
+        study.save()
+        recording = file_recording(
+            member,
+            study,
+            source=breathing_bin(f"breathing_{pressure}.bin", pressure=pressure),
+            status=Recording.Status.TO_PROCESS,
+        )
+        Segment.objects.create(
+            recording=recording, category="phase", label="tidal", phase_name="baseline", start=10, end=28
+        )
+        Segment.objects.create(
+            recording=recording, category="phase", label="peep_trial", phase_name="trial", start=30, end=150
+        )
         return recording
 
     return make

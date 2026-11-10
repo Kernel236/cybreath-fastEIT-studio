@@ -18,3 +18,16 @@ def test_admin_sends_anonymous_user_to_login(client):
 
     assert response.status_code == 302
     assert response.url == "/admin/login/?next=/admin/"
+
+
+def test_the_tasks_go_to_the_database_queue():
+    # The settings module itself: what runs outside the tests, with the worker (manage.py db_worker).
+    import config.settings as config_settings
+
+    assert config_settings.TASKS["default"]["BACKEND"] == "django_tasks_db.DatabaseBackend"
+    assert "django_tasks_db" in config_settings.INSTALLED_APPS
+
+
+def test_in_the_tests_the_tasks_run_at_once(settings):
+    # No worker in the tests: the immediate backend runs a task as soon as it is enqueued.
+    assert settings.TASKS["default"]["BACKEND"] == "django.tasks.backends.immediate.ImmediateBackend"

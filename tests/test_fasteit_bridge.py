@@ -4,6 +4,7 @@ images of a recording for the browser."""
 import json
 from pathlib import Path
 
+import fasteit
 import numpy as np
 import pytest
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
@@ -14,6 +15,7 @@ from cybreath.fasteit_bridge import (
     frame,
     json_values,
     missing_inputs,
+    process_recording,
     read_header,
     timeline,
 )
@@ -222,3 +224,80 @@ def test_the_no_data_pixels_of_draeger_are_gaps_as_for_fasteit(synthetic_bin):
     assert values[4] == 4 * 1024
     assert values[5] is None and values[6] is None
     assert frame(path, 5)["pixels"][0][0] is None
+
+
+# Process: fastEIT analyses a recording phase by phase (the synthetic breathing file: 180 s, a trial from 30 to 150 s).
+
+BASELINE = {"name": "baseline", "type": "tidal", "start": 10.0, "end": 28.0}
+TRIAL = {"name": "trial", "type": "peep_trial", "start": 30.0, "end": 150.0}
+
+
+def run(path, **changes):
+    inputs = {
+        "phases": [BASELINE, TRIAL],
+        "exclusions": [],
+        "steps": [],
+        "patient_id": "P01",
+        "label": "T0",
+        "tidal_volume_ml": None,
+        "heart_rate_bpm": None,
+        "peep_levels": (12, 10, 8, 6),
+    }
+    return process_recording(path, **(inputs | changes))
+
+
+def test_both_phases_are_analysed(breathing_bin):
+    result = run(breathing_bin())
+
+    assert [p["status"] for p in result["phases"]] == ["done", "done"]
+    assert set(result["tables"]["trial"]) == {"recordings", "breaths", "steps", "settings", "log"}
+    assert set(result["tables"]["baseline"]) == {"recordings", "breaths", "settings", "log"}
+    assert result["phases"][1]["n_used"] > 0
+    assert result["phases"][1]["n_breaths"] >= result["phases"][1]["n_used"]
+    assert result["fasteit_version"] == fasteit.__version__
+    json.dumps(result, allow_nan=False)  # plain data, ready for the database
+
+
+def test_a_trial_without_pressure_needs_steps(breathing_bin):
+    result = run(breathing_bin(pressure=False))
+
+    baseline, trial = result["phases"]
+    assert trial["status"] == "needs_steps"
+    assert "place them by hand" in trial["message"]  # the words of fastEIT
+    assert "trial" not in result["tables"]
+    assert baseline["status"] == "done"
+
+
+def test_steps_by_hand_analyse_a_trial_without_pressure(breathing_bin):
+    steps = [
+        {"start": 30 + 30 * i + 14, "end": 30 + 30 * i + 29, "peep": level} for i, level in enumerate((12, 10, 8, 6))
+    ]
+    result = run(breathing_bin(pressure=False), steps=steps)
+
+    assert result["phases"][1]["status"] == "done"
+    assert result["tables"]["trial"]["steps"].count("\n") == 5  # the header and the 4 steps
+
+
+def test_the_csv_is_the_one_of_fastEIT(breathing_bin):
+    breaths = run(breathing_bin())["tables"]["baseline"]["breaths"]
+
+    assert breaths.startswith("patient_id,label,phase,breath_id,")
+    assert ",baseline," in breaths.splitlines()[1]  # the phase is named as the app named it
+    assert "True" not in breaths and "False" not in breaths  # booleans are 1 / 0 in the CSV of fastEIT
+
+
+def test_the_exclusions_reach_fastEIT(breathing_bin):
+    plain = run(breathing_bin())["phases"][0]["n_used"]
+    with_one_out = run(breathing_bin("again.bin"), exclusions=[(15.0, 16.0, "cough")])["phases"][0]["n_used"]
+
+    assert with_one_out < plain
+
+
+def test_a_step_across_the_edge_of_the_trial_still_reaches_fastEIT(breathing_bin):
+    steps = [
+        {"start": 30 + 30 * i + 14, "end": 30 + 30 * i + 29, "peep": level} for i, level in enumerate((12, 10, 8, 6))
+    ]
+    steps[0]["start"] = 25.0  # begins before the trial: fastEIT keeps only the breaths inside the phase
+    result = run(breathing_bin(pressure=False), steps=steps)
+
+    assert result["tables"]["trial"]["steps"].count("\n") == 5  # the header and the 4 steps
