@@ -9,25 +9,15 @@
 
   <ol class="workflow" aria-label="The steps of a recording">
     <li aria-current="step">1 Segment</li>
-    <li>2 Review the breaths</li>
+    {% if recording.reviewable %}
+      <li><a href="{% url 'cybreath:review' recording.pk %}">2 Review the breaths</a></li>
+    {% else %}
+      <li>2 Review the breaths</li>
+    {% endif %}
     <li>3 Results</li>
   </ol>
 
-  <header class="segment-header">
-    <div>
-      <h1>{{ recording.patient.code|default:"No patient" }} · {{ recording.label|default:"no label" }}</h1>
-      <p class="facts">
-        {{ recording.filename }} · {{ length }} · {{ recording.fs|floatformat:"-1" }} Hz · {{ vendor }}
-        {% for name, present in signal_marks %}
-          <span class="signal-mark {{ present|yesno:'yes,no' }}">{{ present|yesno:"✓,✗" }} {{ name }}</span>
-        {% endfor %}
-      </p>
-    </div>
-    <div class="state-cell">
-      <span id="recording-state" class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
-      {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
-    </div>
-  </header>
+  {% include "cybreath/recording_header.html" %}
 
   <div class="segment-top">
     <section class="panel frame-panel" aria-labelledby="frame-title">

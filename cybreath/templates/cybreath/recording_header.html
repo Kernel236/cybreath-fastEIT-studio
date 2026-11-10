@@ -1,0 +1,16 @@
+<header class="segment-header">
+  <div>
+    <h1>{{ recording.patient.code|default:"No patient" }} · {{ recording.label|default:"no label" }}</h1>
+    <p class="facts">
+      {{ recording.filename }} · {{ length }} · {{ recording.fs|floatformat:"-1" }} Hz · {{ vendor }}
+      {% if analysis %}· processed with fastEIT {{ analysis.fasteit_version }}{% endif %}
+      {% for name, present in signal_marks %}
+        <span class="signal-mark {{ present|yesno:'yes,no' }}">{{ present|yesno:"✓,✗" }} {{ name }}</span>
+      {% endfor %}
+    </p>
+  </div>
+  <div class="state-cell">
+    <span id="recording-state" class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
+    {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
+  </div>
+</header>

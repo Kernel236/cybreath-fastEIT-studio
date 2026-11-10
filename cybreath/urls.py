@@ -23,4 +23,6 @@ urlpatterns = [
     path("recordings/<int:pk>/segments/", views.save_segments, name="save_segments"),
     path("recordings/<int:pk>/process/", views.start_processing, name="start_processing"),
     path("recordings/<int:pk>/status/", views.recording_status, name="recording_status"),
+    path("recordings/<int:pk>/review/", views.review_page, name="review"),
+    path("recordings/<int:pk>/review/data/", views.recording_review, name="review_data"),
 ]

@@ -1,0 +1,70 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+
+{% block title %}Review {{ recording.filename }} - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap wide segment-page review-page">
+  <a class="back-link" href="{{ back }}">Back to {% if recording.study %}{{ recording.study.name }}{% else %}the unassigned files{% endif %}</a>
+
+  <ol class="workflow" aria-label="The steps of a recording">
+    <li><a href="{% url 'cybreath:segment' recording.pk %}">1 Segment ✓</a></li>
+    <li aria-current="step">2 Review the breaths</li>
+    <li>3 Results</li>
+  </ol>
+
+  {% include "cybreath/recording_header.html" %}
+
+  {% if old_analysis %}
+    <p class="problem">This analysis was made before the review page: Rerun it to see the breaths.</p>
+  {% endif %}
+
+  <div class="segment-top">
+    <section class="panel frame-panel" aria-labelledby="image-title">
+      <h2 id="image-title" class="panel-title">Tidal image of the recording</h2>
+      <div id="tidal-image" class="frame-image"></div>
+      <fieldset id="regions" class="regions">
+        <legend>Regions of fastEIT <span id="shares-label" class="muted"></span></legend>
+        <label><input type="checkbox" value="ventral dorsal"> ventral / dorsal <span class="share"></span></label>
+        <label><input type="checkbox" value="right left"> right / left <span class="share"></span></label>
+        <label><input type="checkbox" value="layer_1 layer_2 layer_3 layer_4"> 4 layers <span class="share"></span></label>
+      </fieldset>
+    </section>
+
+    <section class="panel side-panel">
+      <div id="phase-tabs" class="phase-tabs" aria-label="The phases"></div>
+      <div id="panel-tabs" class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-breaths" aria-controls="breaths-tab" aria-selected="true">Breaths</button>
+        <button type="button" role="tab" id="tab-steps" aria-controls="steps-tab" aria-selected="false">Steps</button>
+        <button type="button" role="tab" id="tab-log" aria-controls="log-tab" aria-selected="false">Log</button>
+      </div>
+      <div id="breaths-tab" role="tabpanel" aria-labelledby="tab-breaths"></div>
+      <div id="steps-tab" role="tabpanel" aria-labelledby="tab-steps" hidden></div>
+      <div id="log-tab" role="tabpanel" aria-labelledby="tab-log" hidden></div>
+    </section>
+  </div>
+
+  <section class="panel timeline-panel" aria-labelledby="timeline-title">
+    <h2 id="timeline-title" class="panel-title">
+      Timeline <span class="muted">· wheel to zoom · ● used · ○ valid, not used · ▲ flagged · ✕ excluded</span>
+    </h2>
+    <div id="timeline" class="timeline"></div>
+    <div id="overview" class="overview" aria-label="The whole file: drag to move the window"></div>
+  </section>
+</div>
+
+<div id="process-bar" class="process-bar">
+  <div class="wrap wide">
+    <p id="process-summary"></p>
+    <div class="bar-actions">
+      <span id="work-state" class="save-state" role="status"></span>
+      <button type="button" id="rerun-button" disabled class="button quiet">Rerun ↻</button>
+    </div>
+  </div>
+</div>
+
+<div hidden>{% csrf_token %}</div>
+{{ page_data|json_script:"review-data" }}
+<script src="{% static 'cybreath/plotly-3.0.1.min.js' %}"></script>
+<script type="module" src="{% static 'cybreath/review.js' %}"></script>
+{% endblock %}

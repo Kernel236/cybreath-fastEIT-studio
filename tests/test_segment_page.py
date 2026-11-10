@@ -28,6 +28,7 @@ def test_the_page_of_a_recording(client, member, study, file_recording):
         "save": reverse("cybreath:save_segments", args=[recording.pk]),
         "process": reverse("cybreath:start_processing", args=[recording.pk]),
         "status": reverse("cybreath:recording_status", args=[recording.pk]),
+        "review": reverse("cybreath:review", args=[recording.pk]),  # the bar links to it once processed
     }
     content = response.content.decode()
     assert 'id="segment-data"' in content

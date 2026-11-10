@@ -38,7 +38,8 @@ from .forms import (
     overlapping_phases,
 )
 from .importing import AlreadyUploaded, import_file
-from .models import Recording, Segment, Study
+from .models import Analysis, Recording, Segment, Study
+from .review import review_data
 from .tasks import process_recording_task
 
 logger = logging.getLogger(__name__)
@@ -392,41 +393,82 @@ def segment_page(request, pk):
         messages.warning(request, "This recording has no file: it is demo data.")
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
-    missing = missing_inputs(recording)
-    # What the JavaScript of the page needs, written by json_script: safe whatever the names typed by the users.
-    page_data = {
-        "duration": recording.duration,
-        "fs": recording.fs,
-        "n_frames": recording.n_frames,
+    context = page_context(recording)
+    context["page_data"] |= {
         "margin": EXCLUSION_MARGIN,
-        "segments": segments_json(recording),
-        "missing": missing,
-        "status": recording.status,
-        "error": recording.process_error,
-        "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
-        "urls": {
-            "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
+        "missing": context["missing"],
+        "urls": context["page_data"]["urls"]
+        | {
             "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
             "save": reverse("cybreath:save_segments", args=[recording.pk]),
-            "process": reverse("cybreath:start_processing", args=[recording.pk]),
-            "status": reverse("cybreath:recording_status", args=[recording.pk]),
+            "review": reverse("cybreath:review", args=[recording.pk]),
         },
     }
+    # The Information tab: the form of the edit page, sent to it, which comes back here.
+    context["form"] = RecordingForm(
+        instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
+    )
+    return render(request, "cybreath/segment.html", context)
+
+
+def page_context(recording):
+    """What the pages Segment and Review the breaths share: the header of the recording and the data of the timeline
+    and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
+    missing = missing_inputs(recording)
     minutes, seconds = divmod(round(recording.duration), 60)
-    context = {
+    return {
         "recording": recording,
-        "page_data": page_data,
         "signal_marks": signal_marks(recording.signals),
         "missing": missing,
         "length": f"{minutes}:{seconds:02d} min",
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "back": table_url(recording),
-        # The Information tab: the form of the edit page, sent to it, which comes back here.
-        "form": RecordingForm(
-            instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
-        ),
+        "page_data": {
+            "duration": recording.duration,
+            "fs": recording.fs,
+            "n_frames": recording.n_frames,
+            "segments": segments_json(recording),
+            "status": recording.status,
+            "error": recording.process_error,
+            "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
+            "urls": {
+                "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
+                "process": reverse("cybreath:start_processing", args=[recording.pk]),
+                "status": reverse("cybreath:recording_status", args=[recording.pk]),
+            },
+        },
     }
-    return render(request, "cybreath/segment.html", context)
+
+
+# Review the breaths: what Process produced, phase by phase.
+
+
+def review_page(request, pk):
+    """The page "Review the breaths": the breaths fastEIT found and used in each phase, the steps of a trial, the log
+    and the tidal image. The page is HTML; its data come from JSON views (the signals of the Segment page and
+    recording_review). Before Process, or after the segments changed, it sends back to the Segment page.
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    analysis = Analysis.objects.filter(recording=recording).first()
+    if analysis is None or recording.status in (Recording.Status.TO_SEGMENT, Recording.Status.TO_PROCESS):
+        messages.info(request, "Process the recording first: then review its breaths.")
+        return redirect("cybreath:segment", pk=recording.pk)
+    context = page_context(recording)
+    context["page_data"]["urls"] |= {
+        "data": reverse("cybreath:review_data", args=[recording.pk]),
+        "segment": reverse("cybreath:segment", args=[recording.pk]),
+    }
+    context["analysis"] = analysis
+    context["old_analysis"] = "signal" not in analysis.review  # made before this page: Rerun to see the breaths
+    return render(request, "cybreath/review.html", context)
+
+
+def recording_review(request, pk):
+    """The data of the review page, as JSON: the breaths, steps and log of each phase, the signal of the breaths, the
+    tidal image and the shares of the regions (cybreath.review)."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    analysis = get_object_or_404(Analysis, recording=recording)
+    return JsonResponse(review_data(analysis))
 
 
 # Process: start the work in the background, and say how it is going.
