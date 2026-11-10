@@ -47,6 +47,24 @@ export function shareText(shares, names) {
   return `${values.map((value) => Math.round(value * 100)).join(" / ")} %`;
 }
 
+/** The PEEP of a step as fastEIT labels it (plot_breaths): the level of the protocol, else the measured one. */
+export function peepLevel(step) {
+  const level = step.peep_set ?? step.peep;
+  return level === null || level === undefined ? "?" : String(Number(level.toFixed(1)));
+}
+
+/** The step of a breath of a trial: "1 · PEEP 10"; "" for a breath outside the steps. */
+export function stepText(phase, breath) {
+  const step = phase.steps.find((s) => s.step === breath?.step);
+  return step ? `${step.step} · PEEP ${peepLevel(step)}` : "";
+}
+
+/** A phase drawn on the Segment page and a phase of the analysis are the same one: the same span (the name of the
+ * analysis can differ, "tidal 2" for a phase without a typed name). */
+export function samePhase(segment, phase) {
+  return Boolean(phase) && segment.start === phase.start && segment.end === phase.end;
+}
+
 /**
  * The shares written next to the tidal image: for a tidal phase the median of fastEIT over its breaths used; for a
  * PEEP trial the one of the step of the chosen breath (fastEIT gives them step by step).
@@ -54,8 +72,9 @@ export function shareText(shares, names) {
 export function imageShares(phase, breath) {
   if (!phase.shares) return { label: "", shares: null }; // a phase fastEIT could not analyse
   if (phase.type === "tidal") return { label: "median of the phase", shares: phase.shares };
-  if (breath?.step === null || breath?.step === undefined) return { label: "choose a breath of a step", shares: null };
-  return { label: `step ${breath.step} · PEEP ${breath.peep_set}`, shares: phase.shares[String(breath.step)] ?? null };
+  const step = stepText(phase, breath);
+  if (!step) return { label: "choose a breath of a step", shares: null };
+  return { label: `step ${step}`, shares: phase.shares[String(breath.step)] ?? null };
 }
 
 /** The breath after (direction 1) or before (-1) the current one, stopping at the ends; the first if none is chosen. */

@@ -10,8 +10,11 @@ import {
   markText,
   nearestIndex,
   neighbour,
+  peepLevel,
   rerunButton,
+  samePhase,
   shareText,
+  stepText,
 } from "../../cybreath/static/cybreath/review_rules.js";
 
 test("nearestIndex finds the image closest to a time", () => {
@@ -50,10 +53,39 @@ test("shareText writes the shares of fastEIT as percentages", () => {
   assert.equal(shareText(null, ["ventral", "dorsal"]), "-");
 });
 
+test("peepLevel: the level of the protocol, else the measured one, as plot_breaths labels a step", () => {
+  assert.equal(peepLevel({ peep_set: 12, peep: 12.237 }), "12");
+  assert.equal(peepLevel({ peep_set: null, peep: 9.874 }), "9.9"); // a study without a PEEP protocol
+  assert.equal(peepLevel({ peep_set: null, peep: null }), "?");
+});
+
+const TRIAL = {
+  type: "peep_trial",
+  shares: { 0: { ventral: 0.5 }, 1: { ventral: 0.4 } },
+  steps: [
+    { step: 0, peep_set: 12, peep: 12.2 },
+    { step: 1, peep_set: 10, peep: 10.2 },
+  ],
+};
+
+test("stepText: the step of a breath with its PEEP", () => {
+  assert.equal(stepText(TRIAL, { step: 1 }), "1 · PEEP 10");
+  const noProtocol = { ...TRIAL, steps: [{ step: 1, peep_set: null, peep: 9.874 }] };
+  assert.equal(stepText(noProtocol, { step: 1 }), "1 · PEEP 9.9"); // never "PEEP null"
+  assert.equal(stepText(TRIAL, { step: null }), "");
+});
+
+test("samePhase: a phase of the band and a phase of the analysis are the same span", () => {
+  const drawn = { category: "phase", phase_name: "", label: "tidal", start: 10, end: 28 }; // no name typed
+  assert.equal(samePhase(drawn, { name: "tidal", start: 10, end: 28 }), true);
+  assert.equal(samePhase(drawn, { name: "tidal 2", start: 30, end: 60 }), false);
+  assert.equal(samePhase(drawn, null), false);
+});
+
 test("imageShares: the median of a tidal phase, the step of the chosen breath in a trial", () => {
   const tidal = { type: "tidal", shares: { ventral: 0.4 } };
   assert.deepEqual(imageShares(tidal, null), { label: "median of the phase", shares: tidal.shares });
-  const trial = { type: "peep_trial", shares: { 0: { ventral: 0.5 }, 1: { ventral: 0.4 } } };
+  const trial = TRIAL;
   assert.deepEqual(imageShares(trial, { step: 1, peep_set: 10 }), { label: "step 1 · PEEP 10", shares: { ventral: 0.4 } });
   assert.deepEqual(imageShares(trial, { step: null, peep_set: null }), { label: "choose a breath of a step", shares: null });
   assert.deepEqual(imageShares(trial, null), { label: "choose a breath of a step", shares: null });

@@ -12,9 +12,12 @@ import {
   markText,
   nearestIndex,
   neighbour,
+  peepLevel,
   plural,
   rerunButton,
+  samePhase,
   shareText,
+  stepText,
 } from "./review_rules.js";
 import { cutZones, elapsedText, formatTime, plotlyText, segmentTitle, waitingText } from "./segment_rules.js";
 import { BLUES, COLOURS, LANE, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
@@ -71,7 +74,7 @@ function shapes() {
   }
   for (const s of data.segments) {
     if (s.category !== "phase") continue;
-    const chosen = s.phase_name === state.phase?.name;
+    const chosen = samePhase(s, state.phase);
     all.push(
       band(s.start, s.end, LANE[0], LANE[1], `${COLOURS[s.label]}55`, {
         line: { color: chosen ? COLOURS.ink : COLOURS[s.label], width: chosen ? 2.5 : 1 },
@@ -87,7 +90,7 @@ function stepLabels() {
   return state.review.phases.flatMap((phase) =>
     phase.steps.map((step) => ({
       x: (step.start + step.end) / 2, y: SIGNALS_TOP, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false,
-      text: `PEEP ${step.peep_set ?? step.peep}`, font: { size: 10, color: COLOURS.ink },
+      text: `PEEP ${peepLevel(step)}`, font: { size: 10, color: COLOURS.ink },
     })),
   );
 }
@@ -276,7 +279,7 @@ function renderBreaths() {
   const fact = (name, text, className = "") => facts.append(element("dt", name), element("dd", text, className));
   fact("fastEIT", markText(breath), `mark-${breath.mark}`);
   fact("start · peak · end", `${formatTime(breath.start)} · ${formatTime(breath.peak)} · ${formatTime(breath.end)}`);
-  if (phase.type === "peep_trial") fact("step", breath.step === null ? "between the steps" : `${breath.step} · PEEP set ${breath.peep_set}`);
+  if (phase.type === "peep_trial") fact("step", stepText(phase, breath) || "between the steps");
   fact("PEEP · plateau", `${value(breath.peep, "")} · ${value(breath.plateau, "cmH2O")}`);
   fact("ΔP", value(breath.driving_pressure, "cmH2O"));
   fact("Vt", value(breath.tidal_volume, "mL", 0));
