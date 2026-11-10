@@ -1,0 +1,57 @@
+"""The data of the review page: read from the tables fastEIT wrote and from Analysis.review."""
+
+import pytest
+
+from cybreath.review import breath_mark, review_data
+
+pytestmark = pytest.mark.django_db
+
+
+def test_review_data_reads_the_breaths_of_each_phase(processed):
+    baseline, trial = review_data(processed().analysis)["phases"]
+
+    assert baseline["breaths"]
+    assert {b["mark"] for b in baseline["breaths"]} <= {"used", "valid", "flagged", "excluded"}
+    assert all(baseline["start"] <= b["peak"] <= baseline["end"] for b in baseline["breaths"])
+    assert sum(b["mark"] == "used" for b in trial["breaths"]) == trial["n_used"]
+
+
+def test_review_data_reads_the_steps_of_a_trial(processed):
+    baseline, trial = review_data(processed().analysis)["phases"]
+
+    assert baseline["steps"] == []
+    assert [s["peep_set"] for s in trial["steps"]] == [12, 10, 8, 6]
+    assert {b["step"] for b in trial["breaths"] if b["mark"] == "used"} <= {0, 1, 2, 3}
+
+
+def test_review_data_reads_the_log_with_its_levels(processed):
+    phase = review_data(processed().analysis)["phases"][0]
+
+    assert phase["log"]
+    assert {line["level"] for line in phase["log"]} <= {"ok", "info", "warning"}
+
+
+def test_breath_mark_follows_plot_breaths():
+    row = {"excluded": "0", "is_valid": "1", "used": "1"}
+
+    assert breath_mark(row) == "used"
+    assert breath_mark(row | {"used": "0"}) == "valid"
+    assert breath_mark(row | {"is_valid": "0", "used": "0"}) == "flagged"
+    assert breath_mark(row | {"excluded": "1", "is_valid": "0", "used": "0"}) == "excluded"
+
+
+def test_a_phase_that_needs_steps_has_its_message_and_no_breaths(processed):
+    phase = review_data(processed(pressure=False).analysis)["phases"][-1]
+
+    assert phase["status"] == "needs_steps" and phase["message"]
+    assert phase["breaths"] == [] and phase["steps"] == [] and phase["log"] == []
+
+
+def test_an_analysis_made_before_the_review_has_no_signal(processed):
+    analysis = processed().analysis
+    analysis.review = {"phases": analysis.review["phases"]}  # as Process saved it before lesson 10a
+
+    data = review_data(analysis)
+
+    assert data["signal"] is None and data["image"] is None
+    assert data["phases"][0]["breaths"]
