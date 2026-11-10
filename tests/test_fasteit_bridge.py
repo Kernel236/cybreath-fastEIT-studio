@@ -11,6 +11,7 @@ from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
 
 from cybreath.fasteit_bridge import (
     EXCLUSION_MARGIN,
+    REVIEW_REGIONS,
     UnreadableFile,
     frame,
     json_values,
@@ -301,3 +302,37 @@ def test_a_step_across_the_edge_of_the_trial_still_reaches_fastEIT(breathing_bin
     result = run(breathing_bin(pressure=False), steps=steps)
 
     assert result["tables"]["trial"]["steps"].count("\n") == 5  # the header and the 4 steps
+
+
+# What the review page needs and the tables do not have: the signal of the breaths, the tidal image, the regions.
+
+
+def test_process_recording_gives_the_signal_of_the_breaths(breathing_bin):
+    result = run(breathing_bin())
+
+    assert len(result["signal"]) == 180 * 20  # one value per image (180 s at 20 Hz)
+
+
+def test_process_recording_gives_the_tidal_image_inside_the_lung(breathing_bin):
+    image = run(breathing_bin())["image"]
+
+    assert len(image["tiv_map"]) == 32 and all(len(row) == 32 for row in image["tiv_map"])
+    assert any(value is None for row in image["tiv_map"] for value in row)  # outside the lung
+    assert list(image["regions"]) == REVIEW_REGIONS
+    for mask in image["regions"].values():  # every region inside the lung
+        assert all(image["tiv_map"][r][c] is not None for r in range(32) for c in range(32) if mask[r][c])
+
+
+def test_process_recording_gives_the_shares_of_fasteit(breathing_bin):
+    baseline, trial = run(breathing_bin())["phases"]
+
+    assert set(baseline["shares"]) == set(REVIEW_REGIONS)
+    assert all(0 <= value <= 1 for value in baseline["shares"].values())
+    assert set(trial["shares"]) == {str(step) for step in range(4)}  # 4 steps: 12, 10, 8, 6 (from 0)
+    assert set(trial["shares"]["0"]) == set(REVIEW_REGIONS)
+
+
+def test_a_trial_without_steps_has_no_shares(breathing_bin):
+    trial = run(breathing_bin(pressure=False))["phases"][1]
+
+    assert trial["status"] == "needs_steps" and trial["shares"] is None
