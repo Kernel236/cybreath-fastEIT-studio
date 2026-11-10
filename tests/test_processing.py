@@ -219,3 +219,23 @@ def test_wrong_settings_of_the_study_go_back_with_a_message(processable):
 
     assert recording.status == Recording.Status.TO_PROCESS
     assert recording.process_error.startswith("Processing failed:")
+
+
+def test_run_keeps_what_the_review_needs(processable):
+    recording = processable()
+    process(recording)
+
+    review = recording.analysis.review
+    assert len(review["signal"]) == recording.n_frames  # one value per image
+    assert len(review["image"]["regions"]) == 8
+    assert all("shares" in phase for phase in review["phases"])
+
+
+def test_admin_does_not_show_the_review(admin_client, processable):
+    recording = processable()
+    process(recording)
+
+    response = admin_client.get(f"/admin/cybreath/analysis/{recording.analysis.pk}/change/")
+
+    assert response.status_code == 200
+    assert b"&quot;signal&quot;" not in response.content  # hundreds of KB of numbers: not a page to read

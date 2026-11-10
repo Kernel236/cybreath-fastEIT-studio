@@ -303,8 +303,9 @@ class Analysis(models.Model):
         related_name="approved_analyses",
     )
     approved_at = models.DateTimeField(null=True, blank=True)
-    # What the review shows without reading the tables again: for now one summary per phase (state, breaths found
-    # and used); the lung mask and the regions come with lesson 10a. Never the pixels.
+    # What the review page needs and the tables do not have: one summary per phase (state, breaths found and used,
+    # shares of the regions), the signal fastEIT found the breaths on (one value per image), the tidal image and the
+    # masks of the regions. Never the pixels. The breaths, steps and log are read from the tables.
     review = models.JSONField(default=dict, blank=True)
 
     class Meta:

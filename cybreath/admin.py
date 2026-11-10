@@ -77,6 +77,7 @@ class ResultTableInline(admin.TabularInline):
 @admin.register(Analysis)
 class AnalysisAdmin(admin.ModelAdmin):
     list_display = ["recording", "fasteit_version", "processed_at", "approved_by", "approved_at"]
+    exclude = ["review"]  # the data of the review page: hundreds of KB of numbers, not a page to read
     inlines = [ResultTableInline]
 
     def has_add_permission(self, request):
