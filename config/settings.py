@@ -113,8 +113,8 @@ TIME_ZONE = "Europe/Rome"
 
 # Background work (Process): django.tasks, with the queue in the database. One worker runs it:
 #   systemd-run --user --scope -p MemoryMax=4G .venv/bin/python manage.py db_worker
-# Only one: with SQLite, two workers could run the same task twice; and one heavy job at a time is what the laptop
-# can hold (about 800 MB for 10 minutes of recording).
+# Only one: one heavy job at a time is what the laptop can hold (about 800 MB for 10 minutes of recording). Two
+# workers would not run a task twice: each takes its next task inside an exclusive transaction of SQLite.
 TASKS = {"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}}
 
 USE_I18N = True
