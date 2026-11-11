@@ -16,16 +16,15 @@ from fasteit.export.tables import BREATH_COLUMNS_LEFT_OUT
 from fasteit.features import peep_trial_features, tidal_features
 from fasteit.models import RecordingContext, Segment
 from fasteit.models.reconstructed_data import ReconstructedFrameData
-from fasteit.parsers.draeger.bin.bin_utils import replace_draeger_sentinels
 from fasteit.parsers.errors import ParserError
 from fasteit.parsers.loader import load_data
 from fasteit.preprocessing.auxiliary import DRAEGER_MARKERS, auxiliary_signals
-from fasteit.preprocessing.exclusions import missing_frames
 from fasteit.preprocessing.pipeline import (
     FLOW_CHANNEL,
     PRESSURE_CHANNELS,
     TIDAL_VOLUME_VALUE_CHANNELS,
     VOLUME_CHANNEL,
+    global_impedance,
     pixel_values,
     preprocess,
     recording_time,
@@ -95,19 +94,6 @@ def json_values(values):
     return [value if math.isfinite(value) else None for value in rounded]
 
 
-def global_impedance(raw):
-    """The global impedance as fastEIT draws it in its figure of the segments (plot_segments): the sum of the pixels
-    that have a value (pixel_values turns the "no data" values of Dräger into NaN). A frame with missing pixels,
-    which preprocess excludes (missing_frames), is a gap, not a dip.
-
-    pixel_values copies every pixel as float: about 250 MB for 10 minutes at 50 Hz, freed after the request.
-    """
-    pixels = pixel_values(raw)
-    signal = np.nansum(pixels.reshape(len(pixels), -1), axis=1)
-    signal[missing_frames(pixels)] = np.nan
-    return signal
-
-
 def timeline(path):
     """Every sample of the continuous signals of a recording, for the timeline of the Segment page.
 
@@ -143,10 +129,7 @@ def frame(path, index):
     if not 0 <= index < raw.n_frames:
         raise IndexError(f"no image {index}: the file has {raw.n_frames}.")
     time = json_values(recording_time(raw)[index : index + 1])[0]  # rounded as on the timeline
-    image = raw.pixels[index]
-    if raw.vendor == "draeger":
-        # As pixel_values, for one image only (pixel_values copies them all): "no data" becomes NaN, then null.
-        image = replace_draeger_sentinels(image)
+    image = pixel_values(raw, index)  # this image only, with the "no data" values of the vendor as NaN, then null
     return {"index": index, "time": time, "pixels": [json_values(row) for row in image]}
 
 
@@ -172,17 +155,21 @@ def read_header(path):
         raise UnreadableFile("the file has no frames, or no sampling frequency.")
 
     analysable = isinstance(raw, ReconstructedFrameData)  # .eit (raw impedances) and Dräger .asc are not
-    signals = []
+    signals, duration = [], raw.duration
     if analysable:
         table, _units = auxiliary_signals(raw)
         signals = [name for name in table.columns if name not in DRAEGER_MARKERS]
+        # The end of the file from its times, not n_frames / fs: a device that lost frames ends later (9 SPARK
+        # files of 381, up to 3.3 s), and the last seconds must be reachable on the timeline.
+        # Rounded to the microsecond: the times are fractions of a day, 179.95 + 0.05 would be 180.00000000000003.
+        duration = round(float(recording_time(raw)[-1] + 1 / raw.fs), 6)
     return {
         "vendor": raw.vendor,
         "file_format": raw.file_format,
         "analysable": analysable,
         "fs": raw.fs,
         "n_frames": raw.n_frames,
-        "duration": raw.duration,
+        "duration": duration,
         "signals": signals,
     }
 
