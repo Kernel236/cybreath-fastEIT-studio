@@ -9,6 +9,7 @@ import {
   blockTimes,
   breathExclusion,
   breathIndexAt,
+  fastEITBlocks,
   imageShares,
   logSummary,
   markCounts,
@@ -24,7 +25,10 @@ import {
   samePhase,
   shareText,
   stepText,
+  stepsAsBlocks,
   stepsPayload,
+  stepsToSend,
+  workOver,
 } from "../../cybreath/static/cybreath/review_rules.js";
 
 test("nearestIndex finds the image closest to a time", () => {
@@ -188,4 +192,61 @@ test("pendingText: what Rerun will apply", () => {
   assert.equal(pendingText(1, false), "1 breath to exclude");
   assert.equal(pendingText(2, true), "2 breaths to exclude · steps changed");
   assert.equal(pendingText(0, true), "steps changed");
+});
+
+test("stepsToSend: the steps of every trial, edited or saved before (none may be lost: the list replaces them)", () => {
+  const supine = { name: "supine", type: "peep_trial", breaths: BREATHS.slice(0, 5) }; // 30 - 45 s
+  const parkBench = { name: "park bench", type: "peep_trial", breaths: BREATHS.slice(5) }; // 45 - 60 s
+  const baseline = { name: "baseline", type: "tidal", breaths: BREATHS };
+  const saved = [
+    { start: 30, end: 39, peep: 12 },
+    { start: 48, end: 57, peep: 10, driving_pressure: 13.5 },
+  ];
+  const edited = new Map([["park bench", [block(1, 2, 8)]]]); // only the second trial was opened and changed
+
+  assert.deepEqual(stepsToSend([baseline, supine, parkBench], edited, saved), [
+    { start: 30, end: 39, peep: 12 }, // the first trial keeps its steps
+    { start: 48, end: 54, peep: 8 },
+  ]);
+});
+
+test("stepsAsBlocks: the saved steps inside a phase, as blocks with their values", () => {
+  const phase = { breaths: BREATHS };
+  assert.deepEqual(stepsAsBlocks(phase, [{ start: 36, end: 45, peep: 10, tidal_volume: 450 }, { start: 90, end: 99, peep: 8 }]), [
+    { first: 2, last: 4, peep: 10, plateau: null, driving_pressure: null, tidal_volume: 450 },
+  ]);
+});
+
+test("fastEITBlocks: each step of fastEIT from its first to its last breath used, with its PEEP", () => {
+  // fastEIT skips the first seconds after the PEEP changes: copying the whole step would analyse them too.
+  const breaths = BREATHS.map((b, i) => ({ ...b, step: i < 5 ? 0 : 1, mark: [2, 3, 4, 7, 8, 9].includes(i) ? "used" : "valid" }));
+  const phase = {
+    breaths,
+    steps: [
+      { step: 0, start: 30, end: 45, peep_set: 12, peep: 12.2 },
+      { step: 1, start: 45, end: 60, peep_set: null, peep: 9.874 },
+    ],
+  };
+  assert.deepEqual(fastEITBlocks(phase), [block(2, 4, 12), block(7, 9, 9.9)]);
+  const noneUsed = { breaths: BREATHS, steps: [{ step: 0, start: 36, end: 45, peep_set: 10, peep: 10 }] };
+  assert.deepEqual(fastEITBlocks(noneUsed), [block(2, 4, 10)]); // no breath used: the whole step
+});
+
+test("workOver: what the review page does when a work ends", () => {
+  assert.deepEqual(workOver("to_review", "", false), { reload: true });
+  assert.deepEqual(workOver("to_review", "", true), {
+    reload: false,
+    text: "Processed by another window: reload the page to see it (your changes are not applied).",
+    kind: "pending",
+  });
+  assert.deepEqual(workOver("to_process", "Processing failed: ValueError.", false), {
+    reload: false,
+    text: "Processing failed: ValueError.",
+    kind: "problem",
+  });
+  assert.deepEqual(workOver("to_process", "", false), {
+    reload: false,
+    text: "Not processed: open the Segment page.",
+    kind: "problem",
+  });
 });

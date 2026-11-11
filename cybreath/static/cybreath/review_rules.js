@@ -124,6 +124,39 @@ export function blockFromTimes(breaths, start, end) {
   return inside.length ? { first: inside[0], last: inside.at(-1) } : null;
 }
 
+const known = (value) => value ?? null;
+
+/** The steps saved before (start, end, PEEP and the values known) that are inside a phase, as its blocks. */
+export function stepsAsBlocks(phase, steps) {
+  return steps.flatMap((step) => {
+    const breaths = blockFromTimes(phase.breaths, step.start, step.end);
+    if (!breaths) return [];
+    const values = {
+      peep: known(step.peep),
+      plateau: known(step.plateau),
+      driving_pressure: known(step.driving_pressure),
+      tidal_volume: known(step.tidal_volume),
+    };
+    return [{ ...breaths, ...values }];
+  });
+}
+
+/**
+ * "Edit the steps": each step of fastEIT as a block, from its first to its last breath used. fastEIT skips the first
+ * seconds after the PEEP changes; a step placed by hand uses every valid breath inside it, so copying the whole step
+ * would change the analysis of a step nobody touched. Only the PEEP is copied (of the protocol, else as measured):
+ * the pressures fastEIT measures again from the file.
+ */
+export function fastEITBlocks(phase) {
+  return phase.steps.flatMap((step) => {
+    const used = phase.breaths.flatMap((b, i) => (b.step === step.step && b.mark === "used" ? [i] : []));
+    const breaths = used.length ? { first: used[0], last: used.at(-1) } : blockFromTimes(phase.breaths, step.start, step.end);
+    if (!breaths) return [];
+    const peep = step.peep_set ?? (step.peep === null ? null : Number(step.peep.toFixed(1)));
+    return [{ ...breaths, peep, plateau: null, driving_pressure: null, tidal_volume: null }];
+  });
+}
+
 /** The breath under a time on the timeline, or the nearest one. */
 export function breathIndexAt(breaths, t) {
   const under = breaths.findIndex((breath) => breath.start <= t && t <= breath.end);
@@ -180,6 +213,29 @@ export function stepsPayload(breaths, blocks) {
     }
     return step;
   });
+}
+
+/**
+ * The steps Rerun sends: of every trial phase, its blocks being edited, else the steps saved before inside it. The
+ * list replaces all the steps placed by hand, so a trial not opened on this page must not lose its own.
+ */
+export function stepsToSend(phases, edited, saved) {
+  return phases
+    .filter((phase) => phase.type === "peep_trial")
+    .flatMap((phase) => stepsPayload(phase.breaths, edited.get(phase.name) ?? stepsAsBlocks(phase, saved)));
+}
+
+/**
+ * When a work ends: the review page reloads to show the new analysis, unless it holds changes not applied (a work
+ * started by another window): then it says so and keeps them.
+ */
+export function workOver(status, error, pending) {
+  if (status === "to_review" && !pending) return { reload: true };
+  if (status === "to_review") {
+    const text = "Processed by another window: reload the page to see it (your changes are not applied).";
+    return { reload: false, text, kind: "pending" };
+  }
+  return { reload: false, text: error || "Not processed: open the Segment page.", kind: "problem" };
 }
 
 /** The changes Rerun will apply, for the bar: "2 breaths to exclude · steps changed". */

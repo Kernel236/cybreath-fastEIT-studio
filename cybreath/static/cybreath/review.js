@@ -13,6 +13,7 @@ import {
   blockTimes,
   breathExclusion,
   breathIndexAt,
+  fastEITBlocks,
   imageShares,
   logSummary,
   markCounts,
@@ -29,7 +30,9 @@ import {
   samePhase,
   shareText,
   stepText,
-  stepsPayload,
+  stepsAsBlocks,
+  stepsToSend,
+  workOver,
 } from "./review_rules.js";
 import { cutZones, elapsedText, formatTime, grabPart, plotlyText, segmentTitle, waitingText } from "./segment_rules.js";
 import { BLUES, COLOURS, LANE, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
@@ -367,40 +370,21 @@ function changed() {
 }
 
 // Steps in seconds as blocks of breaths of the phase, with their values; a step with no breath inside is left out.
-function asBlocks(phase, steps) {
-  return steps.flatMap((step) => {
-    const breaths = blockFromTimes(phase.breaths, step.start, step.end);
-    if (!breaths) return [];
-    const values = {
-      peep: step.peep ?? null,
-      plateau: step.plateau ?? null,
-      driving_pressure: step.driving_pressure ?? null,
-      tidal_volume: step.tidal_volume ?? null,
-    };
-    return [{ ...breaths, ...values }];
-  });
-}
-
 // The blocks of a trial phase: those being edited, else the steps placed by hand saved before (inside this phase),
 // else none for a trial that needs its steps; null (not editing) for a trial with the steps of fastEIT.
 function blocksOf(phase) {
   if (phase.type !== "peep_trial") return null;
   if (!state.blocks.has(phase.name)) {
-    const saved = asBlocks(phase, data.steps);
+    const saved = stepsAsBlocks(phase, data.steps);
     if (!saved.length && phase.status !== "needs_steps") return null;
     state.blocks.set(phase.name, saved);
   }
   return state.blocks.get(phase.name);
 }
 
-// "Edit the steps": the steps of fastEIT become blocks of breaths placed by hand, to correct one. Only their PEEP
-// is copied (of the protocol, else as measured): the pressures fastEIT measures again from the file.
+// "Edit the steps": the steps of fastEIT become blocks placed by hand, to correct one (fastEITBlocks).
 function editSteps(phase) {
-  const steps = phase.steps.map((step) => {
-    const peep = step.peep_set ?? (step.peep === null ? null : Number(step.peep.toFixed(1)));
-    return { start: step.start, end: step.end, peep };
-  });
-  state.blocks.set(phase.name, asBlocks(phase, steps));
+  state.blocks.set(phase.name, fastEITBlocks(phase));
   state.chosenBlock = null;
   state.stepsChanged = true;
   changed();
@@ -640,24 +624,25 @@ function followWork() {
       showState(answer);
       if (answer.status === "processing" && !answer.stale) showWork(waitingText(answer.seconds ?? 0), "pending");
       else if (answer.status === "processing") showWork("The last work did not finish: Rerun.", "problem");
-      else if (answer.status === "to_review") location.reload(); // the new analysis
-      else showWork(answer.error || "Not processed: open the Segment page.", "problem");
+      else {
+        const over = workOver(answer.status, answer.error, state.pending.length > 0 || state.stepsChanged);
+        if (over.reload) location.reload(); // the new analysis
+        else showWork(over.text, over.kind);
+      }
     },
     () => showWork("Cannot read the state of the work: reload the page.", "problem"),
   );
 }
 
-// Every step placed by hand, of every trial phase: the whole list replaces those saved before.
-function allSteps() {
-  return state.review.phases.flatMap((phase) => stepsPayload(phase.breaths, state.blocks.get(phase.name) ?? []));
-}
-
 async function rerun() {
   $("rerun-button").disabled = true;
-  const changes = { exclusions: state.pending, steps: state.stepsChanged ? allSteps() : null };
+  const steps = state.stepsChanged ? stepsToSend(state.review.phases, state.blocks, data.steps) : null;
+  const changes = { exclusions: state.pending, steps };
   const { response, answer } = await startWork(data.urls.apply, csrfToken, changes);
   if (response?.status === 409 && state.status !== "approved") {
-    followWork(); // someone, or another window, started it already
+    // Another window started a work: nothing was saved, the changes stay here; follow that work.
+    showWork("Not applied: the recording was being processed. Your changes are still here.", "problem");
+    followWork();
     return;
   }
   if (!response?.ok || response.redirected) {
@@ -669,6 +654,7 @@ async function rerun() {
   // Saved: the page no longer holds changes of its own, and reloads when the work is over.
   state.pending = [];
   state.stepsChanged = false;
+  renderBar();
   showState(answer);
   showWork(waitingText(0), "pending");
   followWork();
