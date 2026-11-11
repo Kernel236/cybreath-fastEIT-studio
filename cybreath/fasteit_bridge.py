@@ -12,6 +12,7 @@ import fasteit
 import numpy as np
 from fasteit.config import PreprocessingConfig, SegmentationConfig
 from fasteit.export import recording_tables, write_csv
+from fasteit.export.tables import BREATH_COLUMNS_LEFT_OUT
 from fasteit.features import peep_trial_features, tidal_features
 from fasteit.models import RecordingContext, Segment
 from fasteit.models.reconstructed_data import ReconstructedFrameData
@@ -256,11 +257,15 @@ def process_recording(
 
     Returns:
         {"fasteit_version", "phases": [{"name", "type", "start", "end", "status" ("done", "needs_steps" or "failed"),
-        "message", "n_breaths", "n_used", "shares"}], "tables": {phase name: {table name: CSV text as write_csv writes
-        it}}, "signal", "image"}. What the review page needs and the tables do not have: "signal" is the signal fastEIT
-        found the breaths on (detection_signal), one value per image; "image" is {"tiv_map": 32 rows of 32 values, None
-        outside the lung mask, "regions": {name: 32 rows of 32 0 / 1} for REVIEW_REGIONS}; "shares" is the share of
-        the tidal ventilation of each region (see _shares), None for a phase not analysed.
+        "message", "n_breaths", "n_used", "shares", "breaths_csv"}], "tables": {phase name: {table name: CSV text as
+        write_csv writes it}}, "signal", "image"}.
+
+        What the review page needs and the tables do not have: "signal" is the signal fastEIT found the breaths on
+        (detection_signal), one value per image; "image" is {"tiv_map": 32 rows of 32 values, None outside the lung
+        mask, "regions": {name: 32 rows of 32 0 / 1} for REVIEW_REGIONS}; "shares" is the share of the tidal
+        ventilation of each region (see _shares), None for a phase not analysed; "breaths_csv", only for a trial that
+        needs its steps, is the breaths of the preprocessing inside the phase (the review shows them and the steps
+        placed by hand snap to them), not for the export.
 
     Raises:
         UnreadableFile: as load_images.
@@ -276,6 +281,7 @@ def process_recording(
     for phase in phases:
         segment = Segment(phase["start"], phase["end"], "phase", phase["type"])
         result = {**phase, "status": "done", "message": "", "n_breaths": None, "n_used": None, "shares": None}
+        result["breaths_csv"] = None
         if phase["type"] == "tidal":
             features = tidal_features
         else:
@@ -285,7 +291,8 @@ def process_recording(
             try:
                 trial = segment_peep_trial(recording, config, peep_steps=[_step(s) for s in touching], phase=segment)
             except ValueError as error:  # no pressure and no steps placed by hand, or steps fastEIT cannot use
-                results.append(result | {"status": "needs_steps", "message": str(error)})
+                breaths = _phase_breaths(recording, phase)
+                results.append(result | {"status": "needs_steps", "message": str(error), "breaths_csv": breaths})
                 continue
             features = None
         try:  # a phase fastEIT cannot analyse (e.g. without breaths) fails alone, with the words of fastEIT
@@ -312,6 +319,14 @@ def process_recording(
         "signal": json_values(recording.detection_signal),
         "image": image,
     }
+
+
+def _phase_breaths(recording, phase):
+    """The breaths of the preprocessing inside a phase (start and end within it), as fastEIT's write_csv writes its
+    breaths table: the same columns, without the frame numbers (left out of the export too)."""
+    breaths = recording.breaths
+    inside = breaths[(breaths.start_time >= phase["start"]) & (breaths.end_time <= phase["end"])]
+    return _as_csv({"breaths": inside.drop(columns=BREATH_COLUMNS_LEFT_OUT, errors="ignore")})["breaths"]
 
 
 def _shares(features, kind):

@@ -18,7 +18,8 @@ def review_data(analysis):
     Returns:
         {"fasteit_version", "signal" (one value per image, or None for an analysis made before the review page),
         "image" (or None), "phases": [the phase as Process saved it, with "breaths", "steps" and "log"]}. A phase
-        fastEIT could not analyse ("needs_steps", "failed") has no tables: no breaths, steps or log, only its message.
+        fastEIT could not analyse ("needs_steps", "failed") has no tables: no steps or log, only its message; a trial
+        that needs its steps still has its breaths (those of the preprocessing, saved by Process as breaths_csv).
     """
     tables = {}
     for table in analysis.tables.all():
@@ -26,11 +27,12 @@ def review_data(analysis):
     phases = []
     for phase in analysis.review["phases"]:
         saved = tables.get(phase["name"], {})
+        breaths = saved.get("breaths") or phase.get("breaths_csv")
         phases.append(
             {
-                **phase,
+                **{key: value for key, value in phase.items() if key != "breaths_csv"},
                 "shares": phase.get("shares"),
-                "breaths": [_breath(row) for row in _rows(saved.get("breaths"))],
+                "breaths": [_breath(row) for row in _rows(breaths)],
                 "steps": [_step(row) for row in _rows(saved.get("steps"))],
                 "log": [
                     {"layer": row["layer"], "level": row["level"], "message": row["message"]}
@@ -54,7 +56,7 @@ def breath_mark(row):
         return "excluded"
     if row["is_valid"] == "0":
         return "flagged"
-    if row["used"] == "1":
+    if row.get("used") == "1":  # no "used" column: a trial without steps, nothing used
         return "used"
     return "valid"
 

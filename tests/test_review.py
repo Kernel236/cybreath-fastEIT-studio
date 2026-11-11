@@ -46,7 +46,7 @@ def test_a_phase_that_needs_steps_has_its_message_and_no_breaths(processed):
     phase = review_data(processed(pressure=False).analysis)["phases"][-1]
 
     assert phase["status"] == "needs_steps" and phase["message"]
-    assert phase["breaths"] == [] and phase["steps"] == [] and phase["log"] == []
+    assert phase["steps"] == [] and phase["log"] == []  # its breaths: the next test
 
 
 def test_an_analysis_made_before_the_review_has_no_signal(processed):
@@ -72,3 +72,12 @@ def test_review_data_reads_the_exclusions_and_the_pressures_of_fastEIT(processab
     assert coughs and all(b["exclusion"] == "cough" for b in coughs)
     used = [b for b in baseline["breaths"] if b["mark"] == "used"]
     assert used and all(b["peep"] is not None and b["driving_pressure"] is not None for b in used)
+
+
+def test_review_data_shows_the_breaths_of_a_trial_that_needs_steps(processed):
+    trial = review_data(processed(pressure=False).analysis)["phases"][-1]
+
+    assert trial["status"] == "needs_steps" and trial["breaths"]
+    assert {b["mark"] for b in trial["breaths"]} <= {"valid", "flagged", "excluded"}  # nothing used without steps
+    assert all(trial["start"] <= b["start"] and b["end"] <= trial["end"] for b in trial["breaths"])
+    assert "breaths_csv" not in trial  # read once, not sent twice

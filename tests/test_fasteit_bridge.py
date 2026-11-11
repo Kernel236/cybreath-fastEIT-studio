@@ -336,3 +336,14 @@ def test_a_trial_without_steps_has_no_shares(breathing_bin):
     trial = run(breathing_bin(pressure=False))["phases"][1]
 
     assert trial["status"] == "needs_steps" and trial["shares"] is None
+
+
+def test_a_trial_that_needs_steps_keeps_its_breaths(breathing_bin):
+    # Without steps fastEIT gives no tables, but the breaths of the preprocessing are there: the review shows them.
+    baseline, trial = run(breathing_bin(pressure=False))["phases"]
+
+    lines = trial["breaths_csv"].splitlines()
+    assert lines[0].startswith("breath_id,") and "used" not in lines[0].split(",")
+    assert len(lines) - 1 >= 35  # one breath every 3 s in the 120 s of the trial
+    assert "True" not in trial["breaths_csv"]  # written by fastEIT's write_csv: booleans 1 / 0
+    assert baseline["breaths_csv"] is None  # an analysed phase has its tables
