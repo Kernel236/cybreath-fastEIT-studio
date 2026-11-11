@@ -34,8 +34,17 @@ import {
   stepsToSend,
   workOver,
 } from "./review_rules.js";
-import { cutZones, elapsedText, formatTime, grabPart, plotlyText, segmentTitle, waitingText } from "./segment_rules.js";
-import { BLUES, COLOURS, LANE, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
+import {
+  cutZones,
+  elapsedText,
+  formatTime,
+  grabPart,
+  plotlyText,
+  segmentTitle,
+  timelineGeometry,
+  waitingText,
+} from "./segment_rules.js";
+import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
 
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("review-data").textContent);
@@ -58,7 +67,6 @@ const REGION_LINES = {
   "right left": { color: COLOURS.ink, dash: "dash" },
   "layer_1 layer_2 layer_3 layer_4": { color: COLOURS.peep_trial, dash: "dot" },
 };
-const SIGNALS_TOP = LANE[0] - 0.03; // where the signals start, under the band of the segments (as in timeline.js)
 
 const state = {
   review: null, // {signal, image, phases: [...]} from cybreath/review.py
@@ -72,29 +80,43 @@ const state = {
   blocks: new Map(), // the steps placed by hand being edited, by trial phase: [{first, last, peep, ...}]
   stepsChanged: false, // the steps placed by hand change at Rerun
   chosenBlock: null, // the index of the block chosen in the Steps tab
+  geometry: null, // where the band and the signals go on the timeline (timelineGeometry)
 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // The timeline: the analysed signal with a mark per breath, then the signals of the ventilator
 
-// What is cut, the exclusions, the phases in the band at the top, the steps of the trials shaded under it.
+// The steps of a trial as the timeline shows them: those placed by hand while they are edited (or were saved),
+// else those fastEIT found. Never both: they are the same steps.
+function shownSteps(phase) {
+  const blocks = state.blocks.get(phase.name);
+  if (blocks?.length) return blocks.map((block) => ({ ...blockTimes(phase.breaths, block), peep: block.peep ?? "?", byHand: true }));
+  return phase.steps.map((step) => ({ start: step.start, end: step.end, peep: peepLevel(step), byHand: false }));
+}
+
+// What is cut, the exclusions, the steps shaded over the signals; in the band at the top two rows: the phases with
+// their name above, their steps with their PEEP below (those placed by hand darker: they are dragged there).
 function shapes() {
   const band = (x0, x1, y0, y1, fill, extra = {}) => ({
     type: "rect", xref: "x", yref: "paper", x0, x1, y0, y1, fillcolor: fill, line: { width: 0 }, ...extra,
   });
-  const all = cutZones(data.segments, data.duration).map(([from, to]) => band(from, to, 0, LANE[1], "rgba(110, 118, 128, 0.20)"));
+  const [laneBottom] = state.geometry.lane;
+  const laneMiddle = (laneBottom + 1) / 2;
+  const signalsTop = state.geometry.domains[0][1];
+  const all = cutZones(data.segments, data.duration).map(([from, to]) => band(from, to, 0, 1, "rgba(110, 118, 128, 0.20)"));
   for (const phase of state.review.phases) {
-    phase.steps.forEach((step, k) => {
-      if (k % 2 === 0) all.push(band(step.start, step.end, 0, SIGNALS_TOP, "rgba(43, 43, 43, 0.05)"));
-    });
+    for (const step of shownSteps(phase)) {
+      // Every step shaded, a thin line between two steps.
+      all.push(band(step.start, step.end, 0, signalsTop, "rgba(43, 43, 43, 0.06)", { line: { color: "rgba(43, 43, 43, 0.3)", width: 1 } }));
+    }
   }
   for (const s of data.segments) {
-    if (s.category === "exclusion") all.push(band(s.start, s.end, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.35)"));
+    if (s.category === "exclusion") all.push(band(s.start, s.end, 0, signalsTop, "rgba(154, 154, 154, 0.35)"));
   }
   for (const exclusion of state.pending) {
     // With the margin fastEIT adds: what Rerun will exclude, dotted until then.
     all.push(
-      band(exclusion.start - data.margin, exclusion.end + data.margin, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.25)", {
+      band(exclusion.start - data.margin, exclusion.end + data.margin, 0, signalsTop, "rgba(154, 154, 154, 0.25)", {
         line: { color: COLOURS.excluded, dash: "dot" },
       }),
     );
@@ -103,37 +125,24 @@ function shapes() {
     if (s.category !== "phase") continue;
     const chosen = samePhase(s, state.phase);
     all.push(
-      band(s.start, s.end, LANE[0], LANE[1], `${COLOURS[s.label]}55`, {
+      band(s.start, s.end, laneBottom, 1, `${COLOURS[s.label]}55`, {
         line: { color: chosen ? COLOURS.ink : COLOURS[s.label], width: chosen ? 2.5 : 1 },
         label: { text: plotlyText(segmentTitle(s)), font: { size: 10 }, textposition: "top left" },
       }),
     );
   }
-  // The steps placed by hand, over the band of their phase: they are dragged there.
   for (const phase of state.review.phases) {
-    (state.blocks.get(phase.name) ?? []).forEach((block, k) => {
-      const { start, end } = blockTimes(phase.breaths, block);
-      const chosen = phase === state.phase && k === state.chosenBlock;
+    shownSteps(phase).forEach((step, k) => {
+      const chosen = step.byHand && phase === state.phase && k === state.chosenBlock;
       all.push(
-        band(start, end, LANE[0], LANE[1], "rgba(43, 43, 43, 0.28)", {
-          line: { color: COLOURS.ink, width: chosen ? 2.5 : 1 },
-          label: { text: `PEEP ${block.peep ?? "?"}`, font: { size: 10 }, textposition: "bottom center" },
+        band(step.start, step.end, laneBottom, laneMiddle, step.byHand ? "rgba(43, 43, 43, 0.28)" : "rgba(43, 43, 43, 0.08)", {
+          line: { color: COLOURS.ink, width: chosen ? 2.5 : step.byHand ? 1 : 0.5 },
+          label: { text: `PEEP ${step.peep}`, font: { size: 10 }, textposition: "middle center" },
         }),
       );
     });
   }
   return all;
-}
-
-// The PEEP of each step, over its shading: between the band of the phases and the signals. Not where the steps
-// placed by hand are drawn: they are the same steps, with their PEEP in the band.
-function stepLabels() {
-  return state.review.phases.flatMap((phase) =>
-    (state.blocks.get(phase.name)?.length ? [] : phase.steps).map((step) => ({
-      x: (step.start + step.end) / 2, y: SIGNALS_TOP, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false,
-      text: `PEEP ${peepLevel(step)}`, font: { size: 10, color: COLOURS.ink },
-    })),
-  );
 }
 
 // One trace per kind of mark, every phase together: at the peak of each breath, on the analysed signal.
@@ -172,8 +181,9 @@ async function drawSignals(signals) {
     type: "scatter", mode: "markers", yaxis: "y", hoverinfo: "skip", ...ring(),
     marker: { symbol: "circle-open", size: 18, color: COLOURS.ink, line: { width: 2 } },
   });
+  state.geometry = timelineGeometry(rows.length);
   await drawTimeline(timelineEl, {
-    time: state.time, rows, duration: data.duration, shapes: shapes(), traces, annotations: stepLabels(),
+    time: state.time, rows, duration: data.duration, geometry: state.geometry, shapes: shapes(), traces,
   });
   await drawOverview(overviewEl, { time: state.time, values: state.review.signal, duration: data.duration });
   linkOverview(timelineEl, overviewEl, data.duration);
@@ -193,7 +203,7 @@ async function drawSignals(signals) {
 // The chosen breath in view, and the ring around it.
 function showOnTimeline() {
   if (!timelineEl.layout) return; // no timeline: an analysis made before this page
-  Plotly.relayout(timelineEl, { shapes: shapes(), annotations: stepLabels() });
+  Plotly.relayout(timelineEl, { shapes: shapes() });
   const { x, y } = ring();
   Plotly.restyle(timelineEl, { x: [x], y: [y] }, [state.ringTrace]);
   const breath = state.breath;
@@ -716,7 +726,7 @@ function bandPoint(event) {
   if (!layout?.xaxis) return null;
   const box = timelineEl.getBoundingClientRect();
   const y = event.clientY - box.top - layout._size.t;
-  if (y < 0 || y > (1 - LANE[0]) * layout._size.h) return null; // not in the band
+  if (y < 0 || y > (1 - state.geometry.lane[0]) * layout._size.h) return null; // not in the band
   const x = event.clientX - box.left - layout._size.l;
   return { x, time: layout.xaxis.p2d(x), px: (time) => layout.xaxis.d2p(time) };
 }

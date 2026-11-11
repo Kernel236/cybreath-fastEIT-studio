@@ -30,7 +30,6 @@ const NAMES = {
   flow: "flow",
   volume: "volume",
 };
-export const LANE = [0.92, 1]; // the band of the segments, at the top of the timeline (a fraction of its height)
 export const FONT = { family: css.getPropertyValue("--sans"), size: 12, color: COLOURS.ink };
 
 // The time axis: ticks as mm:ss, about ten of them, recomputed at every zoom.
@@ -45,21 +44,16 @@ export function timeTicks([from, to]) {
 }
 
 /**
- * The signals one under the other, under the band of the segments. rows: [{name, unit, values}], the first at the
- * top; traces: more traces drawn with them (for example the marks of the breaths on the first signal, axis "y");
- * annotations: texts on the timeline (for example the PEEP of each step).
+ * The signals one under the other, under the band of the segments, where geometry (timelineGeometry, the same the
+ * page uses for its shapes) puts them. rows: [{name, unit, values}], the first at the top; traces: more traces drawn
+ * with them (for example the marks of the breaths on the first signal, axis "y").
  */
-export function drawTimeline(el, { time, rows, duration, shapes, traces = [], annotations = [] }) {
-  const gap = 0.035;
-  const signalsTop = LANE[0] - 0.03; // the signals start a little under the band of the segments
-  const height = (signalsTop - gap * (rows.length - 1)) / rows.length;
+export function drawTimeline(el, { time, rows, duration, shapes, geometry, traces = [] }) {
   // Plotly names the y axes of the signals y, y2, y3... and their layouts yaxis, yaxis2, yaxis3...
   const axisNumber = (i) => (i === 0 ? "" : String(i + 1));
   const layout = {
-    // At least the height of its panel: a file with the global impedance only still has room for the band at the
-    // top and its names (and no empty space under the signal).
-    height: Math.max(380, 90 + rows.length * 115),
-    margin: { l: 78, r: 12, t: 6, b: 34 },
+    height: geometry.height,
+    margin: { l: 78, r: 12, ...geometry.margin },
     font: FONT,
     paper_bgcolor: "rgba(0,0,0,0)",
     plot_bgcolor: "rgba(0,0,0,0)",
@@ -68,13 +62,11 @@ export function drawTimeline(el, { time, rows, duration, shapes, traces = [], an
     hovermode: "x unified",
     showlegend: false,
     shapes,
-    annotations,
   };
   const lines = rows.map((signal, i) => {
-    const top = signalsTop - i * (height + gap);
     const name = NAMES[signal.name] || signal.name.replaceAll("_", " ");
     layout[`yaxis${axisNumber(i)}`] = {
-      domain: [top - height, top],
+      domain: geometry.domains[i],
       fixedrange: true, // the wheel zooms the time only
       title: { text: signal.unit ? `${name}<br>(${signal.unit})` : name, font: { size: 11 } },
       zeroline: false,

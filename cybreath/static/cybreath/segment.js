@@ -8,6 +8,7 @@ import {
   clampToFile,
   cutZones,
   defaultPhaseName,
+  timelineGeometry,
   dragTimes,
   fieldTime,
   formatTime,
@@ -23,7 +24,7 @@ import {
   waitingText,
 } from "./segment_rules.js";
 import { follow, startWork } from "./process_bar.js";
-import { BLUES, COLOURS, LANE, drawOverview, drawTimeline, linkOverview } from "./timeline.js";
+import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview } from "./timeline.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
 const Plotly = window.Plotly;
@@ -49,6 +50,7 @@ const state = {
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
   cursor: 0,
   signals: null, // {time, signals: [{name, unit, values}]}
+  geometry: null, // where the band and the signals go on the timeline (timelineGeometry)
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -57,14 +59,16 @@ const state = {
 // The shapes drawn over the signals: what is cut, what is excluded (with the margin of fastEIT), the segments in
 // their band at the top, and the cursor. Only the selected segment can be dragged, in the band.
 function shapes() {
+  if (!state.geometry) return []; // the timeline is not drawn yet
   const all = [];
   const band = (x0, x1, y0, y1, fill, extra = {}) => ({
     type: "rect", xref: "x", yref: "paper", x0, x1, y0, y1, fillcolor: fill, line: { width: 0 }, ...extra,
   });
   for (const [from, to] of cutZones(state.segments, data.duration)) {
-    all.push(band(from, to, 0, LANE[1], "rgba(110, 118, 128, 0.20)"));
+    all.push(band(from, to, 0, 1, "rgba(110, 118, 128, 0.20)"));
   }
-  const underLane = LANE[0] - 0.01; // the exclusions cover the signals, not the band of the segments
+  const [laneBottom] = state.geometry.lane;
+  const underLane = state.geometry.domains[0][1]; // the exclusions cover the signals, not the band of the segments
   for (const s of state.segments) {
     if (s.category !== "exclusion") continue;
     all.push(band(s.start, s.end, 0, underLane, "rgba(154, 154, 154, 0.35)"));
@@ -79,14 +83,15 @@ function shapes() {
     const line = isPhase ? COLOURS[s.label] : COLOURS.excluded;
     const chosen = s === state.selected;
     all.push(
-      band(s.start, s.end, isPhase ? LANE[0] : LANE[0] + 0.015, LANE[1], isPhase ? `${line}55` : `${line}aa`, {
+      // An exclusion a little lower than a phase in the band: the phase under it stays visible.
+      band(s.start, s.end, isPhase ? laneBottom : laneBottom + (1 - laneBottom) * 0.2, 1, isPhase ? `${line}55` : `${line}aa`, {
         line: { color: chosen ? COLOURS.ink : line, width: chosen ? 2.5 : 1 },
         label: { text: plotlyText(segmentTitle(s)), font: { size: 11 }, textposition: "middle left" },
       }),
     );
   }
   all.push({
-    type: "line", xref: "x", yref: "paper", x0: state.cursor, x1: state.cursor, y0: 0, y1: LANE[1],
+    type: "line", xref: "x", yref: "paper", x0: state.cursor, x1: state.cursor, y0: 0, y1: 1,
     line: { color: COLOURS.cursor, width: 1.5 },
   });
   return all;
@@ -103,7 +108,7 @@ function bandPoint(event) {
   if (!layout?.xaxis) return null;
   const box = timelineEl.getBoundingClientRect();
   const y = event.clientY - box.top - layout._size.t;
-  if (y < 0 || y > (1 - LANE[0]) * layout._size.h) return null; // not in the band
+  if (y < 0 || y > (1 - state.geometry.lane[0]) * layout._size.h) return null; // not in the band
   const x = event.clientX - box.left - layout._size.l;
   return { x, time: layout.xaxis.p2d(x), px: (time) => layout.xaxis.d2p(time) };
 }
@@ -528,7 +533,9 @@ async function start() {
     return;
   }
   state.signals = answer;
-  await drawTimeline(timelineEl, { time: answer.time, rows: answer.signals, duration: data.duration, shapes: shapes() });
+  state.geometry = timelineGeometry(answer.signals.length);
+  const timeline = { time: answer.time, rows: answer.signals, duration: data.duration, geometry: state.geometry };
+  await drawTimeline(timelineEl, { ...timeline, shapes: shapes() });
   await drawOverview(overviewEl, { time: answer.time, values: answer.signals[0].values, duration: data.duration });
   linkOverview(timelineEl, overviewEl, data.duration);
   timelineEl.on("plotly_click", (event) => moveCursor(event.points[0].x));

@@ -183,3 +183,26 @@ export function afterProcessing(status, error) {
   if (status === "to_process") return { text: "Not processed: the segments changed meanwhile. Process again.", kind: "pending" };
   return { text: "", kind: "" };
 }
+
+// The heights of the timeline, in pixels: the band of the segments at the top, the global impedance bigger, the
+// ventilator signals (pressure, flow, volume) smaller. Plotly places the rows with fractions of the plot: they are
+// computed from these, so the band and the signals keep their height whatever signals the file has.
+const TIMELINE_PX = { top: 6, bottom: 34, lane: 38, laneGap: 10, main: 140, gap: 14, aux: 75 };
+
+/**
+ * Where the rows of a timeline with `rows` signals go: {height, margin: {t, b}, lane: [from, to], domains: [[from,
+ * to], ...]}, the fractions of the plot as Plotly wants them (0 at the time axis, 1 at the top), the first row the
+ * global impedance.
+ */
+export function timelineGeometry(rows) {
+  const { top, bottom, lane, laneGap, main, gap, aux } = TIMELINE_PX;
+  const plot = lane + laneGap + main + (rows - 1) * (gap + aux);
+  const domains = [];
+  let upper = plot - lane - laneGap; // the top of the next row, in pixels from the time axis
+  for (let i = 0; i < rows; i++) {
+    const height = i === 0 ? main : aux;
+    domains.push([Math.max(0, upper - height) / plot, upper / plot]);
+    upper -= height + gap;
+  }
+  return { height: plot + top + bottom, margin: { t: top, b: bottom }, lane: [(plot - lane) / plot, 1], domains };
+}

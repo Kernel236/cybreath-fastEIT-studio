@@ -386,7 +386,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .information-form { max-width: 32rem; }
 
 .timeline-panel { margin-top: 1rem; }
-.timeline { width: 100%; min-height: 24rem; }
+.timeline { width: 100%; min-height: 14rem; }  /* the height of a timeline with one signal: no jump when it is drawn */
 .timeline .problem { color: var(--danger); padding: 2rem 0; text-align: center; }
 .overview { width: 100%; height: 4.5rem; margin-top: 0.25rem; }
 
