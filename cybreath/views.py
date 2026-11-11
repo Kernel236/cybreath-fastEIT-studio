@@ -38,6 +38,7 @@ from .forms import (
     StepForm,
     UploadForm,
     overlapping_phases,
+    same_names,
 )
 from .importing import AlreadyUploaded, import_file
 from .models import Analysis, Recording, Segment, Study
@@ -354,7 +355,8 @@ def save_segments(request, pk):
             for field_errors in form.errors.values():
                 errors += [f"Segment {number}: {message}" for message in field_errors]
     if not errors:
-        errors = overlapping_phases([form.instance for form in forms])
+        drawn = [form.instance for form in forms]
+        errors = overlapping_phases(drawn) + same_names(drawn)
     if errors:
         return JsonResponse({"errors": errors}, status=400)
 

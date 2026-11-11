@@ -97,6 +97,18 @@ export function segmentTitle(segment) {
   return segment.label || "exclusion";
 }
 
+/**
+ * The name a new phase gets: none for the first of its type (its type is its name in the export), then "tidal 2",
+ * "tidal 3"... as Process numbers them. The server refuses two phases with the same typed name.
+ */
+export function defaultPhaseName(segments, type) {
+  const names = new Set(segments.filter(isPhase).map((s) => s.phase_name || s.label));
+  if (!names.has(type)) return "";
+  let number = 2;
+  while (names.has(`${type} ${number}`)) number += 1;
+  return `${type} ${number}`;
+}
+
 /** "PEEP trial phase", "tidal phase" or "exclusion". */
 export function segmentKind(segment) {
   return isPhase(segment) ? `${PHASE_TYPES[segment.label] || segment.label} phase` : "exclusion";

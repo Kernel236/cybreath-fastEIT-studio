@@ -7,6 +7,7 @@ import {
   afterProcessing,
   clampToFile,
   cutZones,
+  defaultPhaseName,
   dragTimes,
   fieldTime,
   formatTime,
@@ -231,7 +232,7 @@ function drawn(event) {
   if (end - start < 0.1) return;
   const segment = kind === "exclusion"
     ? { category: "exclusion", label: "", phase_name: "", start, end }
-    : { category: "phase", label: kind, phase_name: "", start, end };
+    : { category: "phase", label: kind, phase_name: defaultPhaseName(state.segments, kind), start, end };
   if (segment.category === "phase" && overlappingPhases([...state.segments, segment])) {
     say(OVERLAP, true);
     return;

@@ -1,5 +1,6 @@
 """The forms of the app: Django checks what the browser sends before a view uses it."""
 
+from collections import Counter
 from itertools import pairwise
 from pathlib import Path
 
@@ -185,6 +186,17 @@ class StepForm(forms.Form):
         cleaned = super().clean()
         check_span(cleaned.get("start"), cleaned.get("end"), self.duration)
         return cleaned
+
+
+def same_names(segments):
+    """Phases with the same typed name, which the export could not tell apart: a message for each name. Phases without
+    a typed name are numbered by Process ("tidal", "tidal 2").
+
+    Args:
+        segments: Segment objects, saved or not.
+    """
+    names = Counter(s.phase_name for s in segments if s.category == Segment.Category.PHASE and s.phase_name)
+    return [f'Two phases are named "{name}": give them different names.' for name, count in names.items() if count > 1]
 
 
 def overlapping_phases(segments):

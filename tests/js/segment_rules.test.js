@@ -6,6 +6,7 @@ import test from "node:test";
 
 import {
   afterProcessing,
+  defaultPhaseName,
   clampToFile,
   elapsedText,
   dragTimes,
@@ -178,4 +179,13 @@ test("what the bar says when the work is over", () => {
 
 test("a 409 of the server is a refusal with its reason", () => {
   assert.equal(saveOutcome({ redirected: false, status: 409, ok: false }), "refused");
+});
+
+test("defaultPhaseName: the second phase of a type gets a number, as Process would name it", () => {
+  const tidal = { category: "phase", label: "tidal", phase_name: "" };
+  assert.equal(defaultPhaseName([], "tidal"), ""); // the first: its type is its name
+  assert.equal(defaultPhaseName([tidal], "tidal"), "tidal 2");
+  assert.equal(defaultPhaseName([tidal, { ...tidal, phase_name: "tidal 2" }], "tidal"), "tidal 3");
+  assert.equal(defaultPhaseName([tidal], "peep_trial"), "");
+  assert.equal(defaultPhaseName([{ category: "exclusion", label: "tidal", phase_name: "" }], "tidal"), "");
 });
