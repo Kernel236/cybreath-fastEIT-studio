@@ -105,7 +105,7 @@ function shapes() {
     all.push(
       band(s.start, s.end, LANE[0], LANE[1], `${COLOURS[s.label]}55`, {
         line: { color: chosen ? COLOURS.ink : COLOURS[s.label], width: chosen ? 2.5 : 1 },
-        label: { text: plotlyText(segmentTitle(s)), font: { size: 11 }, textposition: "middle left" },
+        label: { text: plotlyText(segmentTitle(s)), font: { size: 10 }, textposition: "top left" },
       }),
     );
   }
@@ -117,7 +117,7 @@ function shapes() {
       all.push(
         band(start, end, LANE[0], LANE[1], "rgba(43, 43, 43, 0.28)", {
           line: { color: COLOURS.ink, width: chosen ? 2.5 : 1 },
-          label: { text: `PEEP ${block.peep ?? "?"}`, font: { size: 11 }, textposition: "middle center" },
+          label: { text: `PEEP ${block.peep ?? "?"}`, font: { size: 10 }, textposition: "bottom center" },
         }),
       );
     });
@@ -125,10 +125,11 @@ function shapes() {
   return all;
 }
 
-// The PEEP of each step, over its shading: between the band of the phases and the signals.
+// The PEEP of each step, over its shading: between the band of the phases and the signals. Not where the steps
+// placed by hand are drawn: they are the same steps, with their PEEP in the band.
 function stepLabels() {
   return state.review.phases.flatMap((phase) =>
-    phase.steps.map((step) => ({
+    (state.blocks.get(phase.name)?.length ? [] : phase.steps).map((step) => ({
       x: (step.start + step.end) / 2, y: SIGNALS_TOP, xref: "x", yref: "paper", yanchor: "bottom", showarrow: false,
       text: `PEEP ${peepLevel(step)}`, font: { size: 10, color: COLOURS.ink },
     })),
@@ -192,7 +193,7 @@ async function drawSignals(signals) {
 // The chosen breath in view, and the ring around it.
 function showOnTimeline() {
   if (!timelineEl.layout) return; // no timeline: an analysis made before this page
-  Plotly.relayout(timelineEl, { shapes: shapes() });
+  Plotly.relayout(timelineEl, { shapes: shapes(), annotations: stepLabels() });
   const { x, y } = ring();
   Plotly.restyle(timelineEl, { x: [x], y: [y] }, [state.ringTrace]);
   const breath = state.breath;
@@ -296,7 +297,7 @@ function renderBreaths() {
         : "fastEIT could not analyse this phase.";
     notes.push(element("p", what, "problem"), element("p", phase.message, "note-small"));
     if (!phase.breaths.length) {
-      $("breaths-tab").replaceChildren(...notes);
+      $("breaths-tab").replaceChildren(...notes, element("p", NO_BREATHS, "warning"));
       return;
     }
   }
@@ -517,6 +518,11 @@ function renderSteps() {
       `per step; ${protocol}`;
     parts.push(element("p", warning, "warning"));
   }
+  if (phase.status === "needs_steps" && !phase.breaths.length) {
+    parts.push(element("p", NO_BREATHS, "warning"));
+    $("steps-tab").replaceChildren(...parts);
+    return;
+  }
   if (!blocks) {
     parts.push(
       button("Edit the steps", () => editSteps(phase)),
@@ -549,6 +555,9 @@ function renderSteps() {
 }
 
 const LEVEL_SIGNS = { ok: "✓", info: "·", warning: "⚠" };
+// A trial without steps whose analysis has no breaths: made before the app kept them (or by a worker still running
+// an older version of the app). Rerun keeps them.
+const NO_BREATHS = "This analysis has no breaths for this trial: Rerun to see them and place its steps.";
 
 function renderLog() {
   const log = state.phase.log;

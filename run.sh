@@ -34,4 +34,5 @@ stop_worker() {
 }
 trap stop_worker EXIT
 
+echo "The worker does not reload: after a change of the code (an update, a lesson), Ctrl-C and ./run.sh again."
 "$python" manage.py runserver "127.0.0.1:$port"

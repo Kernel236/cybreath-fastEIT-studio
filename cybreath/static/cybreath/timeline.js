@@ -56,7 +56,9 @@ export function drawTimeline(el, { time, rows, duration, shapes, traces = [], an
   // Plotly names the y axes of the signals y, y2, y3... and their layouts yaxis, yaxis2, yaxis3...
   const axisNumber = (i) => (i === 0 ? "" : String(i + 1));
   const layout = {
-    height: 90 + rows.length * 115,
+    // At least the height of its panel: a file with the global impedance only still has room for the band at the
+    // top and its names (and no empty space under the signal).
+    height: Math.max(380, 90 + rows.length * 115),
     margin: { l: 78, r: 12, t: 6, b: 34 },
     font: FONT,
     paper_bgcolor: "rgba(0,0,0,0)",
