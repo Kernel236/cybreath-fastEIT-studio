@@ -1,11 +1,20 @@
 // The work of Process, from the bar of the Segment and Review the breaths pages: start it, then ask how it is going
 // every 2 seconds while the recording is Processing (the worker does the work; the page only asks).
 
-/** Ask the server to start the work. Returns {response, answer}: response is null without a connection. */
-export async function startWork(processUrl, csrfToken) {
+/**
+ * Ask the server to start the work, with the changes to apply first if any (sent as JSON). Returns {response,
+ * answer}: response is null without a connection.
+ */
+export async function startWork(processUrl, csrfToken, changes = null) {
+  const headers = { "X-CSRFToken": csrfToken };
+  const request = { method: "POST", headers, credentials: "same-origin" };
+  if (changes) {
+    headers["Content-Type"] = "application/json";
+    request.body = JSON.stringify(changes);
+  }
   let response = null;
   try {
-    response = await fetch(processUrl, { method: "POST", headers: { "X-CSRFToken": csrfToken }, credentials: "same-origin" });
+    response = await fetch(processUrl, request);
   } catch {
     // no connection: the page says it
   }

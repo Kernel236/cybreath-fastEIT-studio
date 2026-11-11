@@ -55,9 +55,13 @@
 
 <div id="process-bar" class="process-bar">
   <div class="wrap wide">
-    <p id="process-summary"></p>
+    <div>
+      <p id="process-summary"></p>
+      <p id="pending-changes" class="pending-changes"></p>
+    </div>
     <div class="bar-actions">
       <span id="work-state" class="save-state" role="status"></span>
+      <button type="button" id="discard-button" class="button quiet" hidden>Discard the changes</button>
       <button type="button" id="rerun-button" disabled class="button quiet">Rerun ↻</button>
     </div>
   </div>
