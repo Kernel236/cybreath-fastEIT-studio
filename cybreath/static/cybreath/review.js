@@ -94,12 +94,9 @@ function shownSteps(phase) {
   return phase.steps.map((step) => ({ start: step.start, end: step.end, peep: peepLevel(step), byHand: false }));
 }
 
-// The orange of the PEEP trial (fasteit.plotting), for its steps in the band: those of fastEIT lighter, those placed
-// by hand darker (they are dragged there).
-const STEP_FILL = { fastEIT: "rgba(232, 115, 12, 0.35)", byHand: "rgba(232, 115, 12, 0.7)" };
-
-// What is cut, the exclusions, the steps shaded over the signals; in the band at the top, one row: the steps of a
-// trial with their PEEP (bottom centre), and over them the phases, see-through, with their name (top left).
+// What is cut, the exclusions, the steps shaded over the signals; in the band at the top, one row: the colour of
+// each phase, over it the steps of a trial with their PEEP (bottom centre; those placed by hand darker: they are
+// dragged there), and over everything the outline of each phase with its name (top left), always readable.
 function shapes() {
   const band = (x0, x1, y0, y1, fill, extra = {}) => ({
     type: "rect", xref: "x", yref: "paper", x0, x1, y0, y1, fillcolor: fill, line: { width: 0 }, ...extra,
@@ -124,23 +121,23 @@ function shapes() {
       }),
     );
   }
+  const phases = data.segments.filter((s) => s.category === "phase");
+  for (const s of phases) all.push(band(s.start, s.end, laneBottom, 1, `${COLOURS[s.label]}55`));
   for (const phase of state.review.phases) {
     shownSteps(phase).forEach((step, k) => {
       const chosen = step.byHand && phase === state.phase && k === state.chosenBlock;
       all.push(
-        band(step.start, step.end, laneBottom, 1, step.byHand ? STEP_FILL.byHand : STEP_FILL.fastEIT, {
-          line: { color: step.byHand ? COLOURS.ink : COLOURS.peep_trial, width: chosen ? 2.5 : 1 },
+        band(step.start, step.end, laneBottom, 1, step.byHand ? "rgba(43, 43, 43, 0.28)" : "rgba(43, 43, 43, 0.08)", {
+          line: { color: COLOURS.ink, width: chosen ? 2.5 : step.byHand ? 1 : 0.5 },
           label: { text: `PEEP ${step.peep}`, font: { size: 9 }, textposition: "bottom center" },
         }),
       );
     });
   }
-  // The phases last: their name always readable over the steps.
-  for (const s of data.segments) {
-    if (s.category !== "phase") continue;
+  for (const s of phases) {
     const chosen = samePhase(s, state.phase);
     all.push(
-      band(s.start, s.end, laneBottom, 1, `${COLOURS[s.label]}33`, {
+      band(s.start, s.end, laneBottom, 1, "rgba(0, 0, 0, 0)", {
         line: { color: chosen ? COLOURS.ink : COLOURS[s.label], width: chosen ? 2.5 : 1 },
         label: { text: plotlyText(segmentTitle(s)), font: { size: 9 }, textposition: "top left" },
       }),
