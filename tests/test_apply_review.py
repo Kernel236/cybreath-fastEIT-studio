@@ -1,5 +1,7 @@
 """Rerun from the review page with its changes: the breaths excluded and the PEEP steps placed by hand."""
 
+import csv
+import io
 import json
 
 import pytest
@@ -161,3 +163,40 @@ def test_the_page_knows_the_steps_the_protocol_and_where_to_apply(client, proces
     assert data["peep_levels"] == [12, 10, 8, 6]
     assert data["margin"] == 0.5
     assert data["urls"]["apply"] == reverse("cybreath:apply_review", args=[recording.pk])
+
+
+def test_steps_snapped_to_the_breaths_of_the_page_keep_all_their_breaths(client, processed):
+    # The page snaps a block to the start of its first breath and the end of its last, with the times review_data
+    # sends; fastEIT keeps a breath only if it is inside the step. A Dräger time is a fraction of a day: 63.96 s is
+    # 63.959999999999994, and rounded it would start after its own breath.
+    recording = processed(pressure=False)
+    rows = list(csv.DictReader(io.StringIO(recording.analysis.review["phases"][1]["breaths_csv"])))
+    long_times = [i for i, row in enumerate(rows) if float(row["start_time"]) != round(float(row["start_time"]), 3)]
+    first = next(i for i in long_times if i + 20 <= len(rows))
+    breaths = review_data(recording.analysis)["phases"][1]["breaths"]
+    blocks = [breaths[first + 5 * k : first + 5 * k + 5] for k in range(4)]
+    levels = (12, 10, 8, 6)
+    steps = [{"start": b[0]["start"], "end": b[-1]["end"], "peep": p} for b, p in zip(blocks, levels, strict=True)]
+
+    apply(client, recording, steps=steps)
+
+    trial = review_data(recording.analysis)["phases"][1]
+    assert [step["n_breaths"] for step in trial["steps"]] == [5, 5, 5, 5]
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"start": 170, "end": 999, "peep": 12},  # past the end of the file
+        {"start": 60, "end": 50, "peep": 12},  # backwards
+        {"start": 44, "end": 59, "peep": "twelve"},  # a PEEP that is not a number
+        {"start": 44, "end": 59, "peep": 12, "tidal_volume": -5},  # a negative volume
+    ],
+)
+def test_a_wrong_step_is_refused_and_nothing_changes(client, processed, step):
+    recording = processed(pressure=False)
+
+    assert apply(client, recording, steps=[step]).status_code == 400
+    assert not recording.segments.filter(category=Segment.Category.PEEP_STEP).exists()
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW

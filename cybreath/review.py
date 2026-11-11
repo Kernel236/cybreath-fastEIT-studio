@@ -71,6 +71,13 @@ def _number(text):
     return round(float(text), 3) if text else None
 
 
+def _time(text):
+    """A time of the CSV in seconds, exactly as fastEIT wrote it: never rounded. The steps placed by hand are snapped
+    to these times and fastEIT keeps a breath in a step only if it is inside it (a Dräger time is a fraction of a
+    day: 63.96 s is 63.959999999999994, which rounded would start after its own breath)."""
+    return float(text) if text else None
+
+
 def _whole(text):
     """A whole number of the CSV ("2", or "2.0" in a column with missing values); an empty cell is None."""
     return int(float(text)) if text else None
@@ -79,9 +86,9 @@ def _whole(text):
 def _breath(row):
     return {
         "id": _whole(row["breath_id"]),
-        "start": _number(row["start_time"]),
-        "peak": _number(row["peak_time"]),
-        "end": _number(row["end_time"]),
+        "start": _time(row["start_time"]),
+        "peak": _time(row["peak_time"]),
+        "end": _time(row["end_time"]),
         "mark": breath_mark(row),
         "flags": [
             name.removeprefix("flag_").replace("_", " ")
@@ -104,8 +111,8 @@ def _step(row):
         "step": _whole(row["step"]),
         "peep_set": _number(row["peep_set"]),
         "peep": _number(row["peep"]),
-        "start": _number(row["start_time"]),
-        "end": _number(row["end_time"]),
+        "start": _time(row["start_time"]),
+        "end": _time(row["end_time"]),
         "n_breaths": _whole(row["n_breaths"]),
         "n_analysed": _whole(row["n_analysed"]),
         "enough": row["enough"] == "1",

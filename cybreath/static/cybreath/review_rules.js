@@ -115,9 +115,12 @@ export function blockTimes(breaths, block) {
   return { start: breaths[block.first].start, end: breaths[block.last].end };
 }
 
-/** The breaths of a step saved in seconds (or found by fastEIT): {first, last}, or null if none is inside. */
+/**
+ * The breaths of a step saved in seconds: {first, last}, or null if none is inside. Inside as fastEIT decides it (the
+ * whole breath within the step, no tolerance): the times are exactly fastEIT's (cybreath/review.py).
+ */
 export function blockFromTimes(breaths, start, end) {
-  const inside = breaths.flatMap((breath, i) => (breath.start >= start - 0.01 && breath.end <= end + 0.01 ? [i] : []));
+  const inside = breaths.flatMap((breath, i) => (breath.start >= start && breath.end <= end ? [i] : []));
   return inside.length ? { first: inside[0], last: inside.at(-1) } : null;
 }
 

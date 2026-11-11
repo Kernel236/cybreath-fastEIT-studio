@@ -1,5 +1,8 @@
 """The data of the review page: read from the tables fastEIT wrote and from Analysis.review."""
 
+import csv
+import io
+
 import pytest
 
 from cybreath import processing
@@ -81,3 +84,13 @@ def test_review_data_shows_the_breaths_of_a_trial_that_needs_steps(processed):
     assert {b["mark"] for b in trial["breaths"]} <= {"valid", "flagged", "excluded"}  # nothing used without steps
     assert all(trial["start"] <= b["start"] and b["end"] <= trial["end"] for b in trial["breaths"])
     assert "breaths_csv" not in trial  # read once, not sent twice
+
+
+def test_the_times_of_the_breaths_are_exactly_those_of_fastEIT(processed):
+    # The steps placed by hand are snapped to these times, and fastEIT compares them with its own: no rounding.
+    recording = processed()
+    rows = list(csv.DictReader(io.StringIO(recording.analysis.tables.get(phase="trial", name="breaths").content)))
+
+    breaths = review_data(recording.analysis)["phases"][1]["breaths"]
+
+    assert [(b["start"], b["end"]) for b in breaths] == [(float(r["start_time"]), float(r["end_time"])) for r in rows]

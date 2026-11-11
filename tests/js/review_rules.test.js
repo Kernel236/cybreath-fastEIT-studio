@@ -134,7 +134,8 @@ test("breathExclusion: a narrow exclusion around the peak, named by its time", (
 test("blockTimes and blockFromTimes: from breaths to seconds and back", () => {
   assert.deepEqual(blockTimes(BREATHS, block(2, 4)), { start: 36, end: 45 });
   assert.deepEqual(blockFromTimes(BREATHS, 36, 45), { first: 2, last: 4 });
-  assert.deepEqual(blockFromTimes(BREATHS, 35.99, 45.01), { first: 2, last: 4 }); // a hundredth of rounding
+  assert.deepEqual(blockFromTimes(BREATHS, 35.99, 45.01), { first: 2, last: 4 }); // a step a little wider
+  assert.deepEqual(blockFromTimes(BREATHS, 36.0001, 45), { first: 3, last: 4 }); // breath 2 starts before: out, as in fastEIT
   assert.equal(blockFromTimes(BREATHS, 70, 80), null); // no breath inside
 });
 
