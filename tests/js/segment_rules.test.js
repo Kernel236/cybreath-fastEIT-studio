@@ -196,12 +196,12 @@ test("timelineGeometry: the global impedance bigger, the ventilator signals smal
   const plot = (g) => g.height - g.margin.t - g.margin.b;
   const px = (g, [from, to]) => Math.round((to - from) * plot(g));
   assert.equal(px(alone, alone.domains[0]), 140);
-  assert.equal(px(alone, alone.lane), 38);
+  assert.equal(px(alone, alone.lane), 28); // one row: the phases and, in a trial, its steps
   assert.equal(alone.domains[0][0], 0); // down to the time axis
 
   const four = timelineGeometry(4); // with pressure, flow and volume
   assert.deepEqual(four.domains.map((d) => px(four, d)), [140, 75, 75, 75]);
-  assert.equal(px(four, four.lane), 38); // the band keeps its height
+  assert.equal(px(four, four.lane), 28); // the band keeps its height
   assert.equal(four.height, alone.height + 3 * (75 + 14));
   assert.ok(four.domains.every(([from, to], i) => i === 0 || to < four.domains[i - 1][0])); // in order, apart
   assert.ok(four.domains[0][1] < four.lane[0]); // the signals under the band

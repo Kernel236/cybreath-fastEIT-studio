@@ -187,7 +187,7 @@ export function afterProcessing(status, error) {
 // The heights of the timeline, in pixels: the band of the segments at the top, the global impedance bigger, the
 // ventilator signals (pressure, flow, volume) smaller. Plotly places the rows with fractions of the plot: they are
 // computed from these, so the band and the signals keep their height whatever signals the file has.
-const TIMELINE_PX = { top: 6, bottom: 34, lane: 38, laneGap: 10, main: 140, gap: 14, aux: 75 };
+const TIMELINE_PX = { top: 6, bottom: 34, lane: 28, laneGap: 8, main: 140, gap: 14, aux: 75 };
 
 /**
  * Where the rows of a timeline with `rows` signals go: {height, margin: {t, b}, lane: [from, to], domains: [[from,
