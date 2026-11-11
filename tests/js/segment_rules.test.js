@@ -6,6 +6,8 @@ import test from "node:test";
 
 import {
   afterProcessing,
+  defaultPhaseName,
+  timelineGeometry,
   clampToFile,
   elapsedText,
   dragTimes,
@@ -178,4 +180,29 @@ test("what the bar says when the work is over", () => {
 
 test("a 409 of the server is a refusal with its reason", () => {
   assert.equal(saveOutcome({ redirected: false, status: 409, ok: false }), "refused");
+});
+
+test("defaultPhaseName: the second phase of a type gets a number, as Process would name it", () => {
+  const tidal = { category: "phase", label: "tidal", phase_name: "" };
+  assert.equal(defaultPhaseName([], "tidal"), ""); // the first: its type is its name
+  assert.equal(defaultPhaseName([tidal], "tidal"), "tidal 2");
+  assert.equal(defaultPhaseName([tidal, { ...tidal, phase_name: "tidal 2" }], "tidal"), "tidal 3");
+  assert.equal(defaultPhaseName([tidal], "peep_trial"), "");
+  assert.equal(defaultPhaseName([{ category: "exclusion", label: "tidal", phase_name: "" }], "tidal"), "");
+});
+
+test("timelineGeometry: the global impedance bigger, the ventilator signals smaller, the band always the same", () => {
+  const alone = timelineGeometry(1); // a file with the global impedance only: no empty space under it
+  const plot = (g) => g.height - g.margin.t - g.margin.b;
+  const px = (g, [from, to]) => Math.round((to - from) * plot(g));
+  assert.equal(px(alone, alone.domains[0]), 140);
+  assert.equal(px(alone, alone.lane), 28); // one row: the phases and, in a trial, its steps
+  assert.equal(alone.domains[0][0], 0); // down to the time axis
+
+  const four = timelineGeometry(4); // with pressure, flow and volume
+  assert.deepEqual(four.domains.map((d) => px(four, d)), [140, 75, 75, 75]);
+  assert.equal(px(four, four.lane), 28); // the band keeps its height
+  assert.equal(four.height, alone.height + 3 * (75 + 14));
+  assert.ok(four.domains.every(([from, to], i) => i === 0 || to < four.domains[i - 1][0])); // in order, apart
+  assert.ok(four.domains[0][1] < four.lane[0]); // the signals under the band
 });

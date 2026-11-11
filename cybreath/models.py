@@ -202,7 +202,8 @@ class Recording(models.Model):
 
     @classmethod
     def claim_for_processing(cls, pk):
-        """Start Process on a recording "To process" (or on a Processing taken for dead).
+        """Start Process on a recording "To process", again on one "To review" (Rerun, with the same segments), or on
+        a Processing taken for dead. Not on an approved one.
 
         One conditional UPDATE: the database changes the row only if its state is still the expected one, so of two
         clicks, two windows or two people at the same instant only one starts the work.
@@ -212,7 +213,7 @@ class Recording(models.Model):
             the recording was not claimed.
         """
         now = timezone.now()
-        ready = models.Q(status=cls.Status.TO_PROCESS)
+        ready = models.Q(status__in=[cls.Status.TO_PROCESS, cls.Status.TO_REVIEW])
         stale = models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=now - cls.STALE_AFTER)
         changed = cls.objects.filter(ready | stale, pk=pk).update(
             status=cls.Status.PROCESSING, processing_started_at=now, process_error=""
@@ -237,6 +238,11 @@ class Recording(models.Model):
         self._own_claim(claimed_at).update(
             status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
         )
+
+    @property
+    def reviewable(self):
+        """Processed, with a file: its breaths can be reviewed (the page "Review the breaths")."""
+        return bool(self.file) and self.status in (self.Status.TO_REVIEW, self.Status.APPROVED)
 
     def can_be_deleted_by(self, user):
         """Whether the user can delete this recording, or move it to another study (the rule: deletable_by).
@@ -303,8 +309,9 @@ class Analysis(models.Model):
         related_name="approved_analyses",
     )
     approved_at = models.DateTimeField(null=True, blank=True)
-    # What the review shows without reading the tables again: for now one summary per phase (state, breaths found
-    # and used); the lung mask and the regions come with lesson 10a. Never the pixels.
+    # What the review page needs and the tables do not have: one summary per phase (state, breaths found and used,
+    # shares of the regions), the signal fastEIT found the breaths on (one value per image), the tidal image and the
+    # masks of the regions. Never the pixels. The breaths, steps and log are read from the tables.
     review = models.JSONField(default=dict, blank=True)
 
     class Meta:

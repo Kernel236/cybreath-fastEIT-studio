@@ -34,4 +34,6 @@ stop_worker() {
 }
 trap stop_worker EXIT
 
-"$python" manage.py runserver "127.0.0.1:$port"
+echo "The worker does not reload: after a change of the code (an update, a lesson), Ctrl-C and ./run.sh again."
+# --nostatic: the static files come from config/urls.py, which tells the browser to check them again every time.
+"$python" manage.py runserver --nostatic "127.0.0.1:$port"

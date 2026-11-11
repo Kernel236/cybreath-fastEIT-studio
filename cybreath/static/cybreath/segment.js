@@ -7,6 +7,8 @@ import {
   afterProcessing,
   clampToFile,
   cutZones,
+  defaultPhaseName,
+  timelineGeometry,
   dragTimes,
   fieldTime,
   formatTime,
@@ -21,34 +23,11 @@ import {
   summaryText,
   waitingText,
 } from "./segment_rules.js";
+import { follow, startWork } from "./process_bar.js";
+import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview } from "./timeline.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
 const Plotly = window.Plotly;
-
-const css = getComputedStyle(document.documentElement);
-const colour = (name) => css.getPropertyValue(name).trim();
-const COLOURS = {
-  tidal: colour("--used"),
-  peep_trial: colour("--flag"),
-  excluded: colour("--excluded"),
-  ink: colour("--ink"),
-  rule: colour("--rule"),
-  cursor: "#d33",
-};
-// The colours of the image: matplotlib "Blues", as the figures of fasteit.plotting.
-const BLUES = [
-  [0, "#f7fbff"], [0.125, "#deebf7"], [0.25, "#c6dbef"], [0.375, "#9ecae1"], [0.5, "#6baed6"],
-  [0.625, "#4292c6"], [0.75, "#2171b5"], [0.875, "#08519c"], [1, "#08306b"],
-];
-const NAMES = {
-  global_impedance: "global impedance",
-  airway_pressure: "pressure",
-  airway_pressure_pod: "pressure (Pod)",
-  flow: "flow",
-  volume: "volume",
-};
-const LANE = [0.92, 1]; // the band of the segments, at the top of the timeline (a fraction of its height)
-const FONT = { family: css.getPropertyValue("--sans"), size: 12, color: COLOURS.ink };
 
 const $ = (id) => document.getElementById(id);
 const timelineEl = $("timeline");
@@ -71,33 +50,25 @@ const state = {
   tool: null, // the kind of segment the next drag draws: "tidal", "peep_trial" or "exclusion"
   cursor: 0,
   signals: null, // {time, signals: [{name, unit, values}]}
+  geometry: null, // where the band and the signals go on the timeline (timelineGeometry)
 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // The timeline
 
-// The time axis: ticks as mm:ss, about ten of them, recomputed at every zoom.
-const STEPS = [0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
-
-function timeTicks([from, to]) {
-  const step = STEPS.find((s) => (to - from) / s <= 10) ?? 7200;
-  const tickvals = [];
-  for (let t = Math.ceil(from / step) * step; t <= to + 1e-9; t += step) tickvals.push(Number(t.toFixed(3)));
-  const text = (t) => (step < 1 ? formatTime(t) : formatTime(t).slice(0, -2));
-  return { tickvals, ticktext: tickvals.map(text) };
-}
-
 // The shapes drawn over the signals: what is cut, what is excluded (with the margin of fastEIT), the segments in
 // their band at the top, and the cursor. Only the selected segment can be dragged, in the band.
 function shapes() {
+  if (!state.geometry) return []; // the timeline is not drawn yet
   const all = [];
   const band = (x0, x1, y0, y1, fill, extra = {}) => ({
     type: "rect", xref: "x", yref: "paper", x0, x1, y0, y1, fillcolor: fill, line: { width: 0 }, ...extra,
   });
   for (const [from, to] of cutZones(state.segments, data.duration)) {
-    all.push(band(from, to, 0, LANE[1], "rgba(110, 118, 128, 0.20)"));
+    all.push(band(from, to, 0, 1, "rgba(110, 118, 128, 0.20)"));
   }
-  const underLane = LANE[0] - 0.01; // the exclusions cover the signals, not the band of the segments
+  const [laneBottom] = state.geometry.lane;
+  const underLane = state.geometry.domains[0][1]; // the exclusions cover the signals, not the band of the segments
   for (const s of state.segments) {
     if (s.category !== "exclusion") continue;
     all.push(band(s.start, s.end, 0, underLane, "rgba(154, 154, 154, 0.35)"));
@@ -112,127 +83,18 @@ function shapes() {
     const line = isPhase ? COLOURS[s.label] : COLOURS.excluded;
     const chosen = s === state.selected;
     all.push(
-      band(s.start, s.end, isPhase ? LANE[0] : LANE[0] + 0.015, LANE[1], isPhase ? `${line}55` : `${line}aa`, {
+      // An exclusion a little lower than a phase in the band: the phase under it stays visible.
+      band(s.start, s.end, isPhase ? laneBottom : laneBottom + (1 - laneBottom) * 0.2, 1, isPhase ? `${line}55` : `${line}aa`, {
         line: { color: chosen ? COLOURS.ink : line, width: chosen ? 2.5 : 1 },
         label: { text: plotlyText(segmentTitle(s)), font: { size: 11 }, textposition: "middle left" },
       }),
     );
   }
   all.push({
-    type: "line", xref: "x", yref: "paper", x0: state.cursor, x1: state.cursor, y0: 0, y1: LANE[1],
+    type: "line", xref: "x", yref: "paper", x0: state.cursor, x1: state.cursor, y0: 0, y1: 1,
     line: { color: COLOURS.cursor, width: 1.5 },
   });
   return all;
-}
-
-function drawTimeline() {
-  const { time, signals } = state.signals;
-  const rows = signals.length;
-  const gap = 0.035;
-  const signalsTop = LANE[0] - 0.03; // the signals start a little under the band of the segments
-  const height = (signalsTop - gap * (rows - 1)) / rows;
-  // Plotly names the y axes of the signals y, y2, y3... and their layouts yaxis, yaxis2, yaxis3...
-  const axisNumber = (i) => (i === 0 ? "" : String(i + 1));
-  const layout = {
-    height: 90 + rows * 115,
-    margin: { l: 78, r: 12, t: 6, b: 34 },
-    font: FONT,
-    paper_bgcolor: "rgba(0,0,0,0)",
-    plot_bgcolor: "rgba(0,0,0,0)",
-    dragmode: "pan",
-    selectdirection: "h",
-    hovermode: "x unified",
-    showlegend: false,
-    shapes: shapes(),
-  };
-  const traces = signals.map((signal, i) => {
-    const top = signalsTop - i * (height + gap);
-    const name = NAMES[signal.name] || signal.name.replaceAll("_", " ");
-    layout[`yaxis${axisNumber(i)}`] = {
-      domain: [top - height, top],
-      fixedrange: true, // the wheel zooms the time only
-      title: { text: signal.unit ? `${name}<br>(${signal.unit})` : name, font: { size: 11 } },
-      zeroline: false,
-      gridcolor: COLOURS.rule,
-    };
-    return {
-      type: "scattergl", // WebGL: every sample of the file, hundreds of thousands of points
-      mode: "lines",
-      x: time,
-      y: signal.values, // a null is a gap: the line stops
-      yaxis: `y${axisNumber(i)}`,
-      line: { color: COLOURS.ink, width: 1 },
-      name,
-      hovertemplate: `%{y:.2f} ${signal.unit || ""}`,
-    };
-  });
-  layout.xaxis = {
-    domain: [0, 1],
-    anchor: `y${axisNumber(rows - 1)}`, // the time axis under the last signal
-    range: [0, data.duration],
-    ...timeTicks([0, data.duration]),
-    zeroline: false,
-    gridcolor: COLOURS.rule,
-    hoverformat: ".2f",
-  };
-  const config = {
-    scrollZoom: true,
-    displaylogo: false,
-    responsive: true,
-    modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"],
-  };
-  return Plotly.newPlot(timelineEl, traces, layout, config);
-}
-
-function drawOverview() {
-  const layout = {
-    height: 72,
-    margin: { l: 78, r: 12, t: 2, b: 2 },
-    paper_bgcolor: "rgba(0,0,0,0)",
-    plot_bgcolor: "rgba(127,127,127,0.06)",
-    xaxis: { range: [0, data.duration], fixedrange: true, visible: false },
-    yaxis: { fixedrange: true, visible: false },
-    dragmode: "select",
-    selectdirection: "h",
-    showlegend: false,
-    shapes: [overviewWindow([0, data.duration])],
-  };
-  const global = state.signals.signals[0];
-  const trace = {
-    type: "scattergl",
-    mode: "lines",
-    x: state.signals.time,
-    y: global.values,
-    line: { color: COLOURS.ink, width: 0.6 },
-    hoverinfo: "none",
-  };
-  return Plotly.newPlot(overviewEl, [trace], layout, { displayModeBar: false, responsive: true });
-}
-
-function overviewWindow([from, to]) {
-  return {
-    type: "rect", xref: "x", yref: "paper", x0: from, x1: to, y0: 0, y1: 1,
-    line: { color: COLOURS.tidal, width: 1.5 },
-    fillcolor: "rgba(57, 135, 229, 0.08)",
-  };
-}
-
-const visibleRange = () => timelineEl.layout.xaxis.range.map(Number);
-
-function zoomTo(from, to) {
-  const length = Math.min(to - from, data.duration);
-  const start = Math.min(Math.max(0, from), data.duration - length);
-  Plotly.relayout(timelineEl, { "xaxis.range": [start, start + length] });
-}
-
-// After a zoom: new ticks, and the window of the overview.
-function afterRelayout(event) {
-  if ("xaxis.range[0]" in event || "xaxis.range" in event || "xaxis.autorange" in event) {
-    const range = visibleRange();
-    const ticks = timeTicks(range); // a relayout of the ticks only: it does not come back here as a zoom
-    Plotly.relayout(timelineEl, { "xaxis.tickvals": ticks.tickvals, "xaxis.ticktext": ticks.ticktext });
-    Plotly.relayout(overviewEl, { shapes: [overviewWindow(range)] });
-  }
 }
 
 const redrawShapes = () => Plotly.relayout(timelineEl, { shapes: shapes() });
@@ -246,7 +108,7 @@ function bandPoint(event) {
   if (!layout?.xaxis) return null;
   const box = timelineEl.getBoundingClientRect();
   const y = event.clientY - box.top - layout._size.t;
-  if (y < 0 || y > (1 - LANE[0]) * layout._size.h) return null; // not in the band
+  if (y < 0 || y > (1 - state.geometry.lane[0]) * layout._size.h) return null; // not in the band
   const x = event.clientX - box.left - layout._size.l;
   return { x, time: layout.xaxis.p2d(x), px: (time) => layout.xaxis.d2p(time) };
 }
@@ -375,7 +237,7 @@ function drawn(event) {
   if (end - start < 0.1) return;
   const segment = kind === "exclusion"
     ? { category: "exclusion", label: "", phase_name: "", start, end }
-    : { category: "phase", label: kind, phase_name: "", start, end };
+    : { category: "phase", label: kind, phase_name: defaultPhaseName(state.segments, kind), start, end };
   if (segment.category === "phase" && overlappingPhases([...state.segments, segment])) {
     say(OVERLAP, true);
     return;
@@ -509,6 +371,7 @@ function render() {
   const hasPhase = state.segments.some((x) => x.category === "phase");
   const process = processButton(state.status, state.unsaved, hasPhase, state.stale);
   Object.assign($("process-button"), { disabled: process.disabled, title: process.title });
+  $("review-link").hidden = !["to_review", "approved"].includes(state.status); // processed: the next step
   updateSaveButton();
 
   if (state.signals) redrawShapes();
@@ -580,13 +443,7 @@ function showState(answer) {
 
 async function startProcessing() {
   $("process-button").disabled = true;
-  let response = null;
-  try {
-    response = await fetch(data.urls.process, { method: "POST", headers: { "X-CSRFToken": csrfToken }, credentials: "same-origin" });
-  } catch {
-    // no connection: said below
-  }
-  const answer = response ? await response.json().catch(() => ({})) : {};
+  const { response, answer } = await startWork(data.urls.process, csrfToken);
   if (response?.status === 409) {
     poll(); // someone, or another window, started it already: follow that work
     return;
@@ -602,37 +459,22 @@ async function startProcessing() {
   poll();
 }
 
-let pollTimer = null;
-let pollMisses = 0; // requests in a row without an answer: a short Wi-Fi blip is not the end of the work
-
 function poll() {
-  clearTimeout(pollTimer);
-  pollTimer = setTimeout(async () => {
-    let answer = null;
-    try {
-      const response = await fetch(data.urls.status);
-      if (response.ok && !response.redirected) answer = await response.json();
-    } catch {
-      // no connection: tried again below
-    }
-    if (!answer) {
-      pollMisses += 1;
-      if (pollMisses < 3) poll();
-      else showSave("Cannot read the state of the work: reload the page.", "problem");
-      return;
-    }
-    pollMisses = 0;
-    showState(answer);
-    if (answer.status === "processing" && !answer.stale) {
-      showSave(waitingText(answer.seconds ?? 0), "pending");
-      poll(); // still working: ask again in 2 seconds
-    } else if (answer.status === "processing") {
-      showSave("The last work did not finish: Process again.", "problem");
-    } else {
-      const { text, kind } = afterProcessing(answer.status, answer.error);
-      showSave(text, kind);
-    }
-  }, 2000);
+  follow(
+    data.urls.status,
+    (answer) => {
+      showState(answer);
+      if (answer.status === "processing" && !answer.stale) {
+        showSave(waitingText(answer.seconds ?? 0), "pending");
+      } else if (answer.status === "processing") {
+        showSave("The last work did not finish: Process again.", "problem");
+      } else {
+        const { text, kind } = afterProcessing(answer.status, answer.error);
+        showSave(text, kind);
+      }
+    },
+    () => showSave("Cannot read the state of the work: reload the page.", "problem"),
+  );
 }
 
 function changed() {
@@ -691,22 +533,16 @@ async function start() {
     return;
   }
   state.signals = answer;
-  await drawTimeline();
-  await drawOverview();
-  timelineEl.on("plotly_relayout", afterRelayout);
+  state.geometry = timelineGeometry(answer.signals.length);
+  const timeline = { time: answer.time, rows: answer.signals, duration: data.duration, geometry: state.geometry };
+  await drawTimeline(timelineEl, { ...timeline, shapes: shapes() });
+  await drawOverview(overviewEl, { time: answer.time, values: answer.signals[0].values, duration: data.duration });
+  linkOverview(timelineEl, overviewEl, data.duration);
   timelineEl.on("plotly_click", (event) => moveCursor(event.points[0].x));
   timelineEl.on("plotly_selected", drawn);
   timelineEl.addEventListener("mousedown", pressBand);
   window.addEventListener("mousemove", moveInBand);
   window.addEventListener("mouseup", releaseBand);
-  overviewEl.on("plotly_selected", (event) => {
-    if (event?.range) zoomTo(...event.range.x.map(Number));
-    Plotly.relayout(overviewEl, { selections: [] });
-  });
-  overviewEl.on("plotly_click", (event) => {
-    const [from, to] = visibleRange();
-    zoomTo(event.points[0].x - (to - from) / 2, event.points[0].x + (to - from) / 2);
-  });
   showFrame(0);
 }
 

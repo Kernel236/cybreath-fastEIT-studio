@@ -5,6 +5,7 @@ import pytest
 from django.core.files import File
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE, MEDIBUS_BASE_INDEX
 
+from cybreath import processing
 from cybreath.importing import import_file
 from cybreath.models import Recording, Segment, Study, StudyMembership
 
@@ -169,6 +170,19 @@ def processable(member, study, file_recording, breathing_bin):
         Segment.objects.create(
             recording=recording, category="phase", label="peep_trial", phase_name="trial", start=30, end=150
         )
+        return recording
+
+    return make
+
+
+@pytest.fixture
+def processed(processable):
+    """A recording of the breathing file already through Process (claimed, then run as the worker runs it)."""
+
+    def make(pressure=True):
+        recording = processable(pressure=pressure)
+        processing.run(recording.pk, Recording.claim_for_processing(recording.pk))
+        recording.refresh_from_db()
         return recording
 
     return make

@@ -107,7 +107,8 @@ def run(recording_id, claimed_at):
                     "fasteit_version": result["fasteit_version"],
                     "settings_used": inputs,
                     "processed_at": timezone.now(),
-                    "review": {"phases": result["phases"]},
+                    # What the review page needs and the tables do not have (never the pixels).
+                    "review": {"phases": result["phases"], "signal": result["signal"], "image": result["image"]},
                     "approved_by": None,
                     "approved_at": None,
                 },

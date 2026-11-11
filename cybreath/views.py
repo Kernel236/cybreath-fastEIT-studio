@@ -21,6 +21,7 @@ from django.views.decorators.http import require_POST
 from .fasteit_bridge import (
     EXCLUSION_MARGIN,
     FASTEIT_DOCS,
+    STEP_PARAMETERS,
     USED_SIGNALS,
     UnreadableFile,
     frame,
@@ -34,11 +35,14 @@ from .forms import (
     PHASE_TYPES,
     RecordingForm,
     SegmentForm,
+    StepForm,
     UploadForm,
     overlapping_phases,
+    same_names,
 )
 from .importing import AlreadyUploaded, import_file
-from .models import Recording, Segment, Study
+from .models import Analysis, Recording, Segment, Study
+from .review import review_data
 from .tasks import process_recording_task
 
 logger = logging.getLogger(__name__)
@@ -351,7 +355,8 @@ def save_segments(request, pk):
             for field_errors in form.errors.values():
                 errors += [f"Segment {number}: {message}" for message in field_errors]
     if not errors:
-        errors = overlapping_phases([form.instance for form in forms])
+        drawn = [form.instance for form in forms]
+        errors = overlapping_phases(drawn) + same_names(drawn)
     if errors:
         return JsonResponse({"errors": errors}, status=400)
 
@@ -392,41 +397,83 @@ def segment_page(request, pk):
         messages.warning(request, "This recording has no file: it is demo data.")
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
-    missing = missing_inputs(recording)
-    # What the JavaScript of the page needs, written by json_script: safe whatever the names typed by the users.
-    page_data = {
-        "duration": recording.duration,
-        "fs": recording.fs,
-        "n_frames": recording.n_frames,
-        "margin": EXCLUSION_MARGIN,
-        "segments": segments_json(recording),
-        "missing": missing,
-        "status": recording.status,
-        "error": recording.process_error,
-        "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
-        "urls": {
-            "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
-            "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
-            "save": reverse("cybreath:save_segments", args=[recording.pk]),
-            "process": reverse("cybreath:start_processing", args=[recording.pk]),
-            "status": reverse("cybreath:recording_status", args=[recording.pk]),
-        },
+    context = page_context(recording)
+    context["page_data"] |= {"margin": EXCLUSION_MARGIN, "missing": context["missing"]}
+    context["page_data"]["urls"] |= {
+        "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
+        "save": reverse("cybreath:save_segments", args=[recording.pk]),
+        "review": reverse("cybreath:review", args=[recording.pk]),
     }
+    # The Information tab: the form of the edit page, sent to it, which comes back here.
+    context["form"] = RecordingForm(
+        instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
+    )
+    return render(request, "cybreath/segment.html", context)
+
+
+def page_context(recording):
+    """What the pages Segment and Review the breaths share: the header of the recording and the data of the timeline
+    and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
     minutes, seconds = divmod(round(recording.duration), 60)
-    context = {
+    return {
         "recording": recording,
-        "page_data": page_data,
         "signal_marks": signal_marks(recording.signals),
-        "missing": missing,
+        "missing": missing_inputs(recording),
         "length": f"{minutes}:{seconds:02d} min",
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "back": table_url(recording),
-        # The Information tab: the form of the edit page, sent to it, which comes back here.
-        "form": RecordingForm(
-            instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
-        ),
+        "page_data": {
+            "duration": recording.duration,
+            "fs": recording.fs,
+            "n_frames": recording.n_frames,
+            "segments": segments_json(recording),
+            "status": recording.status,
+            "error": recording.process_error,
+            "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
+            "urls": {
+                "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
+                "process": reverse("cybreath:start_processing", args=[recording.pk]),
+                "status": reverse("cybreath:recording_status", args=[recording.pk]),
+            },
+        },
     }
-    return render(request, "cybreath/segment.html", context)
+
+
+# Review the breaths: what Process produced, phase by phase.
+
+
+def review_page(request, pk):
+    """The page "Review the breaths": the breaths fastEIT found and used in each phase, the steps of a trial, the log
+    and the tidal image. The page is HTML; its data come from JSON views (the signals of the Segment page and
+    recording_review). Before Process, or after the segments changed, it sends back to the Segment page.
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    analysis = Analysis.objects.filter(recording=recording).first()
+    if analysis is None or recording.status in (Recording.Status.TO_SEGMENT, Recording.Status.TO_PROCESS):
+        messages.info(request, "Process the recording first: then review its breaths.")
+        return redirect("cybreath:segment", pk=recording.pk)
+    context = page_context(recording)
+    steps = recording.segments.filter(category=Segment.Category.PEEP_STEP)
+    context["page_data"] |= {
+        "margin": EXCLUSION_MARGIN,
+        "steps": [{"start": step.start, "end": step.end, **step.parameters} for step in steps],  # placed by hand
+        "peep_levels": recording.study.analysis_settings.get("peep_levels", []) if recording.study else [],
+    }
+    context["page_data"]["urls"] |= {
+        "data": reverse("cybreath:review_data", args=[recording.pk]),
+        "apply": reverse("cybreath:apply_review", args=[recording.pk]),
+    }
+    context["analysis"] = analysis
+    context["old_analysis"] = "signal" not in analysis.review  # made before this page: Rerun to see the breaths
+    return render(request, "cybreath/review.html", context)
+
+
+def recording_review(request, pk):
+    """The data of the review page, as JSON: the breaths, steps and log of each phase, the signal of the breaths, the
+    tidal image and the shares of the regions (cybreath.review)."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    analysis = get_object_or_404(Analysis, recording=recording)
+    return JsonResponse(review_data(analysis))
 
 
 # Process: start the work in the background, and say how it is going.
@@ -457,6 +504,11 @@ def start_processing(request, pk):
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
     if not recording.segments.filter(category=Segment.Category.PHASE).exists():
         return JsonResponse({"error": "Add a phase and save first."}, status=400)
+    return start_work(recording)
+
+
+def start_work(recording):
+    """Claim the recording and put its work in the queue: the answer of the Process and Rerun buttons (202)."""
     claimed_at = Recording.claim_for_processing(recording.pk)
     if claimed_at is None:
         return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
@@ -469,6 +521,69 @@ def start_processing(request, pk):
         return JsonResponse(status_json(recording) | {"error": recording.process_error}, status=503)
     recording.refresh_from_db()
     return JsonResponse(status_json(recording), status=202)
+
+
+NOT_CHANGES = "The page sent something that is not a list of changes."
+
+
+@require_POST
+def apply_review(request, pk):
+    """Rerun from the review page with its changes: the breaths excluded and the PEEP steps placed by hand. Any member.
+
+    The body is {"exclusions": [{"start", "end", "label"}], "steps": null or [{"start", "end", "peep", and if known
+    "plateau", "driving_pressure", "tidal_volume"}]}. Everything is checked first (SegmentForm, StepForm): with a
+    single error nothing changes. Then, in one transaction, the new exclusions, the steps (a list replaces all the
+    steps placed by hand; null leaves them) and the new state; then the work starts as with the Process button.
+    Without changes it is a plain Rerun. Not while the recording is processed, nor once it is approved (409).
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    if recording.status == Recording.Status.APPROVED or recording.is_being_processed():
+        return JsonResponse({"errors": ["It is being processed, or approved: nothing changed."]}, status=409)
+    try:
+        body = json.loads(request.body)
+        exclusions, steps = body["exclusions"], body["steps"]
+    except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without its two keys
+        return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+    lists = isinstance(exclusions, list) and isinstance(steps, list | None)  # steps null: leave them as they are
+    if not lists or not all(isinstance(item, dict) for item in exclusions + (steps or [])):
+        return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+
+    duration = recording.duration
+    exclusion_forms = [SegmentForm(item | {"category": "exclusion"}, duration=duration) for item in exclusions]
+    step_forms = [StepForm(item, duration=duration) for item in steps or []]
+    errors = []
+    for kind, forms in (("Exclusion", exclusion_forms), ("Step", step_forms)):
+        for number, form in enumerate(forms, start=1):
+            if not form.is_valid():
+                for name, messages_ in form.errors.items():
+                    where = "" if name == "__all__" else f"{name.replace('_', ' ')}: "
+                    errors += [f"{kind} {number}: {where}{message}" for message in messages_]
+    if errors:
+        return JsonResponse({"errors": errors}, status=400)
+
+    if exclusion_forms or steps is not None:
+        with transaction.atomic():  # all the changes and the new state, or nothing
+            for form in exclusion_forms:
+                segment = form.save(commit=False)
+                segment.recording = recording
+                segment.source = "review"
+                segment.save()
+            if steps is not None:  # the whole list of the steps placed by hand
+                recording.segments.filter(category=Segment.Category.PEEP_STEP).delete()
+                for form in step_forms:
+                    values = form.cleaned_data
+                    known = {name: values[name] for name in STEP_PARAMETERS if values[name] is not None}
+                    Segment.objects.create(
+                        recording=recording,
+                        category=Segment.Category.PEEP_STEP,
+                        start=values["start"],
+                        end=values["end"],
+                        source="review",
+                        parameters=known,
+                    )
+            recording.segments_changed(has_phase=True)
+            recording.save(update_fields=["status", "process_error", "processing_started_at"])
+    return start_work(recording)
 
 
 def recording_status(request, pk):

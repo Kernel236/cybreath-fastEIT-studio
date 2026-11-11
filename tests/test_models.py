@@ -167,6 +167,19 @@ def test_only_one_claim_wins(user, make_recording):
     assert recording.processing_started_at is not None
 
 
+def test_rerun_claims_a_recording_to_review(user, make_recording):
+    # Rerun on the review page: the same work again, with the same segments.
+    recording = make_recording(user, status=Recording.Status.TO_REVIEW)
+
+    assert Recording.claim_for_processing(recording.pk) is not None
+
+
+def test_an_approved_recording_is_not_claimed(user, make_recording):
+    recording = make_recording(user, status=Recording.Status.APPROVED)
+
+    assert Recording.claim_for_processing(recording.pk) is None
+
+
 def test_a_recording_to_segment_cannot_be_processed(user, make_recording):
     recording = make_recording(user)  # To segment: no phase saved yet
 

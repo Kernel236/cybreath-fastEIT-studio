@@ -101,6 +101,23 @@ def test_overlapping_phases_are_refused(client, recording):
     assert response.json()["errors"] == ["The phases at 00:00.0 and 01:30.0 overlap."]
 
 
+def test_two_phases_with_the_same_name_are_refused(client, recording):
+    # The export tells the phases apart by their name: two "baseline" would mix their rows.
+    first = {"category": "phase", "label": "tidal", "phase_name": "baseline", "start": 0.0, "end": 40.0}
+    second = first | {"start": 50.0, "end": 80.0}
+    response = post(client, recording, [first, second])
+
+    assert response.status_code == 400
+    assert response.json()["errors"] == ['Two phases are named "baseline": give them different names.']
+
+
+def test_phases_without_a_typed_name_are_accepted(client, recording):
+    # Process numbers them ("tidal", "tidal 2"): no name typed is not a name used twice.
+    first = {"category": "phase", "label": "tidal", "phase_name": "", "start": 0.0, "end": 40.0}
+
+    assert post(client, recording, [first, first | {"start": 50.0, "end": 80.0}]).status_code == 200
+
+
 def test_phases_that_touch_are_accepted(client, recording):
     tidal = {"category": "phase", "label": "tidal", "phase_name": "", "start": 0.0, "end": 90.0}
 

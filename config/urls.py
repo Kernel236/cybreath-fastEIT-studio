@@ -2,7 +2,10 @@
 
 from django.contrib import admin
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_not_required
+from django.contrib.staticfiles.views import serve
 from django.urls import include, path
+from django.views.decorators.cache import cache_control
 
 from cybreath.forms import LoginForm
 
@@ -12,4 +15,8 @@ urlpatterns = [
     path("login/", auth_views.LoginView.as_view(authentication_form=LoginForm), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", include("cybreath.urls")),
+    # In development (runserver --nostatic, as run.sh starts it) the static files come from here, with "ask again
+    # every time": after a change the browser never keeps an old segment.js (an unchanged file answers 304, fast).
+    # With DEBUG off, serve answers 404: in production a web server serves them (lesson 12).
+    path("static/<path:path>", login_not_required(cache_control(no_cache=True)(serve))),
 ]

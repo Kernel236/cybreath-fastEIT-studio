@@ -1,0 +1,246 @@
+// The rules of the Review the breaths page that need no browser: tested with node --test (tests/js/).
+// The values are those of fastEIT (cybreath/review.py reads them from its tables): here they are only found, counted
+// for the legend and written for the page.
+
+import { formatTime } from "./segment_rules.js";
+
+/** The index of the time closest to t, in times sorted from the first image: where a breath peak sits on the signal. */
+export function nearestIndex(times, t) {
+  let low = 0;
+  let high = times.length - 1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (times[middle] < t) low = middle;
+    else high = middle;
+  }
+  return Math.abs(times[high] - t) < Math.abs(times[low] - t) ? high : low;
+}
+
+/** How many breaths have each mark, for the legend of a phase. */
+export function markCounts(breaths) {
+  const counts = { used: 0, valid: 0, flagged: 0, excluded: 0 };
+  for (const breath of breaths) counts[breath.mark] += 1;
+  return counts;
+}
+
+/** What fastEIT did with a breath: "used", "valid, not used", "flagged: short", "excluded: cough". */
+export function markText(breath) {
+  if (breath.mark === "used") return "used";
+  if (breath.mark === "valid") return "valid, not used";
+  if (breath.mark === "flagged") return `flagged: ${breath.flags.join(", ")}`;
+  return breath.exclusion ? `excluded: ${breath.exclusion}` : "excluded";
+}
+
+/** "1 check", "2 checks": for the Log tab and the bar. */
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** The top line of the Log tab: "12 checks passed · 2 warnings". */
+export function logSummary(log) {
+  const passed = log.filter((line) => line.level === "ok").length;
+  const warnings = log.filter((line) => line.level === "warning").length;
+  const text = `${plural(passed, "check")} passed`;
+  return warnings ? `${text} · ${plural(warnings, "warning")}` : text;
+}
+
+/** The shares (0-1) of some regions as percentages: "41 / 59 %"; "-" if one is missing. */
+export function shareText(shares, names) {
+  const values = names.map((name) => shares?.[name]);
+  if (values.some((value) => value === null || value === undefined)) return "-";
+  return `${values.map((value) => Math.round(value * 100)).join(" / ")} %`;
+}
+
+/** The PEEP of a step as fastEIT labels it (plot_breaths): the level of the protocol, else the measured one. */
+export function peepLevel(step) {
+  const level = step.peep_set ?? step.peep;
+  return level === null || level === undefined ? "?" : String(Number(level.toFixed(1)));
+}
+
+/** The step of a breath of a trial: "1 · PEEP 10"; "" for a breath outside the steps. */
+export function stepText(phase, breath) {
+  const step = phase.steps.find((s) => s.step === breath?.step);
+  return step ? `${step.step} · PEEP ${peepLevel(step)}` : "";
+}
+
+/** A phase drawn on the Segment page and a phase of the analysis are the same one: the same span (the name of the
+ * analysis can differ, "tidal 2" for a phase without a typed name). */
+export function samePhase(segment, phase) {
+  return Boolean(phase) && segment.start === phase.start && segment.end === phase.end;
+}
+
+/**
+ * The shares written next to the tidal image: for a tidal phase the median of fastEIT over its breaths used; for a
+ * PEEP trial the one of the step of the chosen breath (fastEIT gives them step by step).
+ */
+export function imageShares(phase, breath) {
+  if (!phase.shares) return { label: "", shares: null }; // a phase fastEIT could not analyse
+  if (phase.type === "tidal") return { label: "median of the phase", shares: phase.shares };
+  const step = stepText(phase, breath);
+  if (!step) return { label: "choose a breath of a step", shares: null };
+  return { label: `step ${step}`, shares: phase.shares[String(breath.step)] ?? null };
+}
+
+/** The breath after (direction 1) or before (-1) the current one, stopping at the ends; the first if none is chosen. */
+export function neighbour(breaths, current, direction) {
+  if (!breaths.length) return null;
+  if (!current) return breaths[0];
+  const index = breaths.indexOf(current) + direction;
+  return breaths[Math.min(Math.max(index, 0), breaths.length - 1)];
+}
+
+/** The Rerun button: Process again with the same segments, when processed and not approved. */
+export function rerunButton(status, stale) {
+  if (status === "processing" && stale) return { disabled: false, title: "Process again: the last work did not finish." };
+  if (status === "processing") return { disabled: true, title: "It is being processed." };
+  if (status === "approved") return { disabled: true, title: "Approved: it cannot be processed again." };
+  return { disabled: false, title: "Analyse again with fastEIT, with the same segments." };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The changes of the review, applied by Rerun: a breath excluded, the PEEP steps placed by hand.
+
+const hundredths = (seconds) => Math.round(seconds * 100) / 100; // the times of the segments, as on the Segment page
+
+/** "Exclude this breath": a narrow exclusion around its peak (fastEIT widens it by its margin), named by its time. */
+export function breathExclusion(breath) {
+  const label = `breath ${formatTime(breath.peak)}`;
+  return { start: hundredths(breath.peak - 0.05), end: hundredths(breath.peak + 0.05), label };
+}
+
+// A step placed by hand is a block of whole breaths of the phase: from breath "first" to breath "last" (their
+// indices), with its PEEP and, if known, plateau, driving pressure and tidal volume. Its edges are those of its
+// breaths, as found by fastEIT: the start of the first, the end of the last.
+
+/** Where a block is, in seconds. */
+export function blockTimes(breaths, block) {
+  return { start: breaths[block.first].start, end: breaths[block.last].end };
+}
+
+/**
+ * The breaths of a step saved in seconds: {first, last}, or null if none is inside. Inside as fastEIT decides it (the
+ * whole breath within the step, no tolerance): the times are exactly fastEIT's (cybreath/review.py).
+ */
+export function blockFromTimes(breaths, start, end) {
+  const inside = breaths.flatMap((breath, i) => (breath.start >= start && breath.end <= end ? [i] : []));
+  return inside.length ? { first: inside[0], last: inside.at(-1) } : null;
+}
+
+const known = (value) => value ?? null;
+
+/** The steps saved before (start, end, PEEP and the values known) that are inside a phase, as its blocks. */
+export function stepsAsBlocks(phase, steps) {
+  return steps.flatMap((step) => {
+    const breaths = blockFromTimes(phase.breaths, step.start, step.end);
+    if (!breaths) return [];
+    const values = {
+      peep: known(step.peep),
+      plateau: known(step.plateau),
+      driving_pressure: known(step.driving_pressure),
+      tidal_volume: known(step.tidal_volume),
+    };
+    return [{ ...breaths, ...values }];
+  });
+}
+
+/**
+ * "Edit the steps": each step of fastEIT as a block, from its first to its last breath used. fastEIT skips the first
+ * seconds after the PEEP changes; a step placed by hand uses every valid breath inside it, so copying the whole step
+ * would change the analysis of a step nobody touched. Only the PEEP is copied (of the protocol, else as measured):
+ * the pressures fastEIT measures again from the file.
+ */
+export function fastEITBlocks(phase) {
+  return phase.steps.flatMap((step) => {
+    const used = phase.breaths.flatMap((b, i) => (b.step === step.step && b.mark === "used" ? [i] : []));
+    const breaths = used.length ? { first: used[0], last: used.at(-1) } : blockFromTimes(phase.breaths, step.start, step.end);
+    if (!breaths) return [];
+    const peep = step.peep_set ?? (step.peep === null ? null : Number(step.peep.toFixed(1)));
+    return [{ ...breaths, peep, plateau: null, driving_pressure: null, tidal_volume: null }];
+  });
+}
+
+/** The breath under a time on the timeline, or the nearest one. */
+export function breathIndexAt(breaths, t) {
+  const under = breaths.findIndex((breath) => breath.start <= t && t <= breath.end);
+  if (under >= 0) return under;
+  const distance = (breath) => Math.abs(breath.peak - t);
+  return breaths.reduce((best, breath, i) => (distance(breath) < distance(breaths[best]) ? i : best), 0);
+}
+
+const BLOCK_BREATHS = 5; // a new block: 5 breaths, as on the Dräger
+
+/**
+ * "+ Next step": 5 breaths after the last block (the first block: around the breath at the centre of the view), with
+ * the next level of the protocol of the study; null when no breath is left.
+ */
+export function nextBlock(breaths, blocks, centre, levels) {
+  const first = blocks.length
+    ? Math.max(...blocks.map((block) => block.last)) + 1
+    : Math.max(0, breathIndexAt(breaths, centre) - 2);
+  if (first > breaths.length - 1) return null;
+  const last = Math.min(breaths.length - 1, first + BLOCK_BREATHS - 1);
+  return { first, last, peep: levels[blocks.length] ?? null, plateau: null, driving_pressure: null, tidal_volume: null };
+}
+
+/** The breaths a block can use: between the block before and the block after (blocks in time order). */
+export function blockLimits(blocks, index, n) {
+  const low = index > 0 ? blocks[index - 1].last + 1 : 0;
+  const high = index < blocks.length - 1 ? blocks[index + 1].first - 1 : n - 1;
+  return [low, high];
+}
+
+const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+
+/** A block moved by whole breaths, with the same number of breaths, inside its limits. */
+export function moveBlock(block, delta, [low, high]) {
+  const size = block.last - block.first;
+  const first = clamp(block.first + delta, low, high - size);
+  return { ...block, first, last: first + size };
+}
+
+/** One edge of a block moved by whole breaths ("first" or "last"): at least one breath, inside its limits. */
+export function resizeBlock(block, edge, delta, [low, high]) {
+  if (edge === "first") return { ...block, first: clamp(block.first + delta, low, block.last) };
+  return { ...block, last: clamp(block.last + delta, block.first, high) };
+}
+
+const STEP_VALUES = ["peep", "plateau", "driving_pressure", "tidal_volume"];
+
+/** The steps as Rerun sends them: where each block is, its PEEP and the values that are known. */
+export function stepsPayload(breaths, blocks) {
+  return blocks.map((block) => {
+    const step = blockTimes(breaths, block);
+    for (const name of STEP_VALUES) {
+      if (block[name] !== null && block[name] !== undefined && block[name] !== "") step[name] = block[name];
+    }
+    return step;
+  });
+}
+
+/**
+ * The steps Rerun sends: of every trial phase, its blocks being edited, else the steps saved before inside it. The
+ * list replaces all the steps placed by hand, so a trial not opened on this page must not lose its own.
+ */
+export function stepsToSend(phases, edited, saved) {
+  return phases
+    .filter((phase) => phase.type === "peep_trial")
+    .flatMap((phase) => stepsPayload(phase.breaths, edited.get(phase.name) ?? stepsAsBlocks(phase, saved)));
+}
+
+/**
+ * When a work ends: the review page reloads to show the new analysis, unless it holds changes not applied (a work
+ * started by another window): then it says so and keeps them.
+ */
+export function workOver(status, error, pending) {
+  if (status === "to_review" && !pending) return { reload: true };
+  if (status === "to_review") {
+    const text = "Processed by another window: reload the page to see it (your changes are not applied).";
+    return { reload: false, text, kind: "pending" };
+  }
+  return { reload: false, text: error || "Not processed: open the Segment page.", kind: "problem" };
+}
+
+/** The changes Rerun will apply, for the bar: "2 breaths to exclude · steps changed". */
+export function pendingText(exclusions, stepsChanged) {
+  const parts = exclusions ? [`${plural(exclusions, "breath")} to exclude`] : [];
+  if (stepsChanged) parts.push("steps changed");
+  return parts.join(" · ");
+}
