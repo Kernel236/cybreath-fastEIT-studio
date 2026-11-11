@@ -90,8 +90,11 @@ function shapes() {
   }
   for (const exclusion of state.pending) {
     // With the margin fastEIT adds: what Rerun will exclude, dotted until then.
-    const [x0, x1] = [exclusion.start - data.margin, exclusion.end + data.margin];
-    all.push(band(x0, x1, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.25)", { line: { color: COLOURS.excluded, dash: "dot" } }));
+    all.push(
+      band(exclusion.start - data.margin, exclusion.end + data.margin, 0, LANE[0] - 0.01, "rgba(154, 154, 154, 0.25)", {
+        line: { color: COLOURS.excluded, dash: "dot" },
+      }),
+    );
   }
   for (const s of data.segments) {
     if (s.category !== "phase") continue;
@@ -250,6 +253,12 @@ const element = (tag, text = "", className = "") => {
   if (className) el.className = className;
   return el;
 };
+const button = (text, onClick, className = "button quiet") => {
+  const b = element("button", text, className);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+};
 // A value of fastEIT written for reading: one decimal (whole numbers for volumes); "-" when fastEIT has none.
 const value = (number, unit, digits = 1) =>
   number === null || number === undefined ? "-" : `${Number(number.toFixed(digits))} ${unit}`.trim();
@@ -278,7 +287,10 @@ function renderBreaths() {
   const notes = [];
   if (phase.status !== "done") {
     // A trial without steps still has its breaths (of the preprocessing): they are shown, and the steps go on them.
-    const what = phase.status === "needs_steps" ? "This PEEP trial needs its steps: place them in the Steps tab." : "fastEIT could not analyse this phase.";
+    const what =
+      phase.status === "needs_steps"
+        ? "This PEEP trial needs its steps: place them in the Steps tab."
+        : "fastEIT could not analyse this phase.";
     notes.push(element("p", what, "problem"), element("p", phase.message, "note-small"));
     if (!phase.breaths.length) {
       $("breaths-tab").replaceChildren(...notes);
@@ -327,10 +339,7 @@ function renderBreaths() {
   card.append(head, facts);
   if (breath.mark !== "excluded" && state.status !== "approved") {
     const pending = isPending(breath);
-    const exclude = element("button", pending ? "Keep this breath (X)" : "Exclude this breath (X)", "button quiet");
-    exclude.type = "button";
-    exclude.addEventListener("click", () => toggleExclusion(breath));
-    card.append(exclude);
+    card.append(button(pending ? "Keep this breath (X)" : "Exclude this breath (X)", () => toggleExclusion(breath)));
     if (pending) card.append(element("span", " excluded at Rerun", "note-small"));
   }
   parts.push(card);
@@ -357,38 +366,41 @@ function changed() {
   showOnTimeline();
 }
 
-const hasChanges = () => state.pending.length > 0 || state.stepsChanged;
+// Steps in seconds as blocks of breaths of the phase, with their values; a step with no breath inside is left out.
+function asBlocks(phase, steps) {
+  return steps.flatMap((step) => {
+    const breaths = blockFromTimes(phase.breaths, step.start, step.end);
+    if (!breaths) return [];
+    const values = {
+      peep: step.peep ?? null,
+      plateau: step.plateau ?? null,
+      driving_pressure: step.driving_pressure ?? null,
+      tidal_volume: step.tidal_volume ?? null,
+    };
+    return [{ ...breaths, ...values }];
+  });
+}
 
 // The blocks of a trial phase: those being edited, else the steps placed by hand saved before (inside this phase),
 // else none for a trial that needs its steps; null (not editing) for a trial with the steps of fastEIT.
 function blocksOf(phase) {
   if (phase.type !== "peep_trial") return null;
   if (!state.blocks.has(phase.name)) {
-    const saved = data.steps
-      .map((step) => ({ ...blockFromTimes(phase.breaths, step.start, step.end), ...blockValues(step) }))
-      .filter((block) => block.first !== undefined);
+    const saved = asBlocks(phase, data.steps);
     if (!saved.length && phase.status !== "needs_steps") return null;
     state.blocks.set(phase.name, saved);
   }
   return state.blocks.get(phase.name);
 }
 
-const blockValues = (step) => ({
-  peep: step.peep ?? null,
-  plateau: step.plateau ?? null,
-  driving_pressure: step.driving_pressure ?? null,
-  tidal_volume: step.tidal_volume ?? null,
-});
-
 // "Edit the steps": the steps of fastEIT become blocks of breaths placed by hand, to correct one. Only their PEEP
 // is copied (of the protocol, else as measured): the pressures fastEIT measures again from the file.
 function editSteps(phase) {
-  const blocks = phase.steps.flatMap((step) => {
-    const breaths = blockFromTimes(phase.breaths, step.start, step.end);
+  const steps = phase.steps.map((step) => {
     const peep = step.peep_set ?? (step.peep === null ? null : Number(step.peep.toFixed(1)));
-    return breaths ? [{ ...breaths, ...blockValues({}), peep }] : [];
+    return { start: step.start, end: step.end, peep };
   });
-  state.blocks.set(phase.name, blocks);
+  state.blocks.set(phase.name, asBlocks(phase, steps));
   state.chosenBlock = null;
   state.stepsChanged = true;
   changed();
@@ -407,13 +419,6 @@ function viewCentre() {
   const [from, to] = visibleRange(timelineEl);
   return (from + to) / 2;
 }
-
-const button = (text, onClick, className = "button quiet") => {
-  const b = element("button", text, className);
-  b.type = "button";
-  b.addEventListener("click", onClick);
-  return b;
-};
 
 // The steps found by fastEIT: a row per step; a click shows it on the timeline.
 function stepsTable(phase) {
@@ -448,6 +453,7 @@ function stepsTable(phase) {
 // The blocks placed by hand: one line each; a click chooses it.
 function blockList(phase, blocks) {
   const list = element("ol", "", "block-list");
+  list.id = "block-list"; // redrawn alone when a value of the chosen block is typed
   blocks.forEach((block, k) => {
     const { start, end } = blockTimes(phase.breaths, block);
     const breaths = block.last - block.first + 1;
@@ -468,18 +474,15 @@ function blockList(phase, blocks) {
 function blockEditor(phase, blocks, k) {
   const block = blocks[k];
   const limits = blockLimits(blocks, k, phase.breaths.length);
-  const editor = element("div", "", "block-editor");
-  const breaths = element("span", plural(block.last - block.first + 1, "breath"), "block-count");
   const row = element("div", "", "block-row");
   row.append(
     element("strong", `Step ${k + 1}`),
     button("−", () => changeBlock(phase, k, resizeBlock(block, "last", -1, limits))),
-    breaths,
+    element("span", plural(block.last - block.first + 1, "breath"), "block-count"),
     button("+", () => changeBlock(phase, k, resizeBlock(block, "last", 1, limits))),
     button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))),
     button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))),
   );
-  editor.append(row);
   const fields = element("div", "", "block-fields");
   const field = (name, label, unit) => {
     const id = `block-${name}`;
@@ -492,7 +495,7 @@ function blockEditor(phase, blocks, k) {
       renderBar();
       if (timelineEl.layout) Plotly.relayout(timelineEl, { shapes: shapes() });
     });
-    input.addEventListener("change", () => $("block-list").replaceWith(Object.assign(blockList(phase, blocks), { id: "block-list" })));
+    input.addEventListener("change", () => $("block-list").replaceWith(blockList(phase, blocks)));
     const labelEl = Object.assign(element("label", `${label} (${unit})`), { htmlFor: id });
     fields.append(labelEl, input);
   };
@@ -500,8 +503,10 @@ function blockEditor(phase, blocks, k) {
   field("plateau", "plateau", "cmH2O");
   field("driving_pressure", "ΔP", "cmH2O");
   field("tidal_volume", "Vt", "mL");
-  editor.append(fields);
+  const editor = element("div", "", "block-editor");
   editor.append(
+    row,
+    fields,
     button(`Delete step ${k + 1}`, () => {
       blocks.splice(k, 1);
       state.chosenBlock = null;
@@ -523,13 +528,10 @@ function renderSteps() {
     const protocol = data.peep_levels.length
       ? `the PEEP comes from the protocol of the study (${data.peep_levels.join(", ")}).`
       : "type the PEEP of each step.";
-    parts.push(
-      element(
-        "p",
-        `No airway pressure in this file: fastEIT cannot find the PEEP steps by itself. Place one block of breaths per step; ${protocol}`,
-        "warning",
-      ),
-    );
+    const warning =
+      "No airway pressure in this file: fastEIT cannot find the PEEP steps by itself. Place one block of breaths " +
+      `per step; ${protocol}`;
+    parts.push(element("p", warning, "warning"));
   }
   if (!blocks) {
     parts.push(
@@ -540,7 +542,7 @@ function renderSteps() {
     return;
   }
   parts.push(element("h3", "Steps placed by hand"));
-  if (blocks.length) parts.push(Object.assign(blockList(phase, blocks), { id: "block-list" }));
+  if (blocks.length) parts.push(blockList(phase, blocks));
   if (blocks[state.chosenBlock]) parts.push(blockEditor(phase, blocks, state.chosenBlock));
   const next = nextBlock(phase.breaths, blocks, viewCentre(), data.peep_levels);
   const add = button(next && next.peep !== null ? `+ Next step (PEEP ${next.peep})` : "+ Next step", () => {
@@ -654,13 +656,12 @@ async function rerun() {
   $("rerun-button").disabled = true;
   const changes = { exclusions: state.pending, steps: state.stepsChanged ? allSteps() : null };
   const { response, answer } = await startWork(data.urls.apply, csrfToken, changes);
-  const problem = answer.error || answer.errors?.join(" ");
   if (response?.status === 409 && state.status !== "approved") {
     followWork(); // someone, or another window, started it already
     return;
   }
   if (!response?.ok || response.redirected) {
-    showWork(problem || "Rerun could not start: reload the page.", "problem");
+    showWork(answer.error || answer.errors?.join(" ") || "Rerun could not start: reload the page.", "problem");
     if (answer.status) showState(answer);
     else showState({ status: state.status, status_display: $("recording-state").textContent, stale: state.stale });
     return;
@@ -707,7 +708,8 @@ $("discard-button").addEventListener("click", () => {
 });
 
 window.addEventListener("beforeunload", (event) => {
-  if (hasChanges()) event.preventDefault(); // changes not applied: the browser asks before leaving
+  // Changes not applied: the browser asks before leaving.
+  if (state.pending.length > 0 || state.stepsChanged) event.preventDefault();
 });
 
 // The blocks of the steps, in the band at the top of the timeline: pressing on one chooses it; dragging an edge

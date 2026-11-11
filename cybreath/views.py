@@ -544,8 +544,8 @@ def apply_review(request, pk):
         exclusions, steps = body["exclusions"], body["steps"]
     except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without its two keys
         return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
-    items = exclusions + (steps or []) if isinstance(exclusions, list) and isinstance(steps, list | None) else None
-    if items is None or not all(isinstance(item, dict) for item in items):
+    lists = isinstance(exclusions, list) and isinstance(steps, list | None)  # steps null: leave them as they are
+    if not lists or not all(isinstance(item, dict) for item in exclusions + (steps or [])):
         return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
 
     duration = recording.duration

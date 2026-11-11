@@ -102,7 +102,8 @@ const hundredths = (seconds) => Math.round(seconds * 100) / 100; // the times of
 
 /** "Exclude this breath": a narrow exclusion around its peak (fastEIT widens it by its margin), named by its time. */
 export function breathExclusion(breath) {
-  return { start: hundredths(breath.peak - 0.05), end: hundredths(breath.peak + 0.05), label: `breath ${formatTime(breath.peak)}` };
+  const label = `breath ${formatTime(breath.peak)}`;
+  return { start: hundredths(breath.peak - 0.05), end: hundredths(breath.peak + 0.05), label };
 }
 
 // A step placed by hand is a block of whole breaths of the phase: from breath "first" to breath "last" (their
@@ -135,8 +136,9 @@ const BLOCK_BREATHS = 5; // a new block: 5 breaths, as on the Dräger
  * the next level of the protocol of the study; null when no breath is left.
  */
 export function nextBlock(breaths, blocks, centre, levels) {
-  const after = Math.max(-1, ...blocks.map((block) => block.last)) + 1;
-  const first = blocks.length ? after : Math.max(0, breathIndexAt(breaths, centre) - 2);
+  const first = blocks.length
+    ? Math.max(...blocks.map((block) => block.last)) + 1
+    : Math.max(0, breathIndexAt(breaths, centre) - 2);
   if (first > breaths.length - 1) return null;
   const last = Math.min(breaths.length - 1, first + BLOCK_BREATHS - 1);
   return { first, last, peep: levels[blocks.length] ?? null, plateau: null, driving_pressure: null, tidal_volume: null };

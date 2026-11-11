@@ -6,10 +6,9 @@
  * answer}: response is null without a connection.
  */
 export async function startWork(processUrl, csrfToken, changes = null) {
-  const headers = { "X-CSRFToken": csrfToken };
-  const request = { method: "POST", headers, credentials: "same-origin" };
+  const request = { method: "POST", headers: { "X-CSRFToken": csrfToken }, credentials: "same-origin" };
   if (changes) {
-    headers["Content-Type"] = "application/json";
+    request.headers["Content-Type"] = "application/json";
     request.body = JSON.stringify(changes);
   }
   let response = null;
