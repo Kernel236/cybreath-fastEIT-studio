@@ -25,4 +25,5 @@ urlpatterns = [
     path("recordings/<int:pk>/status/", views.recording_status, name="recording_status"),
     path("recordings/<int:pk>/review/", views.review_page, name="review"),
     path("recordings/<int:pk>/review/data/", views.recording_review, name="review_data"),
+    path("recordings/<int:pk>/review/apply/", views.apply_review, name="apply_review"),
 ]

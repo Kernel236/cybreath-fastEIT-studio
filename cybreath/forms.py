@@ -149,13 +149,41 @@ class SegmentForm(forms.ModelForm):
             raise forms.ValidationError("only phases and exclusions are drawn here.")
         if category == Segment.Category.PHASE and cleaned.get("label") not in PHASE_TYPES:
             raise forms.ValidationError("a phase is tidal or PEEP trial.")
-        if start is not None and end is not None:
-            if start < 0:
-                raise forms.ValidationError("a segment must start within the file.")
-            if end > self.duration:
-                raise forms.ValidationError(f"a segment must end within the file ({clock(self.duration)}).")
-            if end <= start:
-                raise forms.ValidationError("a segment must end after it starts.")
+        check_span(start, end, self.duration)
+        return cleaned
+
+
+def check_span(start, end, duration):
+    """A segment starts and ends within the file, the end after the start (when both are numbers)."""
+    if start is None or end is None:
+        return
+    if start < 0:
+        raise forms.ValidationError("a segment must start within the file.")
+    if end > duration:
+        raise forms.ValidationError(f"a segment must end within the file ({clock(duration)}).")
+    if end <= start:
+        raise forms.ValidationError("a segment must end after it starts.")
+
+
+class StepForm(forms.Form):
+    """One PEEP step placed by hand on the review page, as fastEIT wants it: where it is and its PEEP; plateau, driving
+    pressure and tidal volume only if known (from the ventilator or the case report form). No HTML: it checks data
+    that comes from the browser. The limits only stop typing errors."""
+
+    start = forms.FloatField()
+    end = forms.FloatField()
+    peep = forms.FloatField(min_value=0, max_value=50)  # cmH2O
+    plateau = forms.FloatField(required=False, min_value=0, max_value=100)  # cmH2O
+    driving_pressure = forms.FloatField(required=False, min_value=0, max_value=100)  # cmH2O
+    tidal_volume = forms.FloatField(required=False, min_value=0, max_value=5000)  # mL
+
+    def __init__(self, *args, duration, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.duration = duration  # of the file, in seconds
+
+    def clean(self):
+        cleaned = super().clean()
+        check_span(cleaned.get("start"), cleaned.get("end"), self.duration)
         return cleaned
 
 

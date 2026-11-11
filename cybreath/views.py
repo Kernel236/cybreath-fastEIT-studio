@@ -21,6 +21,7 @@ from django.views.decorators.http import require_POST
 from .fasteit_bridge import (
     EXCLUSION_MARGIN,
     FASTEIT_DOCS,
+    STEP_PARAMETERS,
     USED_SIGNALS,
     UnreadableFile,
     frame,
@@ -34,6 +35,7 @@ from .forms import (
     PHASE_TYPES,
     RecordingForm,
     SegmentForm,
+    StepForm,
     UploadForm,
     overlapping_phases,
 )
@@ -449,7 +451,16 @@ def review_page(request, pk):
         messages.info(request, "Process the recording first: then review its breaths.")
         return redirect("cybreath:segment", pk=recording.pk)
     context = page_context(recording)
-    context["page_data"]["urls"]["data"] = reverse("cybreath:review_data", args=[recording.pk])
+    steps = recording.segments.filter(category=Segment.Category.PEEP_STEP)
+    context["page_data"] |= {
+        "margin": EXCLUSION_MARGIN,
+        "steps": [{"start": step.start, "end": step.end, **step.parameters} for step in steps],  # placed by hand
+        "peep_levels": recording.study.analysis_settings.get("peep_levels", []) if recording.study else [],
+    }
+    context["page_data"]["urls"] |= {
+        "data": reverse("cybreath:review_data", args=[recording.pk]),
+        "apply": reverse("cybreath:apply_review", args=[recording.pk]),
+    }
     context["analysis"] = analysis
     context["old_analysis"] = "signal" not in analysis.review  # made before this page: Rerun to see the breaths
     return render(request, "cybreath/review.html", context)
@@ -491,6 +502,11 @@ def start_processing(request, pk):
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
     if not recording.segments.filter(category=Segment.Category.PHASE).exists():
         return JsonResponse({"error": "Add a phase and save first."}, status=400)
+    return start_work(recording)
+
+
+def start_work(recording):
+    """Claim the recording and put its work in the queue: the answer of the Process and Rerun buttons (202)."""
     claimed_at = Recording.claim_for_processing(recording.pk)
     if claimed_at is None:
         return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
@@ -503,6 +519,69 @@ def start_processing(request, pk):
         return JsonResponse(status_json(recording) | {"error": recording.process_error}, status=503)
     recording.refresh_from_db()
     return JsonResponse(status_json(recording), status=202)
+
+
+NOT_CHANGES = "The page sent something that is not a list of changes."
+
+
+@require_POST
+def apply_review(request, pk):
+    """Rerun from the review page with its changes: the breaths excluded and the PEEP steps placed by hand. Any member.
+
+    The body is {"exclusions": [{"start", "end", "label"}], "steps": null or [{"start", "end", "peep", and if known
+    "plateau", "driving_pressure", "tidal_volume"}]}. Everything is checked first (SegmentForm, StepForm): with a
+    single error nothing changes. Then, in one transaction, the new exclusions, the steps (a list replaces all the
+    steps placed by hand; null leaves them) and the new state; then the work starts as with the Process button.
+    Without changes it is a plain Rerun. Not while the recording is processed, nor once it is approved (409).
+    """
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    if recording.status == Recording.Status.APPROVED or recording.is_being_processed():
+        return JsonResponse({"errors": ["It is being processed, or approved: nothing changed."]}, status=409)
+    try:
+        body = json.loads(request.body)
+        exclusions, steps = body["exclusions"], body["steps"]
+    except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without its two keys
+        return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+    items = exclusions + (steps or []) if isinstance(exclusions, list) and isinstance(steps, list | None) else None
+    if items is None or not all(isinstance(item, dict) for item in items):
+        return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+
+    duration = recording.duration
+    exclusion_forms = [SegmentForm(item | {"category": "exclusion"}, duration=duration) for item in exclusions]
+    step_forms = [StepForm(item, duration=duration) for item in steps or []]
+    errors = []
+    for kind, forms in (("Exclusion", exclusion_forms), ("Step", step_forms)):
+        for number, form in enumerate(forms, start=1):
+            if not form.is_valid():
+                for name, messages_ in form.errors.items():
+                    where = "" if name == "__all__" else f"{name.replace('_', ' ')}: "
+                    errors += [f"{kind} {number}: {where}{message}" for message in messages_]
+    if errors:
+        return JsonResponse({"errors": errors}, status=400)
+
+    if exclusion_forms or steps is not None:
+        with transaction.atomic():  # all the changes and the new state, or nothing
+            for form in exclusion_forms:
+                segment = form.save(commit=False)
+                segment.recording = recording
+                segment.source = "review"
+                segment.save()
+            if steps is not None:  # the whole list of the steps placed by hand
+                recording.segments.filter(category=Segment.Category.PEEP_STEP).delete()
+                for form in step_forms:
+                    values = form.cleaned_data
+                    known = {name: values[name] for name in STEP_PARAMETERS if values[name] is not None}
+                    Segment.objects.create(
+                        recording=recording,
+                        category=Segment.Category.PEEP_STEP,
+                        start=values["start"],
+                        end=values["end"],
+                        source="review",
+                        parameters=known,
+                    )
+            recording.segments_changed(has_phase=True)
+            recording.save(update_fields=["status", "process_error", "processing_started_at"])
+    return start_work(recording)
 
 
 def recording_status(request, pk):
