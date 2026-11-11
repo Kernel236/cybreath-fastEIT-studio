@@ -4,17 +4,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  blockFromTimes,
+  blockLimits,
+  blockTimes,
+  breathExclusion,
+  breathIndexAt,
   imageShares,
   logSummary,
   markCounts,
   markText,
+  moveBlock,
   nearestIndex,
   neighbour,
+  nextBlock,
+  pendingText,
   peepLevel,
   rerunButton,
+  resizeBlock,
   samePhase,
   shareText,
   stepText,
+  stepsPayload,
 } from "../../cybreath/static/cybreath/review_rules.js";
 
 test("nearestIndex finds the image closest to a time", () => {
@@ -110,4 +120,71 @@ test("rerunButton: on when there is something to process again", () => {
     disabled: true,
     title: "Approved: it cannot be processed again.",
   });
+});
+
+// The blocks of breaths of the steps placed by hand: a block goes from breath "first" to breath "last" of the phase.
+// Ten breaths of 3 s, the first from 30 to 33 s, peak 1 s after the start.
+const BREATHS = Array.from({ length: 10 }, (_, i) => ({ start: 30 + 3 * i, peak: 31 + 3 * i, end: 33 + 3 * i }));
+const block = (first, last, peep = 10) => ({ first, last, peep, plateau: null, driving_pressure: null, tidal_volume: null });
+
+test("breathExclusion: a narrow exclusion around the peak, named by its time", () => {
+  assert.deepEqual(breathExclusion({ peak: 65.36 }), { start: 65.31, end: 65.41, label: "breath 01:05.4" });
+});
+
+test("blockTimes and blockFromTimes: from breaths to seconds and back", () => {
+  assert.deepEqual(blockTimes(BREATHS, block(2, 4)), { start: 36, end: 45 });
+  assert.deepEqual(blockFromTimes(BREATHS, 36, 45), { first: 2, last: 4 });
+  assert.deepEqual(blockFromTimes(BREATHS, 35.99, 45.01), { first: 2, last: 4 }); // a hundredth of rounding
+  assert.equal(blockFromTimes(BREATHS, 70, 80), null); // no breath inside
+});
+
+test("breathIndexAt: the breath under a time, or the nearest one", () => {
+  assert.equal(breathIndexAt(BREATHS, 37), 2);
+  assert.equal(breathIndexAt(BREATHS, 10), 0);
+  assert.equal(breathIndexAt(BREATHS, 99), 9);
+});
+
+test("nextBlock: 5 breaths after the last block, with the next level of the protocol", () => {
+  const levels = [12, 10, 8];
+  assert.deepEqual(nextBlock(BREATHS, [], 45, levels), block(2, 6, 12)); // centred on the view
+  assert.deepEqual(nextBlock(BREATHS, [block(0, 2, 12)], 0, levels), block(3, 7, 10));
+  assert.deepEqual(nextBlock(BREATHS, [block(0, 7, 12)], 0, levels), block(8, 9, 10)); // the end of the phase
+  assert.equal(nextBlock(BREATHS, [block(0, 9, 12)], 0, levels), null); // no breath left
+  assert.equal(nextBlock(BREATHS, [block(0, 1), block(2, 3), block(4, 5)], 0, levels).peep, null); // past the protocol
+  assert.deepEqual(nextBlock(BREATHS, [], 30, levels), block(0, 4, 12)); // at the start of the phase
+});
+
+test("blockLimits: a block moves between its neighbours, inside the phase", () => {
+  const blocks = [block(0, 2), block(5, 6), block(8, 9)];
+  assert.deepEqual(blockLimits(blocks, 1, 10), [3, 7]);
+  assert.deepEqual(blockLimits(blocks, 0, 10), [0, 4]);
+  assert.deepEqual(blockLimits(blocks, 2, 10), [7, 9]);
+});
+
+test("moveBlock keeps its breaths and stops at the limits", () => {
+  assert.deepEqual(moveBlock(block(3, 5), 2, [0, 9]), block(5, 7));
+  assert.deepEqual(moveBlock(block(3, 5), 9, [0, 9]), block(7, 9));
+  assert.deepEqual(moveBlock(block(3, 5), -9, [2, 9]), block(2, 4));
+});
+
+test("resizeBlock changes one edge, at least one breath, inside the limits", () => {
+  assert.deepEqual(resizeBlock(block(3, 5), "last", 2, [0, 9]), block(3, 7));
+  assert.deepEqual(resizeBlock(block(3, 5), "first", -5, [1, 9]), block(1, 5));
+  assert.deepEqual(resizeBlock(block(3, 5), "first", 4, [0, 9]), block(5, 5)); // never fewer than one breath
+  assert.deepEqual(resizeBlock(block(3, 5), "last", -9, [0, 9]), block(3, 3));
+});
+
+test("stepsPayload: the steps as the server wants them, the known values only", () => {
+  const blocks = [block(0, 2, 12), { ...block(3, 5, 10), driving_pressure: 13.5 }];
+  assert.deepEqual(stepsPayload(BREATHS, blocks), [
+    { start: 30, end: 39, peep: 12 },
+    { start: 39, end: 48, peep: 10, driving_pressure: 13.5 },
+  ]);
+});
+
+test("pendingText: what Rerun will apply", () => {
+  assert.equal(pendingText(0, false), "");
+  assert.equal(pendingText(1, false), "1 breath to exclude");
+  assert.equal(pendingText(2, true), "2 breaths to exclude · steps changed");
+  assert.equal(pendingText(0, true), "steps changed");
 });

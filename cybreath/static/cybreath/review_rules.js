@@ -2,6 +2,8 @@
 // The values are those of fastEIT (cybreath/review.py reads them from its tables): here they are only found, counted
 // for the legend and written for the page.
 
+import { formatTime } from "./segment_rules.js";
+
 /** The index of the time closest to t, in times sorted from the first image: where a breath peak sits on the signal. */
 export function nearestIndex(times, t) {
   let low = 0;
@@ -91,4 +93,93 @@ export function rerunButton(status, stale) {
   if (status === "processing") return { disabled: true, title: "It is being processed." };
   if (status === "approved") return { disabled: true, title: "Approved: it cannot be processed again." };
   return { disabled: false, title: "Analyse again with fastEIT, with the same segments." };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The changes of the review, applied by Rerun: a breath excluded, the PEEP steps placed by hand.
+
+const hundredths = (seconds) => Math.round(seconds * 100) / 100; // the times of the segments, as on the Segment page
+
+/** "Exclude this breath": a narrow exclusion around its peak (fastEIT widens it by its margin), named by its time. */
+export function breathExclusion(breath) {
+  return { start: hundredths(breath.peak - 0.05), end: hundredths(breath.peak + 0.05), label: `breath ${formatTime(breath.peak)}` };
+}
+
+// A step placed by hand is a block of whole breaths of the phase: from breath "first" to breath "last" (their
+// indices), with its PEEP and, if known, plateau, driving pressure and tidal volume. Its edges are those of its
+// breaths, as found by fastEIT: the start of the first, the end of the last.
+
+/** Where a block is, in seconds. */
+export function blockTimes(breaths, block) {
+  return { start: breaths[block.first].start, end: breaths[block.last].end };
+}
+
+/** The breaths of a step saved in seconds (or found by fastEIT): {first, last}, or null if none is inside. */
+export function blockFromTimes(breaths, start, end) {
+  const inside = breaths.flatMap((breath, i) => (breath.start >= start - 0.01 && breath.end <= end + 0.01 ? [i] : []));
+  return inside.length ? { first: inside[0], last: inside.at(-1) } : null;
+}
+
+/** The breath under a time on the timeline, or the nearest one. */
+export function breathIndexAt(breaths, t) {
+  const under = breaths.findIndex((breath) => breath.start <= t && t <= breath.end);
+  if (under >= 0) return under;
+  const distance = (breath) => Math.abs(breath.peak - t);
+  return breaths.reduce((best, breath, i) => (distance(breath) < distance(breaths[best]) ? i : best), 0);
+}
+
+const BLOCK_BREATHS = 5; // a new block: 5 breaths, as on the Dräger
+
+/**
+ * "+ Next step": 5 breaths after the last block (the first block: around the breath at the centre of the view), with
+ * the next level of the protocol of the study; null when no breath is left.
+ */
+export function nextBlock(breaths, blocks, centre, levels) {
+  const after = Math.max(-1, ...blocks.map((block) => block.last)) + 1;
+  const first = blocks.length ? after : Math.max(0, breathIndexAt(breaths, centre) - 2);
+  if (first > breaths.length - 1) return null;
+  const last = Math.min(breaths.length - 1, first + BLOCK_BREATHS - 1);
+  return { first, last, peep: levels[blocks.length] ?? null, plateau: null, driving_pressure: null, tidal_volume: null };
+}
+
+/** The breaths a block can use: between the block before and the block after (blocks in time order). */
+export function blockLimits(blocks, index, n) {
+  const low = index > 0 ? blocks[index - 1].last + 1 : 0;
+  const high = index < blocks.length - 1 ? blocks[index + 1].first - 1 : n - 1;
+  return [low, high];
+}
+
+const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
+
+/** A block moved by whole breaths, with the same number of breaths, inside its limits. */
+export function moveBlock(block, delta, [low, high]) {
+  const size = block.last - block.first;
+  const first = clamp(block.first + delta, low, high - size);
+  return { ...block, first, last: first + size };
+}
+
+/** One edge of a block moved by whole breaths ("first" or "last"): at least one breath, inside its limits. */
+export function resizeBlock(block, edge, delta, [low, high]) {
+  if (edge === "first") return { ...block, first: clamp(block.first + delta, low, block.last) };
+  return { ...block, last: clamp(block.last + delta, block.first, high) };
+}
+
+const STEP_VALUES = ["peep", "plateau", "driving_pressure", "tidal_volume"];
+
+/** The steps as Rerun sends them: where each block is, its PEEP and the values that are known. */
+export function stepsPayload(breaths, blocks) {
+  return blocks.map((block) => {
+    const step = blockTimes(breaths, block);
+    for (const name of STEP_VALUES) {
+      if (block[name] !== null && block[name] !== undefined && block[name] !== "") step[name] = block[name];
+    }
+    return step;
+  });
+}
+
+/** The changes Rerun will apply, for the bar: "2 breaths to exclude · steps changed". */
+export function pendingText(exclusions, stepsChanged) {
+  const parts = exclusions ? [`${plural(exclusions, "breath")} to exclude`] : [];
+  if (stepsChanged) parts.push("steps changed");
+  return parts.join(" · ");
 }
