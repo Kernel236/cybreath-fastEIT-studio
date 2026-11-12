@@ -94,3 +94,42 @@ def test_the_times_of_the_breaths_are_exactly_those_of_fastEIT(processed):
     breaths = review_data(recording.analysis)["phases"][1]["breaths"]
 
     assert [(b["start"], b["end"]) for b in breaths] == [(float(r["start_time"]), float(r["end_time"])) for r in rows]
+
+
+def test_the_results_page_needs_no_signal_and_no_image(processed):
+    data = review_data(processed().analysis, signal=False)
+
+    assert data["signal"] is None and data["image"] is None
+    assert data["phases"][0]["breaths"]
+
+
+def test_the_results_of_a_trial_come_from_its_recordings_table(processed):
+    baseline, trial = review_data(processed().analysis)["phases"]
+
+    assert set(trial["results"]) == {
+        "crossing_peep", "best_peep_compliance", "best_peep_compliance_ml",
+        "ri", "ri_peep_high", "ri_peep_low", "recruited_volume_ml",
+    }  # fmt: skip
+    assert trial["results"]["best_peep_compliance"] in {12, 10, 8, 6}
+    assert baseline["results"] is None  # a tidal phase: its summary instead
+    assert any(row["feature"] == "tiv" and row["region"] == "global" for row in baseline["summary"])
+
+
+def test_the_steps_and_breaths_have_what_the_results_page_shows(processed):
+    baseline, trial = review_data(processed().analysis)["phases"]
+
+    step = trial["steps"][0]
+    for name in ("compliance", "compliance_ml", "compliance_pct_of_best", "collapse", "overdistension", "share"):
+        assert name in step
+    assert max(s["compliance_pct_of_best"] for s in trial["steps"]) == 100  # the best step, as fastEIT says
+    breath = baseline["breaths"][0]
+    assert breath["tiv"] > 0 and breath["eeli"] is not None
+    assert "tidal_volume_used" in breath and "tidal_volume_source" in breath
+
+
+def test_an_analysis_made_before_the_results_page_has_no_summary(processed):
+    analysis = processed().analysis
+    for phase in analysis.review["phases"]:
+        phase.pop("summary")  # as Process saved it before lesson 10b
+
+    assert review_data(analysis)["phases"][0]["summary"] is None
