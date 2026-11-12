@@ -274,3 +274,45 @@ def test_new_information_during_a_run_voids_it(user, make_recording):
 
     assert (recording.status, recording.processing_started_at) == (Recording.Status.TO_PROCESS, None)
     assert recording.finish_processing(claimed_at) is False
+
+
+# Approve: only a recording "To review" (processed with the segments of today), with who and when.
+
+
+def processed_recording(user, make_recording, status=Recording.Status.TO_REVIEW):
+    recording = make_recording(user, status=status)
+    Analysis.objects.create(recording=recording, fasteit_version="0.7.0a2", processed_at=timezone.now())
+    return recording
+
+
+def test_a_recording_to_review_is_approved_with_who_and_when(user, make_recording):
+    recording = processed_recording(user, make_recording)
+
+    assert recording.approve(user) is True
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.APPROVED
+    assert recording.analysis.approved_by == user and recording.analysis.approved_at is not None
+
+
+@pytest.mark.parametrize("status", ["to_segment", "to_process", "processing", "approved"])
+def test_only_a_recording_to_review_is_approved(user, make_recording, status):
+    recording = processed_recording(user, make_recording, status=status)
+
+    assert recording.approve(user) is False
+
+    recording.refresh_from_db()
+    assert recording.status == status and recording.analysis.approved_by is None
+
+
+def test_withdrawing_the_approval_goes_back_to_review(user, make_recording):
+    recording = processed_recording(user, make_recording)
+    recording.approve(user)
+    recording.refresh_from_db()
+
+    recording.withdraw_approval()
+    recording.save()
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert (recording.analysis.approved_by, recording.analysis.approved_at) == (None, None)

@@ -180,6 +180,25 @@ class Recording(models.Model):
             self.status = Recording.Status.TO_PROCESS
             self.processing_started_at = None
 
+    def approve(self, user):
+        """The analysis is right: the recording becomes the official data of the study ("Approved"), with who and when.
+
+        Only from "To review" (processed, with the segments and information of today): one conditional UPDATE, as the
+        claim of Process, so a click from an older page never approves a recording that is being processed again or
+        has new segments. The approval of the analysis in the same transaction.
+
+        Returns:
+            True if approved; False if the recording was not "To review" (nothing changed).
+        """
+        with transaction.atomic():
+            mine = Recording.objects.filter(pk=self.pk, status=Recording.Status.TO_REVIEW)
+            approved = mine.update(status=Recording.Status.APPROVED) == 1
+            if approved:
+                Analysis.objects.filter(recording=self).update(approved_by=user, approved_at=timezone.now())
+        if approved:
+            self.status = Recording.Status.APPROVED
+        return approved
+
     def is_being_processed(self):
         """Processing and not taken for dead: a run may still be working on it (see STALE_AFTER)."""
         started = self.processing_started_at
