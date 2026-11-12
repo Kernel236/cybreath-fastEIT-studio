@@ -4,14 +4,16 @@ Every call to the library goes through here, so the rule "all the analysis is do
 reading one file.
 """
 
+import io
 import math
 import re
 import tempfile
 
 import fasteit
 import numpy as np
+import pandas as pd
 from fasteit.config import PreprocessingConfig, SegmentationConfig
-from fasteit.export import recording_tables, write_csv
+from fasteit.export import combine_tables, recording_tables, write_csv
 from fasteit.export.tables import BREATH_COLUMNS_LEFT_OUT
 from fasteit.features import peep_trial_features, tidal_features
 from fasteit.models import RecordingContext, Segment
@@ -351,6 +353,30 @@ def _step(step):
     """A PEEP step placed by hand, as fastEIT wants it: a peep_step segment with its known values."""
     known = {name: step[name] for name in STEP_PARAMETERS if step.get(name) is not None}
     return Segment(step["start"], step["end"], "peep_step", parameters=known)
+
+
+def combine_csv(analyses):
+    """Several analyses (phases, recordings) as one set of tables, with fastEIT's combine_tables: a table missing in an
+    analysis (steps of a tidal phase) is skipped, a column missing in one is empty.
+
+    Args:
+        analyses: [{table name: CSV text as write_csv writes it}], one per analysis.
+
+    Returns:
+        {table name: CSV text}, as write_csv writes it.
+
+    Raises:
+        ValueError: as combine_tables (no analysis, or two with the same patient_id, label and phase).
+    """
+    # Every cell as text, only an empty cell missing: a patient "007" stays "007", a label "NA" stays "NA".
+    frames = [
+        {
+            name: pd.read_csv(io.StringIO(text), dtype=str, keep_default_na=False, na_values=[""])
+            for name, text in tables.items()
+        }
+        for tables in analyses
+    ]
+    return _as_csv(combine_tables(frames))
 
 
 def _as_csv(tables):
