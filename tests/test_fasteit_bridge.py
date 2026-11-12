@@ -366,3 +366,15 @@ def test_a_tidal_phase_keeps_the_summary_of_fastEIT(breathing_bin):
     assert rows[("tiv", "global")]["q1"] <= rows[("tiv", "global")]["median"] <= rows[("tiv", "global")]["q3"]
     assert 0 < rows[("share", "ventral")]["median"] < 1
     assert trial["summary"] is None  # a trial has its results in its tables
+
+
+def test_process_recording_keeps_the_tiv_image_of_each_breath_inside_the_lung(breathing_bin):
+    # fastEIT's breath_tiv_map, for the review of one breath; only the pixels of the lung mask are kept (small).
+    result = run(breathing_bin())
+
+    maps = result["breath_maps"]
+    lung = sum(value is not None for row in result["image"]["tiv_map"] for value in row)
+    assert len(maps["pixels"]) == lung  # the pixels of the lung mask, row by row
+    assert len(maps["maps"]) >= 40  # the breaths of the baseline and of the trial
+    first = next(iter(maps["maps"].values()))
+    assert len(first) == lung and any(value is not None and value > 0 for value in first)

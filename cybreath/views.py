@@ -465,10 +465,27 @@ def review_page(request, pk):
     context["page_data"]["urls"] |= {
         "data": reverse("cybreath:review_data", args=[recording.pk]),
         "apply": reverse("cybreath:apply_review", args=[recording.pk]),
+        "breath_image": reverse("cybreath:breath_image", args=[recording.pk, 0]),
     }
     context["analysis"] = analysis
     context["old_analysis"] = "signal" not in analysis.review  # made before this page: Rerun to see the breaths
     return render(request, "cybreath/review.html", context)
+
+
+def breath_image(request, pk, breath_id):
+    """The TIV image of one breath, as JSON, for the review page: {"breath", "tiv_map": 32 rows of 32 values, None
+    outside the lung mask}. Saved by Process (fastEIT's breath_tiv_map); 404 for a breath without it, or for an
+    analysis made before fastEIT 0.7.0a2."""
+    recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
+    analysis = get_object_or_404(Analysis, recording=recording)
+    saved = analysis.review.get("breath_maps") or {}
+    values = saved.get("maps", {}).get(str(breath_id))
+    if values is None:
+        return JsonResponse({"error": "No image for this breath."}, status=404)
+    image = [None] * 1024  # 32 x 32, row by row
+    for index, value in zip(saved["pixels"], values, strict=True):
+        image[index] = value
+    return JsonResponse({"breath": breath_id, "tiv_map": [image[row * 32 : row * 32 + 32] for row in range(32)]})
 
 
 def results_page(request, pk):

@@ -250,3 +250,13 @@ export function barSummary(phases) {
   if (warnings) parts.push(plural(warnings, "warning"));
   return parts.join(" · ");
 }
+
+// Where fastEIT took the tidal volume of a breath (tidal_volume_source).
+const VT_SOURCES = { typed_recording: "typed in the Information", breaths: "measured" };
+
+/** The tidal volume fastEIT used for a breath, with its source: "450 mL (typed in the Information)"; "-" if none. */
+export function vtText(breath) {
+  if (breath.tidal_volume_used === null || breath.tidal_volume_used === undefined) return "-";
+  const source = VT_SOURCES[breath.tidal_volume_source];
+  return `${Math.round(breath.tidal_volume_used)} mL${source ? ` (${source})` : ""}`;
+}

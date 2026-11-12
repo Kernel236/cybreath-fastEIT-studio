@@ -32,6 +32,7 @@ import {
   stepText,
   stepsAsBlocks,
   stepsToSend,
+  vtText,
   workOver,
 } from "./review_rules.js";
 import {
@@ -217,7 +218,9 @@ function showOnTimeline() {
 // ---------------------------------------------------------------------------------------------------------------
 // The tidal image of the recording, with the regions of fastEIT
 
-function drawImage() {
+// The tidal image of the recording, or of the chosen breath (breathMap, fastEIT's breath_tiv_map): the same lung
+// mask and regions over it, so the two can be compared.
+function drawImage(breathMap = null) {
   const image = state.review.image;
   if (!image) return;
   const lung = image.tiv_map.map((row) => row.map((value) => (value === null ? 0 : 1)));
@@ -226,7 +229,7 @@ function drawImage() {
     contours: { start: 0.5, end: 0.5, size: 1, coloring: "none" }, line: { width: 1.5, ...line },
   });
   const traces = [
-    { type: "heatmap", z: image.tiv_map, colorscale: BLUES, showscale: false, hovertemplate: "%{z:.3f}<extra></extra>" },
+    { type: "heatmap", z: breathMap ?? image.tiv_map, colorscale: BLUES, showscale: false, hovertemplate: "%{z:.3f}<extra></extra>" },
     outline(lung, { color: COLOURS.ink, width: 1 }),
   ];
   for (const box of document.querySelectorAll("#regions input")) {
@@ -284,6 +287,34 @@ function choose(phase, breath) {
   state.breath = breath;
   render();
   showOnTimeline();
+  showBreathImage(breath);
+}
+
+let imageRequest = null;
+
+// The image of the chosen breath, asked to the server (saved by Process); the recording's when none is chosen, or
+// when the analysis has no images of its breaths (made before fastEIT 0.7.0a2).
+async function showBreathImage(breath) {
+  imageRequest?.abort();
+  $("image-title").textContent = "Tidal image of the recording";
+  if (!breath || !state.review.image) {
+    drawImage();
+    return;
+  }
+  imageRequest = new AbortController();
+  let answer = null;
+  try {
+    const response = await fetch(data.urls.breath_image.replace(/\/0\/image\/$/, `/${breath.id}/image/`), { signal: imageRequest.signal });
+    if (response.ok) answer = await response.json();
+  } catch {
+    return; // a newer choice, or no connection: the image stays
+  }
+  if (!answer) {
+    drawImage();
+    return;
+  }
+  $("image-title").textContent = `TIV image of breath ${breath.id}`;
+  drawImage(answer.tiv_map);
 }
 
 function renderPhaseTabs() {
@@ -349,7 +380,7 @@ function renderBreaths() {
   if (phase.type === "peep_trial") fact("step", stepText(phase, breath) || "between the steps");
   fact("PEEP · plateau", `${value(breath.peep, "")} · ${value(breath.plateau, "cmH2O")}`);
   fact("ΔP", value(breath.driving_pressure, "cmH2O"));
-  fact("Vt", value(breath.tidal_volume, "mL", 0));
+  fact("Vt", vtText(breath));
   fact("ventral / dorsal", shareText(breath.share, ["ventral", "dorsal"]));
   fact("right / left", shareText(breath.share, ["right", "left"]));
   card.append(head, facts);
@@ -769,7 +800,7 @@ function releaseBand() {
   changed();
 }
 
-for (const box of document.querySelectorAll("#regions input")) box.addEventListener("change", drawImage);
+for (const box of document.querySelectorAll("#regions input")) box.addEventListener("change", () => showBreathImage(state.breath));
 $("rerun-button").addEventListener("click", rerun);
 
 function fail(text) {

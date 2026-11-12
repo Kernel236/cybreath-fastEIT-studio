@@ -28,6 +28,7 @@ import {
   stepsAsBlocks,
   stepsPayload,
   stepsToSend,
+  vtText,
   workOver,
 } from "../../cybreath/static/cybreath/review_rules.js";
 
@@ -250,4 +251,10 @@ test("barSummary: one part per phase and the warnings of fastEIT, once each", ()
     { name: "after", type: "peep_trial", status: "needs_steps", n_used: null, steps: [], log: [] },
   ];
   assert.equal(barSummary(phases), "baseline: 5 breaths used · trial: 4 steps, 18 used · after: needs steps · 1 warning");
+});
+
+test("vtText: the tidal volume fastEIT used for a breath, and where it comes from", () => {
+  assert.equal(vtText({ tidal_volume_used: 450, tidal_volume_source: "typed_recording" }), "450 mL (typed in the Information)");
+  assert.equal(vtText({ tidal_volume_used: 452.4, tidal_volume_source: "breaths" }), "452 mL (measured)");
+  assert.equal(vtText({ tidal_volume_used: null, tidal_volume_source: null }), "-");
 });

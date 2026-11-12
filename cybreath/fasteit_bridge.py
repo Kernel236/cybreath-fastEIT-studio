@@ -21,6 +21,7 @@ from fasteit.models.reconstructed_data import ReconstructedFrameData
 from fasteit.parsers.errors import ParserError
 from fasteit.parsers.loader import load_data
 from fasteit.preprocessing.auxiliary import DRAEGER_MARKERS, auxiliary_signals
+from fasteit.preprocessing.lung_mask import breath_tiv_map
 from fasteit.preprocessing.pipeline import (
     FLOW_CHANNEL,
     PRESSURE_CHANNELS,
@@ -254,7 +255,8 @@ def process_recording(
         mask, "regions": {name: 32 rows of 32 0 / 1} for REVIEW_REGIONS}; "shares" is the share of the tidal
         ventilation of each region (see _shares), None for a phase not analysed; "breaths_csv", only for a trial that
         needs its steps, is the breaths of the preprocessing inside the phase (the review shows them and the steps
-        placed by hand snap to them), not for the export.
+        placed by hand snap to them), not for the export; "breath_maps" is the TIV image of each breath shown on the
+        review page, inside the lung mask (_breath_maps).
 
     Raises:
         UnreadableFile: as load_images.
@@ -310,7 +312,26 @@ def process_recording(
         "tables": tables,
         "signal": json_values(recording.detection_signal),
         "image": image,
+        "breath_maps": _breath_maps(recording, [p for p in results if p["status"] in ("done", "needs_steps")]),
     }
+
+
+def _breath_maps(recording, phases):
+    """The TIV image of each breath of the phases shown on the review page (fastEIT's breath_tiv_map: the same
+    definition as tiv_map, which is their mean over the valid breaths), to see whether that breath is an artefact.
+
+    Only the pixels of the lung mask are kept, row by row (about 300 KB for 10 minutes): {"pixels": [their index in
+    the 32 x 32 image], "maps": {breath id: [one value per pixel]}}.
+    """
+    lung = np.flatnonzero(recording.lung_mask)
+    breaths = recording.breaths
+    inside = np.zeros(len(breaths), dtype=bool)
+    for phase in phases:  # the breaths inside a phase, as _phase_breaths
+        inside |= (breaths.start_time >= phase["start"]).to_numpy() & (breaths.end_time <= phase["end"]).to_numpy()
+    maps = {}
+    for breath_id in breaths.breath_id[inside]:
+        maps[str(int(breath_id))] = json_values(breath_tiv_map(recording, int(breath_id)).ravel()[lung])
+    return {"pixels": lung.tolist(), "maps": maps}
 
 
 def _phase_breaths(recording, phase):
