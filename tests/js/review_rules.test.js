@@ -22,6 +22,7 @@ import {
   peepLevel,
   rerunButton,
   resizeBlock,
+  sameForEveryStep,
   samePhase,
   shareText,
   stepText,
@@ -257,4 +258,10 @@ test("vtText: the tidal volume fastEIT used for a breath, and where it comes fro
   assert.equal(vtText({ tidal_volume_used: 450, tidal_volume_source: "typed_recording" }), "450 mL (typed in the Information)");
   assert.equal(vtText({ tidal_volume_used: 452.4, tidal_volume_source: "breaths" }), "452 mL (measured)");
   assert.equal(vtText({ tidal_volume_used: null, tidal_volume_source: null }), "-");
+});
+
+test("sameForEveryStep: one value typed once for every block (pressure control: the same ΔP at every PEEP)", () => {
+  const blocks = [block(0, 2, 12), block(3, 5, 10)];
+  assert.deepEqual(sameForEveryStep(blocks, "driving_pressure", 14).map((b) => b.driving_pressure), [14, 14]);
+  assert.deepEqual(blocks.map((b) => b.driving_pressure), [null, null]); // a new list: the old one is untouched
 });

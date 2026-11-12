@@ -260,3 +260,8 @@ export function vtText(breath) {
   const source = VT_SOURCES[breath.tidal_volume_source];
   return `${Math.round(breath.tidal_volume_used)} mL${source ? ` (${source})` : ""}`;
 }
+
+/** One value typed once for every block of a trial (pressure control: the same ΔP at every PEEP): a new list. */
+export function sameForEveryStep(blocks, name, value) {
+  return blocks.map((block) => ({ ...block, [name]: value }));
+}

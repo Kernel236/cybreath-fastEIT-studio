@@ -27,6 +27,7 @@ import {
   plural,
   rerunButton,
   resizeBlock,
+  sameForEveryStep,
   samePhase,
   shareText,
   stepText,
@@ -515,6 +516,14 @@ function blockEditor(phase, blocks, k) {
     button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))),
     button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))),
   );
+  // Pressure control: the same ΔP at every PEEP, typed once in this step.
+  const sameDrivingPressure = button("Same ΔP for every step", () => {
+    state.blocks.set(phase.name, sameForEveryStep(blocks, "driving_pressure", block.driving_pressure));
+    state.stepsChanged = true;
+    changed();
+  });
+  const updateSame = () => (sameDrivingPressure.disabled = block.driving_pressure === null || blocks.length < 2);
+  updateSame();
   const fields = element("div", "", "block-fields");
   const field = (name, label, unit) => {
     const id = `block-${name}`;
@@ -524,6 +533,7 @@ function blockEditor(phase, blocks, k) {
       const number = input.value === "" ? null : Number(input.value);
       block[name] = Number.isFinite(number) ? number : null;
       state.stepsChanged = true;
+      updateSame();
       renderBar();
       if (timelineEl.layout) Plotly.relayout(timelineEl, { shapes: shapes() });
     });
@@ -539,6 +549,7 @@ function blockEditor(phase, blocks, k) {
   editor.append(
     row,
     fields,
+    sameDrivingPressure,
     button(`Delete step ${k + 1}`, () => {
       blocks.splice(k, 1);
       state.chosenBlock = null;
@@ -593,8 +604,9 @@ function renderSteps() {
     add,
     element(
       "p",
-      "Drag a block on the timeline: it moves by whole breaths. ΔP, plateau and Vt only if you have them (from the " +
-        "ventilator or the case report form). Without blocks, fastEIT finds the steps from the pressure.",
+      "Drag a block on the timeline: it moves by whole breaths. ΔP (or the plateau) is needed for the compliance " +
+        "and the results of the trial when the file has no plateau: from the ventilator or the case report form. " +
+        "Vt only if you have it. Without blocks, fastEIT finds the steps from the pressure.",
       "note-small",
     ),
   );
