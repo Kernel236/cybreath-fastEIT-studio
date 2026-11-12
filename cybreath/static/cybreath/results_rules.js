@@ -94,6 +94,19 @@ export function trialKeyNumbers(phase) {
   ];
 }
 
+/**
+ * Why a PEEP trial fastEIT analysed has no results, and what to do; null when it has them. Without a driving pressure
+ * (no plateau in the file, none typed with the steps placed by hand) fastEIT computes no compliance, and without it
+ * no collapse, overdistension, crossing PEEP and R/I.
+ */
+export function missingTrialResults(phase) {
+  if (phase.steps.some((step) => step.driving_pressure !== null && step.driving_pressure !== undefined)) return null;
+  return (
+    "No step has a driving pressure, so fastEIT cannot compute the compliance, collapse and overdistension, the " +
+    "crossing PEEP and R/I. Type the ΔP (or the plateau) of each step on the Review page, Steps tab, then Rerun."
+  );
+}
+
 /** The curves of a trial, its steps by PEEP from low to high (the level of the protocol, else the measured one). */
 export function trialCurves(steps) {
   const sorted = [...steps].sort((a, b) => (a.peep_set ?? a.peep) - (b.peep_set ?? b.peep));
@@ -106,6 +119,8 @@ export function trialCurves(steps) {
     complianceUnit: inMl ? "mL/cmH2O" : "a.u./cmH2O",
     ventral: sorted.map((step) => step.share?.ventral ?? null),
     dorsal: sorted.map((step) => step.share?.dorsal ?? null),
+    right: sorted.map((step) => step.share?.right ?? null),
+    left: sorted.map((step) => step.share?.left ?? null),
     best: bestStep(sorted), // the best compliance of fastEIT, in this order
   };
 }

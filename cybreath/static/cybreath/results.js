@@ -5,7 +5,15 @@
 // the signal). Nothing is computed here: the numbers are those of fastEIT, chosen and written for reading.
 
 import { logElements } from "./log_panel.js";
-import { bestStep, summaryRows, tidalKeyNumbers, trialCurves, trialKeyNumbers, written } from "./results_rules.js";
+import {
+  bestStep,
+  missingTrialResults,
+  summaryRows,
+  tidalKeyNumbers,
+  trialCurves,
+  trialKeyNumbers,
+  written,
+} from "./results_rules.js";
 import { barSummary } from "./review_rules.js";
 import { BLUES, COLOURS, FONT } from "./timeline.js";
 
@@ -17,7 +25,11 @@ const OK = getComputedStyle(document.documentElement).getPropertyValue("--ok").t
 // The sections of fastEIT's page "Clinical indices" that define the numbers of each kind of phase.
 const DOCS = { tidal: "#3-tidal-recordings", peep_trial: "#4-peep-trials" };
 
-const state = { phases: [], phase: null };
+const state = {
+  phases: [],
+  phase: null,
+  split: "ventral dorsal", // the halves of the lung in the chart of the shares by step: or "right left"
+};
 
 const element = (tag, text = "", className = "") => {
   const el = document.createElement(tag);
@@ -64,6 +76,16 @@ function renderKeyNumbers() {
     $("key-numbers").replaceChildren(element("p", text, "note-small"));
     return;
   }
+  // A trial without a driving pressure: why it has no results, what to do, and fastEIT's own warnings.
+  const missing = phase.type === "peep_trial" ? missingTrialResults(phase) : null;
+  if (missing) {
+    const warnings = element("ul", "", "phase-warnings");
+    for (const line of phase.log.filter((l) => l.level === "warning" && l.layer !== "preprocessing")) {
+      warnings.append(element("li", line.message));
+    }
+    $("key-numbers").replaceChildren(element("p", missing, "warning"), element("h3", "What fastEIT says"), warnings);
+    return;
+  }
   const numbers = phase.type === "tidal" ? tidalKeyNumbers(phase) : trialKeyNumbers(phase);
   const cards = numbers.map(({ name, value, unit, how }) => {
     const card = element("div", "", "card");
@@ -104,6 +126,10 @@ function chartBoxes(n) {
 
 function trialCharts(phase) {
   const curves = trialCurves(phase.steps);
+  if (missingTrialResults(phase)) {
+    shareChart(chartBoxes(1)[0], curves); // no compliance: only the shares, which need no pressure
+    return;
+  }
   const [collapseBox, complianceBox, shareBox] = chartBoxes(3);
 
   // Collapse and overdistension, with the crossing PEEP of fastEIT as a dotted line.
@@ -150,16 +176,35 @@ function trialCharts(phase) {
     CONFIG,
   );
 
-  // The shares of fastEIT (0-1) as whole percentages, one bar per PEEP level.
+  shareChart(shareBox, curves);
+}
+
+// The shares of fastEIT (0-1) by step, as whole percentages, one bar per PEEP level: ventral / dorsal or right / left,
+// with two small buttons to switch.
+function shareChart(box, curves) {
+  const [first, second] = state.split.split(" ");
   const pct = (values) => values.map((v) => (v === null ? null : Math.round(v * 100)));
   const levels = curves.peep.map(String);
+  const switcher = element("div", "", "chart-switch");
+  for (const [split, label] of [["ventral dorsal", "ventral / dorsal"], ["right left", "right / left"]]) {
+    const button = element("button", label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(split === state.split));
+    button.addEventListener("click", () => {
+      state.split = split;
+      shareChart(box, curves);
+    });
+    switcher.append(button);
+  }
+  const plot = element("div");
+  box.replaceChildren(switcher, plot);
   Plotly.newPlot(
-    shareBox,
+    plot,
     [
-      { x: levels, y: pct(curves.dorsal), name: "dorsal", type: "bar", marker: { color: BLUES[6][1] } },
-      { x: levels, y: pct(curves.ventral), name: "ventral", type: "bar", marker: { color: BLUES[3][1] } },
+      { x: levels, y: pct(curves[second]), name: second, type: "bar", marker: { color: BLUES[6][1] } },
+      { x: levels, y: pct(curves[first]), name: first, type: "bar", marker: { color: BLUES[3][1] } },
     ],
-    layout("Ventilation ventral / dorsal", "PEEP (cmH2O)", "%", { barmode: "stack" }),
+    layout(`Ventilation ${first} / ${second}`, "PEEP (cmH2O)", "%", { barmode: "stack" }),
     CONFIG,
   );
 }
@@ -292,8 +337,9 @@ function renderPhaseTab() {
     written(s.compliance_ml_pct_of_best ?? s.compliance_pct_of_best, 0),
     written(s.collapse, 0), written(s.overdistension, 0), written(s.d_eeli_tiv_vs_previous, 2),
   ]);
+  const steps = table(headers, rows, (i) => (i === best ? "best" : ""));
   const note = element("p", "The step with the best compliance (fastEIT's) in green.", "note-small");
-  $("phase-tab").replaceChildren(table(headers, rows, (i) => (i === best ? "best" : "")), note);
+  $("phase-tab").replaceChildren(...(best === null ? [steps] : [steps, note])); // no compliance: no best step
 }
 
 function render() {

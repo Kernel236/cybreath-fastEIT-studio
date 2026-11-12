@@ -5,6 +5,7 @@ import test from "node:test";
 
 import {
   bestStep,
+  missingTrialResults,
   summaryRows,
   tidalKeyNumbers,
   trialCurves,
@@ -46,9 +47,9 @@ test("tidalKeyNumbers: a value fastEIT does not have is a dash, never a number m
 });
 
 const STEPS = [
-  { step: 0, peep_set: 12, peep: 12.2, compliance_ml: 41, compliance_ml_pct_of_best: 93, collapse: 0, overdistension: 4, share: { ventral: 0.5, dorsal: 0.5 } },
-  { step: 1, peep_set: 10, peep: 10.1, compliance_ml: 44, compliance_ml_pct_of_best: 100, collapse: 2, overdistension: 1, share: { ventral: 0.46, dorsal: 0.54 } },
-  { step: 2, peep_set: 8, peep: 8.0, compliance_ml: 39, compliance_ml_pct_of_best: 89, collapse: 9, overdistension: 0, share: { ventral: 0.43, dorsal: 0.57 } },
+  { step: 0, peep_set: 12, peep: 12.2, compliance_ml: 41, compliance_ml_pct_of_best: 93, collapse: 0, overdistension: 4, share: { ventral: 0.5, dorsal: 0.5, right: 0.52, left: 0.48 } },
+  { step: 1, peep_set: 10, peep: 10.1, compliance_ml: 44, compliance_ml_pct_of_best: 100, collapse: 2, overdistension: 1, share: { ventral: 0.46, dorsal: 0.54, right: 0.51, left: 0.49 } },
+  { step: 2, peep_set: 8, peep: 8.0, compliance_ml: 39, compliance_ml_pct_of_best: 89, collapse: 9, overdistension: 0, share: { ventral: 0.43, dorsal: 0.57, right: 0.5, left: 0.5 } },
 ];
 const TRIAL = {
   type: "peep_trial",
@@ -80,6 +81,8 @@ test("trialCurves: the steps by PEEP, from low to high, with what fastEIT gives"
   assert.deepEqual(curves.compliance, [39, 44, 41]);
   assert.equal(curves.complianceUnit, "mL/cmH2O");
   assert.deepEqual(curves.dorsal, [0.57, 0.54, 0.5]);
+  assert.deepEqual(curves.right, [0.5, 0.51, 0.52]); // the other half of the lung, to switch the chart
+  assert.deepEqual(curves.left, [0.5, 0.49, 0.48]);
   assert.equal(curves.best, 1); // the step at PEEP 10, in the order of the curves
 });
 
@@ -103,4 +106,14 @@ test("summaryRows: an index without any value (no pressure, no Vt) is left out; 
   const rows = summaryRows(summary);
   assert.deepEqual(rows.map((r) => r.feature), ["tiv"]);
   assert.equal(rows[0].quartiles, "-");
+});
+
+test("missingTrialResults: why a trial has no compliance, and what to do", () => {
+  const noPressure = { ...TRIAL, steps: STEPS.map((s) => ({ ...s, compliance: null, compliance_ml: null, driving_pressure: null })) };
+  assert.equal(
+    missingTrialResults(noPressure),
+    "No step has a driving pressure, so fastEIT cannot compute the compliance, collapse and overdistension, the " +
+      "crossing PEEP and R/I. Type the ΔP (or the plateau) of each step on the Review page, Steps tab, then Rerun.",
+  );
+  assert.equal(missingTrialResults({ ...TRIAL, steps: STEPS.map((s) => ({ ...s, driving_pressure: 12 })) }), null);
 });

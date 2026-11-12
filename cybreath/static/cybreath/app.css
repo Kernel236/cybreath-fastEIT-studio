@@ -483,6 +483,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .export-warnings ul { margin: 0; padding-left: 1.2rem; font-size: 0.88rem; color: var(--warn-ink); }
 .approved-line { color: var(--ok-ink); font-weight: 600; }
 .approval-problem { color: var(--danger); font-size: 0.9rem; max-width: 32rem; }
+.key-panel .warning { font-size: 0.9rem; }
+.key-panel h3 { font-family: var(--sans); font-size: 0.85rem; color: var(--muted); margin: 0.75rem 0 0.25rem; }
+.phase-warnings { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--warn-ink); display: grid; gap: 0.2rem; }
+.chart-switch { display: flex; gap: 0.3rem; justify-content: flex-end; margin-bottom: -0.25rem; }
+.chart-switch button { font: inherit; font-size: 0.8rem; padding: 0.1rem 0.55rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+.chart-switch button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); color: var(--ink); font-weight: 600; }
 .button.approve { background: var(--ok); border-color: var(--ok); }
 .button.approve:hover { background: var(--ok-ink); border-color: var(--ok-ink); }
 .process-bar form { margin: 0; }
