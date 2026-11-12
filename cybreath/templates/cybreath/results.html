@@ -1,0 +1,106 @@
+{% extends "cybreath/base.html" %}
+{% load static cybreath_extras %}
+
+{% block title %}Results {{ recording.filename }} - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap wide segment-page results-page">
+  <a class="back-link" href="{{ back }}">Back to {% if recording.study %}{{ recording.study.name }}{% else %}the unassigned files{% endif %}</a>
+
+  <ol class="workflow" aria-label="The steps of a recording">
+    <li><a href="{% url 'cybreath:segment' recording.pk %}">1 Segment ✓</a></li>
+    <li><a href="{% url 'cybreath:review' recording.pk %}">2 Review the breaths ✓</a></li>
+    <li aria-current="step">3 Results</li>
+  </ol>
+
+  {% include "cybreath/recording_header.html" %}
+
+  <div id="phase-tabs" class="phase-tabs" aria-label="The phases"></div>
+
+  <div class="results-top">
+    <section class="panel key-panel" aria-labelledby="key-title">
+      <h2 id="key-title" class="panel-title">Results</h2>
+      <div id="key-numbers" class="key-numbers"></div>
+      <p class="note-small">The numbers of fastEIT {{ analysis.fasteit_version }}: a name links to
+        <a href="{{ fasteit_docs }}features/">how fastEIT computes it</a>.</p>
+    </section>
+
+    <section class="panel results-panel">
+      <h2 class="panel-title">The phase</h2>
+      <div id="charts" class="charts"></div>
+
+      <div id="panel-tabs" class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-phase" aria-controls="phase-tab" aria-selected="true">Summary</button>
+        <button type="button" role="tab" id="tab-tables" aria-controls="tables-tab" aria-selected="false">Tables to export</button>
+        <button type="button" role="tab" id="tab-log" aria-controls="log-tab" aria-selected="false">Log</button>
+      </div>
+      <div id="phase-tab" role="tabpanel" aria-labelledby="tab-phase"></div>
+
+      {# The tables to export, drawn here by the server: exactly what the downloads will write (cybreath.export). #}
+      <div id="tables-tab" role="tabpanel" aria-labelledby="tab-tables" hidden>
+        {% if tables %}
+          <p class="note-small">What the download writes for this recording, and the export of the study for it: the
+            tables of fastEIT, one row per phase, per breath used, per step.</p>
+          <div class="table-chips">
+            {% for table in tables %}
+              <button type="button" data-table="{{ table.name }}" aria-pressed="{{ forloop.first|yesno:'true,false' }}">
+                {{ table.name }}.csv · {{ table.rows|length }} row{{ table.rows|length|pluralize }}
+              </button>
+            {% endfor %}
+          </div>
+          {% for table in tables %}
+            <div class="export-table" data-table="{{ table.name }}"{% if not forloop.first %} hidden{% endif %}>
+              <div class="table-scroll">
+                <table>
+                  <thead><tr>{% for column in table.header %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+                  <tbody>
+                    {% for row in table.rows %}
+                      <tr>{% for value, column in row %}<td{% if value == "" %} class="empty"{% endif %}>{{ value|cell:column }}</td>{% endfor %}</tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              {% if table.empty %}
+                <p class="empty-note"><span class="empty-swatch"></span>Empty cells (no value):
+                  {% for column, n in table.empty.items %}{{ column }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}.</p>
+              {% endif %}
+            </div>
+          {% endfor %}
+          {% if warnings %}
+            <div class="export-warnings">
+              <h3>The warnings of fastEIT</h3>
+              <ul>{% for message in warnings %}<li>{{ message }}</li>{% endfor %}</ul>
+            </div>
+          {% endif %}
+        {% else %}
+          <p class="note-small">Nothing to export: fastEIT analysed no phase of this recording.</p>
+        {% endif %}
+      </div>
+
+      <div id="log-tab" role="tabpanel" aria-labelledby="tab-log" hidden></div>
+    </section>
+  </div>
+</div>
+
+<div id="process-bar" class="process-bar">
+  <div class="wrap wide">
+    <p id="process-summary"></p>
+    <div class="bar-actions">
+      {% if recording.status == "approved" %}
+        <span class="approved-line">✓ Approved by {{ analysis.approved_by }} · {{ analysis.approved_at|date:"j M Y, H:i" }} · fastEIT {{ analysis.fasteit_version }}</span>
+        <form method="post" action="{% url 'cybreath:withdraw_approval' recording.pk %}">
+          {% csrf_token %}<button type="submit" class="button quiet">Withdraw the approval</button>
+        </form>
+      {% else %}
+        <form method="post" action="{% url 'cybreath:approve' recording.pk %}">
+          {% csrf_token %}<button type="submit" class="button approve">Approve ✓</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{{ page_data|json_script:"results-data" }}
+<script src="{% static 'cybreath/plotly-3.0.1.min.js' %}"></script>
+<script type="module" src="{% static 'cybreath/results.js' %}"></script>
+{% endblock %}
