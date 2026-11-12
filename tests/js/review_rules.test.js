@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  barSummary,
   blockFromTimes,
   blockLimits,
   blockTimes,
@@ -239,4 +240,14 @@ test("workOver: what the review page does when a work ends", () => {
     text: "Not processed: open the Segment page.",
     kind: "problem",
   });
+});
+
+test("barSummary: one part per phase and the warnings of fastEIT, once each", () => {
+  const warning = { layer: "preprocessing", level: "warning", message: "No heart rate given." };
+  const phases = [
+    { name: "baseline", type: "tidal", status: "done", n_used: 5, steps: [], log: [warning] },
+    { name: "trial", type: "peep_trial", status: "done", n_used: 18, steps: [{}, {}, {}, {}], log: [warning] },
+    { name: "after", type: "peep_trial", status: "needs_steps", n_used: null, steps: [], log: [] },
+  ];
+  assert.equal(barSummary(phases), "baseline: 5 breaths used · trial: 4 steps, 18 used · after: needs steps · 1 warning");
 });

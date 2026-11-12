@@ -6,8 +6,10 @@
 // The changes (breaths to exclude, PEEP steps placed by hand) stay in the page until Rerun, which sends them all
 // with one request (views.apply_review): saved and processed, or nothing.
 
+import { logElements } from "./log_panel.js";
 import { follow, startWork } from "./process_bar.js";
 import {
+  barSummary,
   blockFromTimes,
   blockLimits,
   blockTimes,
@@ -15,7 +17,6 @@ import {
   breathIndexAt,
   fastEITBlocks,
   imageShares,
-  logSummary,
   markCounts,
   markText,
   moveBlock,
@@ -565,47 +566,18 @@ function renderSteps() {
   $("steps-tab").replaceChildren(...parts);
 }
 
-const LEVEL_SIGNS = { ok: "✓", info: "·", warning: "⚠" };
 // A trial without steps whose analysis has no breaths: made before the app kept them (or by a worker still running
 // an older version of the app). Rerun keeps them.
 const NO_BREATHS = "This analysis has no breaths for this trial: Rerun to see them and place its steps.";
 
 function renderLog() {
-  const log = state.phase.log;
-  if (!log.length) {
-    $("log-tab").replaceChildren(element("p", "No log: fastEIT did not analyse this phase.", "note-small"));
-    return;
-  }
-  const parts = [element("p", logSummary(log), "log-summary")];
-  const layers = new Map(); // the lines of each step of fastEIT, in their order
-  for (const line of log) layers.set(line.layer, [...(layers.get(line.layer) ?? []), line]);
-  for (const [layer, lines] of layers) {
-    const list = element("ul", "", "log-list");
-    for (const line of lines) {
-      const item = element("li", "", `log-${line.level}`);
-      item.append(element("span", LEVEL_SIGNS[line.level] ?? "·", "log-sign"), element("span", line.message));
-      list.append(item);
-    }
-    parts.push(element("h3", layer.replaceAll("_", " ")), list);
-  }
-  $("log-tab").replaceChildren(...parts);
+  $("log-tab").replaceChildren(...logElements(state.phase.log));
 }
 
 // The bar: one line for every phase, the warnings of fastEIT, and Rerun.
 function renderBar() {
-  const phases = state.review.phases.map((phase) => {
-    if (phase.status === "needs_steps") return `${phase.name}: needs steps`;
-    if (phase.status !== "done") return `${phase.name}: not analysed`;
-    if (phase.type === "peep_trial") return `${phase.name}: ${phase.steps.length} steps, ${phase.n_used} used`;
-    return `${phase.name}: ${phase.n_used} breaths used`;
-  });
-  // The log of the preprocessing is in every phase: a warning counts once.
-  const warnings = new Set(
-    state.review.phases.flatMap((phase) => phase.log.filter((l) => l.level === "warning").map((l) => `${l.layer} ${l.message}`)),
-  ).size;
-  if (warnings) phases.push(plural(warnings, "warning"));
   const pending = pendingText(state.pending.length, state.stepsChanged);
-  $("process-summary").textContent = phases.join(" · ");
+  $("process-summary").textContent = barSummary(state.review.phases);
   $("pending-changes").textContent = pending ? `Not applied yet: ${pending}` : "";
   $("discard-button").hidden = !pending;
   $("rerun-button").textContent = pending ? "Rerun with the changes ↻" : "Rerun ↻";

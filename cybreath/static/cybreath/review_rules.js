@@ -232,3 +232,21 @@ export function pendingText(exclusions, stepsChanged) {
   if (stepsChanged) parts.push("steps changed");
   return parts.join(" · ");
 }
+
+/**
+ * The bar of the Review and Results pages: one part per phase ("baseline: 5 breaths used", "trial: 4 steps, 18
+ * used", "after: needs steps") and the warnings of fastEIT, each once (the log of the preprocessing is in every phase).
+ */
+export function barSummary(phases) {
+  const parts = phases.map((phase) => {
+    if (phase.status === "needs_steps") return `${phase.name}: needs steps`;
+    if (phase.status !== "done") return `${phase.name}: not analysed`;
+    if (phase.type === "peep_trial") return `${phase.name}: ${phase.steps.length} steps, ${phase.n_used} used`;
+    return `${phase.name}: ${phase.n_used} breaths used`;
+  });
+  const warnings = new Set(
+    phases.flatMap((phase) => phase.log.filter((l) => l.level === "warning").map((l) => `${l.layer} ${l.message}`)),
+  ).size;
+  if (warnings) parts.push(plural(warnings, "warning"));
+  return parts.join(" · ");
+}

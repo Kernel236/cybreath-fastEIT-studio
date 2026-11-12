@@ -451,6 +451,45 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .pending-changes { color: var(--warn-ink); font-size: 0.9rem; }
 .pending-changes:empty { display: none; }
 
+/* The Results page: the numbers of fastEIT for each phase, the tables to export, Approve. */
+
+.results-top { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 1rem; margin-top: 0.25rem; }
+.key-numbers { display: grid; gap: 0.6rem; }
+.key-numbers .card { border: 1px solid var(--rule); border-radius: 6px; padding: 0.5rem 0.7rem; }
+.key-numbers .name { display: block; font-size: 0.85rem; color: var(--muted); text-decoration: none; }
+.key-numbers .name:hover { color: var(--used-dark); text-decoration: underline; }
+.key-numbers .value { font-family: var(--serif); font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.key-numbers .value small { font-family: var(--sans); font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+.key-numbers .how { font-size: 0.8rem; color: var(--muted); }
+.key-numbers .problem, .results-panel .problem { color: var(--danger); }
+.charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; }
+.chart { min-height: 15rem; }
+.results-table { width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+.results-table th, .results-table td { text-align: right; padding: 0.28rem 0.5rem; border-bottom: 1px solid var(--rule); }
+.results-table th:first-child, .results-table td:first-child { text-align: left; }
+.results-table th { color: var(--muted); font-weight: 600; }
+.results-table tr.best td { background: #e5f4ea; }
+.table-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0; }
+.table-chips button { font: inherit; font-size: 0.9rem; padding: 0.2rem 0.75rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.table-chips button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); font-weight: 600; }
+.table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; }
+.export-table table { border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.export-table th, .export-table td { padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
+.export-table th { position: sticky; top: 0; background: var(--wash); color: var(--muted); font-weight: 600; }
+.export-table td.empty { background: var(--warn-wash); }
+.empty-note { font-size: 0.88rem; color: var(--muted); display: flex; align-items: flex-start; gap: 0.5rem; }
+.empty-swatch { width: 1rem; height: 1rem; flex: none; border: 1px solid var(--rule); background: var(--warn-wash); margin-top: 0.15rem; }
+.export-warnings h3 { font-family: var(--sans); font-size: 0.85rem; color: var(--muted); margin: 0.75rem 0 0.25rem; }
+.export-warnings ul { margin: 0; padding-left: 1.2rem; font-size: 0.88rem; color: var(--warn-ink); }
+.approved-line { color: var(--ok-ink); font-weight: 600; }
+.button.approve { background: var(--ok); border-color: var(--ok); }
+.button.approve:hover { background: var(--ok-ink); border-color: var(--ok-ink); }
+.process-bar form { margin: 0; }
+
+@media (max-width: 900px) {
+  .results-top, .charts { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Footer */
 
 .footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: 0.9rem; }
