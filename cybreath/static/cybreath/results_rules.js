@@ -38,6 +38,8 @@ export function tidalKeyNumbers(phase) {
   const vt = find(s, "tidal_volume_used");
   const dp = find(s, "driving_pressure");
   const source = phase.breaths.find((b) => b.mark === "used")?.tidal_volume_source;
+  const ventral = written(find(s, "share", "ventral").median, 0, true);
+  const dorsal = written(find(s, "share", "dorsal").median, 0, true);
   const gi = find(s, "gi");
   return [
     { name: "Tidal volume", value: written(vt.median, 0), unit: "mL", how: VT_SOURCES[source] ?? "no tidal volume" },
@@ -49,11 +51,16 @@ export function tidalKeyNumbers(phase) {
     },
     {
       name: "Ventilation ventral / dorsal",
-      value: `${written(find(s, "share", "ventral").median, 0, true)} / ${written(find(s, "share", "dorsal").median, 0, true)}`,
+      value: `${ventral} / ${dorsal}`,
       unit: "%",
       how: `centre of ventilation ${written(find(s, "cov_vd").median, 0, true)} % (ventral → dorsal)`,
     },
-    { name: "Global inhomogeneity (GI)", value: written(gi.median, 2), unit: "", how: `Q1 - Q3: ${written(gi.q1, 2)} - ${written(gi.q3, 2)}` },
+    {
+      name: "Global inhomogeneity (GI)",
+      value: written(gi.median, 2),
+      unit: "",
+      how: `Q1 - Q3: ${written(gi.q1, 2)} - ${written(gi.q3, 2)}`,
+    },
   ];
 }
 
@@ -121,7 +128,9 @@ export function summaryRows(summary) {
         unit,
         median: written(whole.median, digits, percent),
         quartiles,
-        regions: Object.fromEntries(REGIONS.map((region) => [region, written(find(summary, feature, region).median, digits, percent)])),
+        regions: Object.fromEntries(
+          REGIONS.map((region) => [region, written(find(summary, feature, region).median, digits, percent)]),
+        ),
       };
     });
 }

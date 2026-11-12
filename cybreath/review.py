@@ -10,16 +10,16 @@ import io
 
 # The halves of the lung in the tables of fastEIT (columns share__ventral, ...).
 HALVES = ["ventral", "dorsal", "right", "left"]
-# The results of a PEEP trial, in the row of its phase in the table recordings of fastEIT: name for the page -> column.
-TRIAL_RESULTS = {
-    "crossing_peep": "crossing_peep__global",
-    "best_peep_compliance": "best_peep_compliance__global",
-    "best_peep_compliance_ml": "best_peep_compliance_ml__global",
-    "ri": "ri__global",
-    "ri_peep_high": "ri_peep_high__global",
-    "ri_peep_low": "ri_peep_low__global",
-    "recruited_volume_ml": "recruited_volume_ml__global",
-}
+# The results of a PEEP trial, in the row of its phase in the table recordings of fastEIT (the columns name__global).
+TRIAL_RESULTS = [
+    "crossing_peep",
+    "best_peep_compliance",
+    "best_peep_compliance_ml",
+    "ri",
+    "ri_peep_high",
+    "ri_peep_low",
+    "recruited_volume_ml",
+]
 # The indices of a step the Results page shows, as fastEIT names them in its table steps.
 STEP_INDICES = [
     "compliance",
@@ -43,9 +43,9 @@ def review_data(analysis, signal=True):
         {"fasteit_version", "signal" (one value per image, or None for an analysis made before the review page),
         "image" (or None), "phases": [the phase as Process saved it, with "breaths", "steps", "log", "summary" (a
         tidal phase: fastEIT's medians and quartiles, None before lesson 10b) and "results" (a PEEP trial: its row of
-        the table recordings, see TRIAL_RESULTS)]}. A phase
-        fastEIT could not analyse ("needs_steps", "failed") has no tables: no steps or log, only its message; a trial
-        that needs its steps still has its breaths (those of the preprocessing, saved by Process as breaths_csv).
+        the table recordings, see TRIAL_RESULTS)]}. A phase fastEIT could not analyse ("needs_steps", "failed") has no
+        tables: no steps or log, only its message; a trial that needs its steps still has its breaths (those of the
+        preprocessing, saved by Process as breaths_csv).
     """
     tables = {}
     for table in analysis.tables.all():
@@ -79,7 +79,9 @@ def review_data(analysis, signal=True):
 def _trial_results(text):
     """The results of a PEEP trial from the row of its phase in the table recordings; None without the table."""
     rows = _rows(text)
-    return {name: _number(rows[0].get(column)) for name, column in TRIAL_RESULTS.items()} if rows else None
+    if not rows:
+        return None
+    return {name: _number(rows[0].get(f"{name}__global")) for name in TRIAL_RESULTS}
 
 
 def breath_mark(row):

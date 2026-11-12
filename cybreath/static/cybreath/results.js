@@ -54,9 +54,14 @@ function renderKeyNumbers() {
   const phase = state.phase;
   const kind = phase.type === "tidal" ? "Tidal" : "PEEP trial";
   $("key-title").textContent = `${kind} · ${phase.name}`;
-  if (phase.status !== "done" || (phase.type === "peep_trial" && !phase.results) || (phase.type === "tidal" && !phase.summary)) {
-    const old = phase.status === "done" ? [element("p", "Processed before this page: Rerun from the Review page to see its results.", "note-small")] : [];
-    $("key-numbers").replaceChildren(...(phase.status === "done" ? old : notAnalysed(phase)));
+  if (phase.status !== "done") {
+    $("key-numbers").replaceChildren(...notAnalysed(phase));
+    return;
+  }
+  // Processed before this page: the analysis has no summary (tidal) or no results (PEEP trial).
+  if ((phase.type === "peep_trial" && !phase.results) || (phase.type === "tidal" && !phase.summary)) {
+    const text = "Processed before this page: Rerun from the Review page to see its results.";
+    $("key-numbers").replaceChildren(element("p", text, "note-small"));
     return;
   }
   const numbers = phase.type === "tidal" ? tidalKeyNumbers(phase) : trialKeyNumbers(phase);
@@ -98,35 +103,61 @@ function chartBoxes(n) {
 }
 
 function trialCharts(phase) {
-  const c = trialCurves(phase.steps);
-  const [a, b, d] = chartBoxes(3);
+  const curves = trialCurves(phase.steps);
+  const [collapseBox, complianceBox, shareBox] = chartBoxes(3);
+
+  // Collapse and overdistension, with the crossing PEEP of fastEIT as a dotted line.
   const crossing = phase.results?.crossing_peep;
-  const marker = (color, symbol = "circle") => ({ color, size: 7, symbol });
+  const crossingLine = {
+    type: "line", xref: "x", yref: "paper", x0: crossing, x1: crossing, y0: 0, y1: 1,
+    line: { color: COLOURS.ink, dash: "dot", width: 1.5 },
+  };
+  const crossingNote = {
+    x: crossing, y: 1, xref: "x", yref: "paper", xanchor: "left", yanchor: "top", xshift: 4, showarrow: false,
+    text: `crossing ${written(crossing)}`, font: { size: 10 },
+  };
   Plotly.newPlot(
-    a,
+    collapseBox,
     [
-      { x: c.peep, y: c.collapse, name: "collapse", mode: "lines+markers", line: { color: COLOURS.tidal }, marker: marker(COLOURS.tidal) },
-      { x: c.peep, y: c.overdistension, name: "overdistension", mode: "lines+markers", line: { color: COLOURS.peep_trial }, marker: marker(COLOURS.peep_trial) },
+      {
+        x: curves.peep, y: curves.collapse, name: "collapse", mode: "lines+markers",
+        line: { color: COLOURS.tidal }, marker: { color: COLOURS.tidal, size: 7 },
+      },
+      {
+        x: curves.peep, y: curves.overdistension, name: "overdistension", mode: "lines+markers",
+        line: { color: COLOURS.peep_trial }, marker: { color: COLOURS.peep_trial, size: 7 },
+      },
     ],
     layout("Collapse and overdistension", "PEEP (cmH2O)", "%", {
-      shapes: crossing === null ? [] : [{ type: "line", xref: "x", yref: "paper", x0: crossing, x1: crossing, y0: 0, y1: 1, line: { color: COLOURS.ink, dash: "dot", width: 1.5 } }],
-      annotations: crossing === null ? [] : [{ x: crossing, y: 1, xref: "x", yref: "paper", xanchor: "left", yanchor: "top", xshift: 4, showarrow: false, text: `crossing ${written(crossing)}`, font: { size: 10 } }],
+      shapes: crossing === null ? [] : [crossingLine],
+      annotations: crossing === null ? [] : [crossingNote],
     }),
     CONFIG,
   );
-  const colours = c.compliance.map((_, i) => (i === c.best ? OK : COLOURS.ink));
+
+  // Compliance step by step: the best step of fastEIT bigger and green.
+  const colours = curves.compliance.map((_, i) => (i === curves.best ? OK : COLOURS.ink));
+  const sizes = curves.compliance.map((_, i) => (i === curves.best ? 11 : 7));
   Plotly.newPlot(
-    b,
-    [{ x: c.peep, y: c.compliance, name: "each step (median of its breaths)", mode: "lines+markers", line: { color: COLOURS.ink }, marker: { color: colours, size: c.compliance.map((_, i) => (i === c.best ? 11 : 7)) } }],
-    layout("Compliance", "PEEP (cmH2O)", c.complianceUnit),
+    complianceBox,
+    [
+      {
+        x: curves.peep, y: curves.compliance, name: "each step (median of its breaths)", mode: "lines+markers",
+        line: { color: COLOURS.ink }, marker: { color: colours, size: sizes },
+      },
+    ],
+    layout("Compliance", "PEEP (cmH2O)", curves.complianceUnit),
     CONFIG,
   );
+
+  // The shares of fastEIT (0-1) as whole percentages, one bar per PEEP level.
   const pct = (values) => values.map((v) => (v === null ? null : Math.round(v * 100)));
+  const levels = curves.peep.map(String);
   Plotly.newPlot(
-    d,
+    shareBox,
     [
-      { x: c.peep.map(String), y: pct(c.dorsal), name: "dorsal", type: "bar", marker: { color: BLUES[6][1] } },
-      { x: c.peep.map(String), y: pct(c.ventral), name: "ventral", type: "bar", marker: { color: BLUES[3][1] } },
+      { x: levels, y: pct(curves.dorsal), name: "dorsal", type: "bar", marker: { color: BLUES[6][1] } },
+      { x: levels, y: pct(curves.ventral), name: "ventral", type: "bar", marker: { color: BLUES[3][1] } },
     ],
     layout("Ventilation ventral / dorsal", "PEEP (cmH2O)", "%", { barmode: "stack" }),
     CONFIG,
@@ -141,41 +172,66 @@ const DISTRIBUTION = [
 ];
 
 function tidalCharts(phase) {
-  const [a, b, d] = chartBoxes(3);
+  const [distributionBox, tivBox, eeliBox] = chartBoxes(3);
+
+  // The shares of fastEIT, one stacked bar per group of regions.
   const traces = [];
   for (const [group, regions] of DISTRIBUTION) {
     regions.forEach((region, k) => {
       const share = phase.shares?.[region];
       if (share === null || share === undefined) return;
       const colour = BLUES[Math.round(((k + 1) / regions.length) * 7)][1];
+      const percent = Math.round(share * 100);
       traces.push({
-        type: "bar", orientation: "h", y: [group], x: [Math.round(share * 100)], name: region,
-        marker: { color: colour }, text: [`${Math.round(share * 100)}`], textposition: "inside", hovertemplate: `${region}: %{x} %<extra></extra>`,
+        type: "bar", orientation: "h", y: [group], x: [percent], name: region, marker: { color: colour },
+        text: [String(percent)], textposition: "inside", hovertemplate: `${region}: %{x} %<extra></extra>`,
       });
     });
   }
-  const distribution = layout("Distribution of the ventilation", "%", "", { barmode: "stack", showlegend: false, yaxis: { autorange: "reversed" } });
+  const distribution = layout("Distribution of the ventilation", "%", "", {
+    barmode: "stack", showlegend: false, yaxis: { autorange: "reversed" },
+  });
   distribution.margin.l = 104; // room for the names of the groups
-  Plotly.newPlot(a, traces, distribution, CONFIG);
+  Plotly.newPlot(distributionBox, traces, distribution, CONFIG);
 
+  // TIV breath by breath, with the median of fastEIT as a dashed line.
   const used = phase.breaths.filter((breath) => breath.mark === "used");
   const flagged = phase.breaths.filter((breath) => breath.mark === "flagged");
   const tiv = phase.summary?.find((row) => row.feature === "tiv" && row.region === "global")?.median ?? null;
+  const medianLine = {
+    type: "line", xref: "paper", x0: 0, x1: 1, y0: tiv, y1: tiv, line: { color: COLOURS.ink, dash: "dash", width: 1 },
+  };
+  const medianNote = {
+    xref: "paper", x: 1, y: tiv, xanchor: "right", yanchor: "bottom", showarrow: false,
+    text: `median ${written(tiv, 2)}`, font: { size: 10 },
+  };
   Plotly.newPlot(
-    b,
+    tivBox,
     [
-      { x: used.map((x) => x.peak), y: used.map((x) => x.tiv), name: "used", mode: "markers", marker: { color: COLOURS.tidal, size: 6 } },
-      { x: flagged.map((x) => x.peak), y: flagged.map((x) => x.tiv), name: "flagged", mode: "markers", marker: { color: COLOURS.peep_trial, size: 8, symbol: "triangle-up" } },
+      {
+        x: used.map((breath) => breath.peak), y: used.map((breath) => breath.tiv), name: "used", mode: "markers",
+        marker: { color: COLOURS.tidal, size: 6 },
+      },
+      {
+        x: flagged.map((breath) => breath.peak), y: flagged.map((breath) => breath.tiv), name: "flagged",
+        mode: "markers", marker: { color: COLOURS.peep_trial, size: 8, symbol: "triangle-up" },
+      },
     ],
     layout("TIV breath by breath", "time (s)", "a.u.", {
-      shapes: tiv === null ? [] : [{ type: "line", xref: "paper", x0: 0, x1: 1, y0: tiv, y1: tiv, line: { color: COLOURS.ink, dash: "dash", width: 1 } }],
-      annotations: tiv === null ? [] : [{ xref: "paper", x: 1, y: tiv, xanchor: "right", yanchor: "bottom", showarrow: false, text: `median ${written(tiv, 2)}`, font: { size: 10 } }],
+      shapes: tiv === null ? [] : [medianLine],
+      annotations: tiv === null ? [] : [medianNote],
     }),
     CONFIG,
   );
+
   Plotly.newPlot(
-    d,
-    [{ x: used.map((x) => x.peak), y: used.map((x) => x.eeli), name: "breaths used", mode: "lines+markers", line: { color: COLOURS.ink, width: 1 }, marker: { size: 4, color: COLOURS.ink } }],
+    eeliBox,
+    [
+      {
+        x: used.map((breath) => breath.peak), y: used.map((breath) => breath.eeli), name: "breaths used",
+        mode: "lines+markers", line: { color: COLOURS.ink, width: 1 }, marker: { size: 4, color: COLOURS.ink },
+      },
+    ],
     layout("EELI breath by breath", "time (s)", "a.u. (relative)"),
     CONFIG,
   );
@@ -198,15 +254,13 @@ function table(headers, rows, rowClass = () => "") {
   const t = element("table", "", "results-table");
   const head = element("tr");
   for (const name of headers) head.append(element("th", name));
-  t.append(element("thead"));
-  t.tHead.append(head);
-  const body = element("tbody");
+  t.createTHead().append(head);
+  const body = t.createTBody();
   rows.forEach((cells, i) => {
     const tr = element("tr", "", rowClass(i));
     for (const cell of cells) tr.append(element("td", cell));
     body.append(tr);
   });
-  t.append(body);
   return t;
 }
 
@@ -218,20 +272,26 @@ function renderPhaseTab() {
     return;
   }
   if (phase.type === "tidal") {
+    const headers = ["index", "whole lung", "Q1 - Q3", "ventral", "dorsal", "right", "left"];
     const rows = summaryRows(phase.summary).map((r) => [
-      r.unit ? `${r.label} (${r.unit})` : r.label, r.median, r.quartiles, r.regions.ventral, r.regions.dorsal, r.regions.right, r.regions.left,
+      r.unit ? `${r.label} (${r.unit})` : r.label,
+      r.median, r.quartiles, r.regions.ventral, r.regions.dorsal, r.regions.right, r.regions.left,
     ]);
-    const note = element("p", `The medians of fastEIT over the ${phase.n_used} breaths used, and its regions.`, "note-small");
-    $("phase-tab").replaceChildren(table(["index", "whole lung", "Q1 - Q3", "ventral", "dorsal", "right", "left"], rows), note);
+    const text = `The medians of fastEIT over the ${phase.n_used} breaths used, and its regions.`;
+    $("phase-tab").replaceChildren(table(headers, rows), element("p", text, "note-small"));
     return;
   }
   const best = bestStep(phase.steps);
+  const headers = [
+    "step", "PEEP set", "measured", "breaths used", "ΔP", "Vt mL", "compliance mL/cmH2O", "% of best",
+    "collapse %", "overdist. %", "ΔEELI vs previous",
+  ];
   const rows = phase.steps.map((s) => [
-    String(s.step), written(s.peep_set), written(s.peep), `${s.n_analysed} / ${s.n_breaths}`, written(s.driving_pressure),
-    written(s.tidal_volume, 0), written(s.compliance_ml), written(s.compliance_ml_pct_of_best ?? s.compliance_pct_of_best, 0),
+    String(s.step), written(s.peep_set), written(s.peep), `${s.n_analysed} / ${s.n_breaths}`,
+    written(s.driving_pressure), written(s.tidal_volume, 0), written(s.compliance_ml),
+    written(s.compliance_ml_pct_of_best ?? s.compliance_pct_of_best, 0),
     written(s.collapse, 0), written(s.overdistension, 0), written(s.d_eeli_tiv_vs_previous, 2),
   ]);
-  const headers = ["step", "PEEP set", "measured", "breaths used", "ΔP", "Vt mL", "compliance mL/cmH2O", "% of best", "collapse %", "overdist. %", "ΔEELI vs previous"];
   const note = element("p", "The step with the best compliance (fastEIT's) in green.", "note-small");
   $("phase-tab").replaceChildren(table(headers, rows, (i) => (i === best ? "best" : "")), note);
 }
@@ -264,11 +324,10 @@ for (const tab of tabs) {
   });
 }
 
-for (const chip of document.querySelectorAll(".table-chips button")) {
+const chips = [...document.querySelectorAll(".table-chips button")];
+for (const chip of chips) {
   chip.addEventListener("click", () => {
-    for (const other of document.querySelectorAll(".table-chips button")) {
-      other.setAttribute("aria-pressed", String(other === chip));
-    }
+    for (const other of chips) other.setAttribute("aria-pressed", String(other === chip));
     for (const box of document.querySelectorAll(".export-table")) box.hidden = box.dataset.table !== chip.dataset.table;
   });
 }

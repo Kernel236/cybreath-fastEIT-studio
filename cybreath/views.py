@@ -415,8 +415,8 @@ def segment_page(request, pk):
 
 
 def page_context(recording):
-    """What the pages Segment and Review the breaths share: the header of the recording and the data of the timeline
-    and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
+    """What the pages Segment, Review the breaths and Results share: the header of the recording and the data of the
+    timeline and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
     minutes, seconds = divmod(round(recording.duration), 60)
     return {
         "recording": recording,
@@ -504,7 +504,7 @@ def results_page(request, pk):
         messages.info(request, "It is being processed: the results come when the work is over.")
         return redirect("cybreath:review", pk=recording.pk)
     context = page_context(recording)
-    context["page_data"]["urls"] |= {"data": reverse("cybreath:results_data", args=[recording.pk])}
+    context["page_data"]["urls"]["data"] = reverse("cybreath:results_data", args=[recording.pk])
     context["page_data"]["docs"] = f"{FASTEIT_DOCS}features/"  # where fastEIT defines its indices
     context["fasteit_docs"] = FASTEIT_DOCS
     context["analysis"] = analysis
@@ -518,7 +518,7 @@ def export_view(analysis):
     "empty" (how many empty cells in each column that has some)}]."""
     tables = []
     for name, text in export_tables(analysis).items():
-        header, *rows = list(csv.reader(io.StringIO(text)))
+        header, *rows = csv.reader(io.StringIO(text))
         empty = {column: sum(row[i] == "" for row in rows) for i, column in enumerate(header)}
         tables.append(
             {

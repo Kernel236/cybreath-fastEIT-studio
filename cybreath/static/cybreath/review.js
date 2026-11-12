@@ -229,7 +229,10 @@ function drawImage(breathMap = null) {
     contours: { start: 0.5, end: 0.5, size: 1, coloring: "none" }, line: { width: 1.5, ...line },
   });
   const traces = [
-    { type: "heatmap", z: breathMap ?? image.tiv_map, colorscale: BLUES, showscale: false, hovertemplate: "%{z:.3f}<extra></extra>" },
+    {
+      type: "heatmap", z: breathMap ?? image.tiv_map, colorscale: BLUES, showscale: false,
+      hovertemplate: "%{z:.3f}<extra></extra>",
+    },
     outline(lung, { color: COLOURS.ink, width: 1 }),
   ];
   for (const box of document.querySelectorAll("#regions input")) {
@@ -304,7 +307,8 @@ async function showBreathImage(breath) {
   imageRequest = new AbortController();
   let answer = null;
   try {
-    const response = await fetch(data.urls.breath_image.replace(/\/0\/image\/$/, `/${breath.id}/image/`), { signal: imageRequest.signal });
+    const url = data.urls.breath_image.replace(/\/0\/image\/$/, `/${breath.id}/image/`);
+    const response = await fetch(url, { signal: imageRequest.signal });
     if (response.ok) answer = await response.json();
   } catch {
     return; // a newer choice, or no connection: the image stays
@@ -800,7 +804,9 @@ function releaseBand() {
   changed();
 }
 
-for (const box of document.querySelectorAll("#regions input")) box.addEventListener("change", () => showBreathImage(state.breath));
+for (const box of document.querySelectorAll("#regions input")) {
+  box.addEventListener("change", () => showBreathImage(state.breath));
+}
 $("rerun-button").addEventListener("click", rerun);
 
 function fail(text) {

@@ -347,10 +347,18 @@ def _summary(features):
     whole lung) the median and the quartiles over the breaths used, and how many have a value. The exported tables do
     not have it (they are breath by breath): the Results page shows it."""
     table = features.summary
-    numbers = {name: json_values(table[name]) for name in ("median", "q1", "q3")}
+    rows = zip(
+        table["feature"],
+        table["region"],
+        json_values(table["median"]),
+        json_values(table["q1"]),
+        json_values(table["q3"]),
+        table["n_breaths"],
+        strict=True,
+    )
     return [
-        {"feature": feature, "region": region, **{name: numbers[name][i] for name in numbers}, "n_breaths": int(n)}
-        for i, (feature, region, n) in enumerate(zip(table.feature, table.region, table.n_breaths, strict=True))
+        {"feature": feature, "region": region, "median": median, "q1": q1, "q3": q3, "n_breaths": int(n)}
+        for feature, region, median, q1, q3, n in rows
     ]
 
 
