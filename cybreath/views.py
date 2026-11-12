@@ -17,6 +17,7 @@ from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
+from django.utils.dateparse import parse_datetime
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
@@ -508,6 +509,7 @@ def results_page(request, pk):
     context["page_data"]["docs"] = f"{FASTEIT_DOCS}features/"  # where fastEIT defines its indices
     context["fasteit_docs"] = FASTEIT_DOCS
     context["analysis"] = analysis
+    context["approval_problem"] = recording.approval_problem()
     context["tables"] = export_view(analysis)
     context["warnings"] = log_warnings(analysis)
     return render(request, "cybreath/results.html", context)
@@ -553,8 +555,14 @@ def approve_recording(request, pk):
     """Approve ✓ on the Results page: a form, then back to the page with a message (Post / Redirect / Get). Any member.
     Only a recording "To review" is approved (Recording.approve)."""
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
-    if recording.approve(request.user):
+    seen = parse_datetime(request.POST.get("processed_at", ""))  # the ticket: the analysis the page showed
+    problem = recording.approval_problem()
+    if problem:
+        messages.error(request, f"Not approved: {problem[0].lower()}{problem[1:]}")
+    elif recording.approve(request.user, seen):
         messages.success(request, "Approved: these are now the results of the study.")
+    elif recording.status == Recording.Status.TO_REVIEW:
+        messages.error(request, "Not approved: the results changed since this page was opened (reload the page).")
     else:
         messages.error(request, "Not approved: the recording is not to review any more (reload the page).")
     return redirect("cybreath:results", pk=recording.pk)

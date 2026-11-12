@@ -482,6 +482,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .export-warnings h3 { font-family: var(--sans); font-size: 0.85rem; color: var(--muted); margin: 0.75rem 0 0.25rem; }
 .export-warnings ul { margin: 0; padding-left: 1.2rem; font-size: 0.88rem; color: var(--warn-ink); }
 .approved-line { color: var(--ok-ink); font-weight: 600; }
+.approval-problem { color: var(--danger); font-size: 0.9rem; max-width: 32rem; }
 .button.approve { background: var(--ok); border-color: var(--ok); }
 .button.approve:hover { background: var(--ok-ink); border-color: var(--ok-ink); }
 .process-bar form { margin: 0; }

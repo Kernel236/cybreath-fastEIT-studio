@@ -92,8 +92,12 @@
           {% csrf_token %}<button type="submit" class="button quiet">Withdraw the approval</button>
         </form>
       {% else %}
+        {% if approval_problem %}<span class="approval-problem">{{ approval_problem }}</span>{% endif %}
         <form method="post" action="{% url 'cybreath:approve' recording.pk %}">
-          {% csrf_token %}<button type="submit" class="button approve">Approve ✓</button>
+          {% csrf_token %}
+          {# The ticket: the analysis this page shows; a Rerun from another window makes a new one. #}
+          <input type="hidden" name="processed_at" value="{{ analysis.processed_at.isoformat }}">
+          <button type="submit" class="button approve"{% if approval_problem %} disabled{% endif %}>Approve ✓</button>
         </form>
       {% endif %}
     </div>

@@ -12,7 +12,7 @@ from .models import Patient, Recording, Segment, Study
 # The files fastEIT can open: Dräger .bin (and .eit, kept but not analysable), Timpel .csv, .txt and .asc.
 EIT_EXTENSIONS = {".bin", ".eit", ".csv", ".txt", ".asc"}
 
-# The information that changes the analysis: changed on a processed recording, it brings it back to "To review".
+# The information that changes the analysis: changed on a processed recording, it brings it back to "To process".
 ANALYSIS_FIELDS = {"study", "patient", "label", "position", "interface", "tidal_volume_ml", "heart_rate_bpm"}
 
 # The types of phase, as fastEIT names them (the label of a phase), and as the pages show them.
@@ -115,7 +115,7 @@ class RecordingForm(forms.ModelForm):
             # An existing code of the study is reused: the same patient is never written twice.
             recording.patient, _ = Patient.objects.get_or_create(study=recording.study, code=code)
         if ANALYSIS_FIELDS.intersection(self.changed_data) or code:
-            recording.withdraw_approval()
+            recording.information_changed()
         return super().save(commit)
 
 

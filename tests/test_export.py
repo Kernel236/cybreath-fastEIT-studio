@@ -7,7 +7,7 @@ import pytest
 
 from cybreath import processing
 from cybreath.export import export_tables
-from cybreath.models import Patient, Recording
+from cybreath.models import Patient, Recording, Segment
 
 pytestmark = pytest.mark.django_db
 
@@ -62,3 +62,16 @@ def test_a_patient_code_with_leading_zeros_stays_text(processable, study):
     recording.refresh_from_db()
 
     assert rows(export_tables(recording.analysis)["recordings"])[0]["patient_id"] == "007"  # not the number 7
+
+
+def test_two_tidal_phases_and_a_trial(processable):
+    recording = processable()
+    Segment.objects.create(recording=recording, category="phase", label="tidal", phase_name="after", start=152, end=178)
+    processing.run(recording.pk, Recording.claim_for_processing(recording.pk))
+    recording.refresh_from_db()
+
+    tables = export_tables(recording.analysis)
+
+    assert [row["phase"] for row in rows(tables["recordings"])] == ["baseline", "trial", "after"]
+    assert {row["phase"] for row in rows(tables["breaths"])} == {"baseline", "trial", "after"}
+    assert {row["phase"] for row in rows(tables["steps"])} == {"trial"}

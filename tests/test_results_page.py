@@ -1,5 +1,7 @@
 """The page Results: what fastEIT found for each phase, the tables to export, Approve and Withdraw."""
 
+import html
+
 import pytest
 from django.contrib.messages import get_messages
 from django.test import Client
@@ -55,10 +57,16 @@ def test_the_data_of_the_results_page_has_no_signal(client, processed):
     assert data["signal"] is None and data["phases"][1]["results"] is not None
 
 
+def approve(client, recording):
+    """The Approve button: the form sends the time of the analysis the page showed (its ticket)."""
+    seen = recording.analysis.processed_at.isoformat()
+    return client.post(url("approve", recording), {"processed_at": seen})
+
+
 def test_approve(client, processed, member):
     recording = processed()
 
-    response = client.post(url("approve", recording))
+    response = approve(client, recording)
 
     assert response.status_code == 302 and response.url == url("results", recording)
     recording.refresh_from_db()
@@ -68,9 +76,9 @@ def test_approve(client, processed, member):
 
 def test_approving_again_changes_nothing(client, processed):
     recording = processed()
-    client.post(url("approve", recording))
+    approve(client, recording)
 
-    response = client.post(url("approve", recording))
+    response = approve(client, recording)
 
     # The message of the first approval is still there (no page showed it): the last is this one.
     assert messages_of(response)[-1] == "Not approved: the recording is not to review any more (reload the page)."
@@ -78,7 +86,7 @@ def test_approving_again_changes_nothing(client, processed):
 
 def test_withdraw_the_approval(client, processed):
     recording = processed()
-    client.post(url("approve", recording))
+    approve(client, recording)
 
     response = client.post(url("withdraw_approval", recording))
 
@@ -98,7 +106,7 @@ def test_withdraw_a_recording_not_approved_changes_nothing(client, processed):
 
 def test_the_bar_of_an_approved_recording_says_who_and_when(client, processed):
     recording = processed()
-    client.post(url("approve", recording))
+    approve(client, recording)
 
     content = client.get(url("results", recording)).content.decode()
 
@@ -133,7 +141,7 @@ def test_the_review_and_the_table_link_to_the_results(client, processed, study):
     results = url("results", recording)
 
     assert f'href="{results}"' in client.get(url("review", recording)).content.decode()
-    client.post(url("approve", recording))
+    approve(client, recording)
     assert f'href="{results}"' in client.get(reverse("cybreath:study", args=[study.pk])).content.decode()
 
 
@@ -143,3 +151,29 @@ def test_the_cell_filter_writes_the_numbers_of_fastEIT_for_reading():
     assert cell("007", "patient_id") == "007"  # a key stays as it was typed
     assert cell("draeger", "vendor") == "draeger"
     assert cell("", "plateau") == ""
+
+
+def test_approve_from_a_page_older_than_the_analysis_is_refused(client, processed):
+    recording = processed()
+    seen = recording.analysis.processed_at.isoformat()
+    client.post(url("start_processing", recording))  # a Rerun from another window: a new analysis
+
+    response = client.post(url("approve", recording), {"processed_at": seen})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert (
+        messages_of(response)[-1] == "Not approved: the results changed since this page was opened (reload the page)."
+    )
+
+
+def test_a_trial_that_needs_its_steps_cannot_be_approved(client, processed):
+    recording = processed(pressure=False)
+
+    content = html.unescape(client.get(url("results", recording)).content.decode())
+    response = approve(client, recording)
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert 'The phase "trial" needs its steps' in content  # said next to the button, before any click
+    assert messages_of(response)[-1].startswith('Not approved: the phase "trial" needs its steps')
