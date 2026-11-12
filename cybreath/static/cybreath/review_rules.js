@@ -4,18 +4,6 @@
 
 import { formatTime } from "./segment_rules.js";
 
-/** The index of the time closest to t, in times sorted from the first image: where a breath peak sits on the signal. */
-export function nearestIndex(times, t) {
-  let low = 0;
-  let high = times.length - 1;
-  while (high - low > 1) {
-    const middle = Math.floor((low + high) / 2);
-    if (times[middle] < t) low = middle;
-    else high = middle;
-  }
-  return Math.abs(times[high] - t) < Math.abs(times[low] - t) ? high : low;
-}
-
 /** How many breaths have each mark, for the legend of a phase. */
 export function markCounts(breaths) {
   const counts = { used: 0, valid: 0, flagged: 0, excluded: 0 };

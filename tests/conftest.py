@@ -29,12 +29,17 @@ def synthetic_bin(tmp_path):
 
     Call it with ventilator=False for a file recorded without a ventilator: its Medibus values are the
     Dräger "no data" value (-1000), as in the example file of the ventilator software.
-    With pixel_values=True every pixel of image i is worth i, so the expected values are known.
+    With pixel_values=True every pixel of image i is worth i, so the expected values are known. With gap_after=i
+    the device lost three frames after image i: the times jump by 0.06 s more there (9 SPARK files of 381 have such
+    gaps, up to 3.3 s in recordings of many minutes; fastEIT still finds 50 Hz, its fs is rounded).
     """
 
-    def write(name="synthetic.bin", ventilator=True, n_frames=500, pixel_values=False):
+    def write(name="synthetic.bin", ventilator=True, n_frames=500, pixel_values=False, gap_after=None):
         frames = np.zeros(n_frames, dtype=FRAME_BASE_DTYPE)
-        frames["ts"] = np.arange(n_frames) / (50.0 * 86400.0)  # Dräger time: a fraction of a day
+        seconds = np.arange(n_frames) / 50.0
+        if gap_after is not None:
+            seconds[gap_after + 1 :] += 0.06
+        frames["ts"] = seconds / 86400.0  # Dräger time: a fraction of a day
         if not ventilator:
             frames["medibus_data"] = -1000.0
         if pixel_values:

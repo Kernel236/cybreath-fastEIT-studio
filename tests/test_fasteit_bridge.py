@@ -347,3 +347,11 @@ def test_a_trial_that_needs_steps_keeps_its_breaths(breathing_bin):
     assert len(lines) - 1 >= 35  # one breath every 3 s in the 120 s of the trial
     assert "True" not in trial["breaths_csv"]  # written by fastEIT's write_csv: booleans 1 / 0
     assert baseline["breaths_csv"] is None  # an analysed phase has its tables
+
+
+def test_a_file_with_a_gap_in_its_times_ends_where_its_times_end(synthetic_bin):
+    # The device lost three frames: the times jump. The file ends after its last frame, not at n_frames / fs.
+    header = read_header(synthetic_bin(gap_after=250))
+
+    assert (header["n_frames"], header["fs"]) == (500, 50.0)
+    assert header["duration"] == pytest.approx(499 / 50 + 0.06 + 1 / 50)  # 10.06 s, not 500 / 50 = 10 s

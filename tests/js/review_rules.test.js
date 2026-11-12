@@ -15,7 +15,6 @@ import {
   markCounts,
   markText,
   moveBlock,
-  nearestIndex,
   neighbour,
   nextBlock,
   pendingText,
@@ -30,15 +29,6 @@ import {
   stepsToSend,
   workOver,
 } from "../../cybreath/static/cybreath/review_rules.js";
-
-test("nearestIndex finds the image closest to a time", () => {
-  const times = [0, 0.02, 0.04, 0.06, 0.08];
-  assert.equal(nearestIndex(times, 0.041), 2);
-  assert.equal(nearestIndex(times, 0.049), 2);
-  assert.equal(nearestIndex(times, 0.051), 3);
-  assert.equal(nearestIndex(times, -1), 0);
-  assert.equal(nearestIndex(times, 99), 4);
-});
 
 test("markCounts counts the breaths by mark, for the legend", () => {
   const breaths = [{ mark: "used" }, { mark: "used" }, { mark: "flagged" }, { mark: "excluded" }];

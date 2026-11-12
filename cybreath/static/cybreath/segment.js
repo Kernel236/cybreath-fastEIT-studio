@@ -12,7 +12,7 @@ import {
   dragTimes,
   fieldTime,
   formatTime,
-  frameIndex,
+  nearestIndex,
   grabPart,
   overlappingPhases,
   plotlyText,
@@ -172,7 +172,7 @@ function releaseBand() {
 let frameRequest = null;
 
 async function showFrame(time) {
-  const index = frameIndex(time, data.fs, data.n_frames);
+  const index = nearestIndex(state.signals.time, time); // from the times of the file, never time x fs
   frameRequest?.abort();
   frameRequest = new AbortController();
   let image;

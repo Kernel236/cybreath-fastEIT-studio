@@ -64,9 +64,19 @@ export function dragTimes(part, start, end, shift, duration) {
   return [hundredth(start + moved), hundredth(end + moved)];
 }
 
-/** The number of the image at a time, inside the file. */
-export function frameIndex(time, fs, nFrames) {
-  return Math.min(nFrames - 1, Math.max(0, Math.round(time * fs)));
+/**
+ * The index of the time closest to t, in the times of the file (sorted, from the first image): the image at the cursor,
+ * the peak of a breath on the signal. Never t x fs: after a gap in the times (the device lost frames) it is wrong.
+ */
+export function nearestIndex(times, t) {
+  let low = 0;
+  let high = times.length - 1;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (times[middle] < t) low = middle;
+    else high = middle;
+  }
+  return Math.abs(times[high] - t) < Math.abs(times[low] - t) ? high : low;
 }
 
 const isPhase = (segment) => segment.category === "phase";

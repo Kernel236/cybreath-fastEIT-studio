@@ -15,7 +15,7 @@ import {
   cutZones,
   fieldTime,
   formatTime,
-  frameIndex,
+  nearestIndex,
   overlappingPhases,
   parseTime,
   plotlyText,
@@ -56,10 +56,12 @@ test("a drag past the ends of the file stops at the ends", () => {
   assert.deepEqual(clampToFile(200, 100, 612), [100, 200]); // dragged from right to left
 });
 
-test("the image at a time stays inside the file", () => {
-  assert.equal(frameIndex(1.0, 50, 500), 50);
-  assert.equal(frameIndex(-1, 50, 500), 0);
-  assert.equal(frameIndex(10.0, 50, 500), 499);
+test("the image at a time comes from the times of the file: after a gap, time x fs would be wrong", () => {
+  const times = [0, 0.02, 0.04, 0.06, 0.08, 3.1, 3.12, 3.14, 3.16, 3.18]; // the device lost frames after 0.08 s
+  assert.equal(nearestIndex(times, 3.121), 6); // 3.121 x 50 would be image 156
+  assert.equal(nearestIndex(times, 0.041), 2);
+  assert.equal(nearestIndex(times, -1), 0); // inside the file
+  assert.equal(nearestIndex(times, 99), 9);
 });
 
 test("outside the phases is cut", () => {
