@@ -244,8 +244,8 @@ def process_recording(
 
     Returns:
         {"fasteit_version", "phases": [{"name", "type", "start", "end", "status" ("done", "needs_steps" or "failed"),
-        "message", "n_breaths", "n_used", "shares", "breaths_csv"}], "tables": {phase name: {table name: CSV text as
-        write_csv writes it}}, "signal", "image"}.
+        "message", "n_breaths", "n_used", "shares", "breaths_csv", "summary"}], "tables": {phase name: {table name:
+        CSV text as write_csv writes it}}, "signal", "image"}. "summary", for a tidal phase, is fastEIT's (_summary).
 
         What the review page needs and the tables do not have: "signal" is the signal fastEIT found the breaths on
         (detection_signal), one value per image; "image" is {"tiv_map": 32 rows of 32 values, None outside the lung
@@ -269,6 +269,7 @@ def process_recording(
         segment = Segment(phase["start"], phase["end"], "phase", phase["type"])
         result = {**phase, "status": "done", "message": "", "n_breaths": None, "n_used": None, "shares": None}
         result["breaths_csv"] = None
+        result["summary"] = None
         if phase["type"] == "tidal":
             features = tidal_features
         else:
@@ -291,6 +292,8 @@ def process_recording(
         summary = phase_tables["recordings"].iloc[0]
         result["n_breaths"], result["n_used"] = int(summary["n_breaths"]), int(summary["n_used"])
         result["shares"] = _shares(features, phase["type"])
+        if phase["type"] == "tidal":
+            result["summary"] = _summary(features)
         tables[phase["name"]] = _as_csv(phase_tables)
         results.append(result)
     # The tidal image inside the lung mask, as fastEIT draws it in plot_breaths.
@@ -314,6 +317,18 @@ def _phase_breaths(recording, phase):
     breaths = recording.breaths
     inside = breaths[(breaths.start_time >= phase["start"]) & (breaths.end_time <= phase["end"])]
     return _as_csv({"breaths": inside.drop(columns=BREATH_COLUMNS_LEFT_OUT, errors="ignore")})["breaths"]
+
+
+def _summary(features):
+    """The summary of fastEIT for a tidal phase (TidalFeatures.summary): for each index and region ("global" for the
+    whole lung) the median and the quartiles over the breaths used, and how many have a value. The exported tables do
+    not have it (they are breath by breath): the Results page shows it."""
+    table = features.summary
+    numbers = {name: json_values(table[name]) for name in ("median", "q1", "q3")}
+    return [
+        {"feature": feature, "region": region, **{name: numbers[name][i] for name in numbers}, "n_breaths": int(n)}
+        for i, (feature, region, n) in enumerate(zip(table.feature, table.region, table.n_breaths, strict=True))
+    ]
 
 
 def _shares(features, kind):

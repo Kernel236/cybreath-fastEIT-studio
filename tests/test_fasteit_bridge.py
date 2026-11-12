@@ -355,3 +355,14 @@ def test_a_file_with_a_gap_in_its_times_ends_where_its_times_end(synthetic_bin):
 
     assert (header["n_frames"], header["fs"]) == (500, 50.0)
     assert header["duration"] == pytest.approx(499 / 50 + 0.06 + 1 / 50)  # 10.06 s, not 500 / 50 = 10 s
+
+
+def test_a_tidal_phase_keeps_the_summary_of_fastEIT(breathing_bin):
+    # Medians and quartiles over the breaths used: fastEIT gives them (TidalFeatures.summary), the tables do not.
+    baseline, trial = run(breathing_bin())["phases"]
+
+    rows = {(row["feature"], row["region"]): row for row in baseline["summary"]}
+    assert rows[("tiv", "global")]["median"] > 0 and rows[("tiv", "global")]["n_breaths"] == baseline["n_used"]
+    assert rows[("tiv", "global")]["q1"] <= rows[("tiv", "global")]["median"] <= rows[("tiv", "global")]["q3"]
+    assert 0 < rows[("share", "ventral")]["median"] < 1
+    assert trial["summary"] is None  # a trial has its results in its tables
