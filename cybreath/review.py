@@ -151,7 +151,8 @@ def _step(row):
     return {
         "step": _whole(row["step"]),
         "peep_set": _number(row["peep_set"]),
-        "peep": _number(row["peep"]),
+        "peep": _number(row["peep"]),  # the PEEP of the step: measured, or typed with a step placed by hand
+        "peep_measured": _number(row.get("peep_measured")),  # on the pressure curve (fastEIT 0.7.0a3)
         "start": _time(row["start_time"]),
         "end": _time(row["end_time"]),
         "n_breaths": _whole(row["n_breaths"]),
@@ -161,6 +162,7 @@ def _step(row):
         # Where fastEIT took the ΔP: "typed", "breaths" (the curve) or "hold"; and from how many breaths.
         "driving_pressure_source": row.get("driving_pressure_source") or None,
         "n_driving_pressure": _whole(row.get("n_driving_pressure")),
+        "driving_pressure_measured": _number(row.get("driving_pressure_measured")),  # the curve's, even if typed wins
         "tidal_volume": _number(row["tidal_volume"]),
         **{name: _number(row.get(name)) for name in STEP_INDICES},
         "share": {half: _number(row.get(f"share__{half}")) for half in HALVES},

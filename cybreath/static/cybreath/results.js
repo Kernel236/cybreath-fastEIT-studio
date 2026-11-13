@@ -328,11 +328,11 @@ function renderPhaseTab() {
   }
   const best = bestStep(phase.steps);
   const headers = [
-    "step", "PEEP set", "PEEP", "breaths used", "ΔP", "ΔP from", "Vt mL", "compliance mL/cmH2O", "% of best",
-    "collapse %", "overdist. %", "ΔEELI vs previous",
+    "step", "PEEP set", "PEEP", "PEEP measured", "breaths used", "ΔP", "ΔP from", "Vt mL", "compliance mL/cmH2O",
+    "% of best", "collapse %", "overdist. %", "ΔEELI vs previous",
   ];
   const rows = phase.steps.map((s) => [
-    String(s.step), written(s.peep_set), written(s.peep), `${s.n_analysed} / ${s.n_breaths}`,
+    String(s.step), written(s.peep_set), written(s.peep), written(s.peep_measured), `${s.n_analysed} / ${s.n_breaths}`,
     written(s.driving_pressure), pressureSource(s), written(s.tidal_volume, 0), written(s.compliance_ml),
     written(s.compliance_ml_pct_of_best ?? s.compliance_pct_of_best, 0),
     written(s.collapse, 0), written(s.overdistension, 0), written(s.d_eeli_tiv_vs_previous, 2),

@@ -460,7 +460,7 @@ function viewCentre() {
 function stepsTable(phase) {
   const table = element("table", "", "steps-table");
   const head = element("tr");
-  for (const name of ["step", "PEEP set", "PEEP", "breaths used", "ΔP", "ΔP from", "Vt mL"]) {
+  for (const name of ["step", "PEEP set", "PEEP", "PEEP measured", "breaths used", "ΔP", "ΔP from", "Vt mL"]) {
     head.append(element("th", name));
   }
   table.append(element("thead"));
@@ -472,8 +472,8 @@ function stepsTable(phase) {
     if (!step.enough) used.title = "Not enough breaths for fastEIT.";
     row.append(
       element("td", String(step.step)), element("td", value(step.peep_set, "")), element("td", value(step.peep, "")),
-      used, element("td", value(step.driving_pressure, "")), element("td", pressureSource(step)),
-      element("td", value(step.tidal_volume, "", 0)),
+      element("td", value(step.peep_measured, "")), used, element("td", value(step.driving_pressure, "")),
+      element("td", pressureSource(step)), element("td", value(step.tidal_volume, "", 0)),
     );
     row.tabIndex = 0;
     row.title = "Show this step on the timeline";

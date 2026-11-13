@@ -283,6 +283,8 @@ test("withTyped: plateau and ΔP are one value typed two ways, typing one emptie
 
 test("pressureSource: where fastEIT took the ΔP of a step", () => {
   assert.equal(pressureSource({ driving_pressure_source: "typed", n_driving_pressure: 0 }), "typed");
+  const typedAndCurve = { driving_pressure_source: "typed", n_driving_pressure: 0, driving_pressure_measured: 9.68 };
+  assert.equal(pressureSource(typedAndCurve), "typed · curve 9.7"); // what the curve says, next to the value used
   assert.equal(pressureSource({ driving_pressure_source: "breaths", n_driving_pressure: 6 }), "curve, 6 breaths");
   assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: 1 }), "hold, 1 breath");
   assert.equal(pressureSource({ driving_pressure_source: null, n_driving_pressure: 0 }), "-");
