@@ -261,7 +261,30 @@ export function vtText(breath) {
   return `${Math.round(breath.tidal_volume_used)} mL${source ? ` (${source})` : ""}`;
 }
 
+// Plateau and ΔP are one value typed two ways (ΔP = plateau - PEEP): each empties the other.
+const OTHER_PRESSURE = { plateau: "driving_pressure", driving_pressure: "plateau" };
+
+/** A block with one value typed: a plateau empties the ΔP and a ΔP the plateau, so the two never disagree. */
+export function withTyped(block, name, value) {
+  const other = OTHER_PRESSURE[name];
+  return other && value !== null ? { ...block, [name]: value, [other]: null } : { ...block, [name]: value };
+}
+
 /** One value typed once for every block of a trial (pressure control: the same ΔP at every PEEP): a new list. */
 export function sameForEveryStep(blocks, name, value) {
-  return blocks.map((block) => ({ ...block, [name]: value }));
+  return blocks.map((block) => withTyped(block, name, value));
+}
+
+// Under the tables of the steps (Review and Results): what the PEEP and "ΔP from" columns are.
+export const STEPS_NOTE =
+  "PEEP: measured on the pressure curve, or the one typed for steps placed by hand. ΔP from: typed, the pressure " +
+  "curve (breaths with an end-inspiratory pause) or inspiratory holds.";
+
+/** Where fastEIT took the ΔP of a step (driving_pressure_source): "typed", "curve, 6 breaths", "hold, 1 breath". */
+export function pressureSource(step) {
+  const n = step.n_driving_pressure;
+  if (step.driving_pressure_source === "typed") return "typed";
+  if (step.driving_pressure_source === "breaths") return `curve, ${plural(n, "breath")}`;
+  if (step.driving_pressure_source === "hold") return `hold, ${plural(n, "breath")}`;
+  return "-";
 }

@@ -25,6 +25,7 @@ import {
   peepLevel,
   pendingText,
   plural,
+  pressureSource,
   rerunButton,
   resizeBlock,
   sameForEveryStep,
@@ -32,8 +33,10 @@ import {
   shareText,
   stepText,
   stepsAsBlocks,
+  STEPS_NOTE,
   stepsToSend,
   vtText,
+  withTyped,
   workOver,
 } from "./review_rules.js";
 import {
@@ -457,7 +460,9 @@ function viewCentre() {
 function stepsTable(phase) {
   const table = element("table", "", "steps-table");
   const head = element("tr");
-  for (const name of ["step", "PEEP set", "measured", "breaths used", "ΔP", "Vt mL"]) head.append(element("th", name));
+  for (const name of ["step", "PEEP set", "PEEP", "breaths used", "ΔP", "ΔP from", "Vt mL"]) {
+    head.append(element("th", name));
+  }
   table.append(element("thead"));
   table.tHead.append(head);
   const body = element("tbody");
@@ -467,7 +472,8 @@ function stepsTable(phase) {
     if (!step.enough) used.title = "Not enough breaths for fastEIT.";
     row.append(
       element("td", String(step.step)), element("td", value(step.peep_set, "")), element("td", value(step.peep, "")),
-      used, element("td", value(step.driving_pressure, "")), element("td", value(step.tidal_volume, "", 0)),
+      used, element("td", value(step.driving_pressure, "")), element("td", pressureSource(step)),
+      element("td", value(step.tidal_volume, "", 0)),
     );
     row.tabIndex = 0;
     row.title = "Show this step on the timeline";
@@ -524,14 +530,17 @@ function blockEditor(phase, blocks, k) {
   });
   const updateSame = () => (sameDrivingPressure.disabled = block.driving_pressure === null || blocks.length < 2);
   updateSame();
+  // Each box next to its own label; a plateau typed empties the ΔP and a ΔP the plateau (withTyped).
   const fields = element("div", "", "block-fields");
+  const inputs = {};
   const field = (name, label, unit) => {
     const id = `block-${name}`;
     const input = Object.assign(element("input"), { id, type: "number", step: "0.1", min: "0", inputMode: "decimal" });
     input.value = block[name] ?? "";
     input.addEventListener("input", () => {
       const number = input.value === "" ? null : Number(input.value);
-      block[name] = Number.isFinite(number) ? number : null;
+      Object.assign(block, withTyped(block, name, Number.isFinite(number) ? number : null));
+      for (const [other, box] of Object.entries(inputs)) if (other !== name) box.value = block[other] ?? "";
       state.stepsChanged = true;
       updateSame();
       renderBar();
@@ -539,7 +548,10 @@ function blockEditor(phase, blocks, k) {
     });
     input.addEventListener("change", () => $("block-list").replaceWith(blockList(phase, blocks)));
     const labelEl = Object.assign(element("label", `${label} (${unit})`), { htmlFor: id });
-    fields.append(labelEl, input);
+    const pair = element("div", "", "block-field");
+    pair.append(labelEl, input);
+    fields.append(pair);
+    inputs[name] = input;
   };
   field("peep", "PEEP", "cmH2O");
   field("plateau", "plateau", "cmH2O");
@@ -566,7 +578,9 @@ function renderSteps() {
   if (phase.type !== "peep_trial") return;
   const parts = [];
   const blocks = blocksOf(phase);
-  if (phase.steps.length) parts.push(element("h3", "Steps found by fastEIT"), stepsTable(phase));
+  if (phase.steps.length) {
+    parts.push(element("h3", "Steps found by fastEIT"), stepsTable(phase), element("p", STEPS_NOTE, "note-small"));
+  }
   else if (!blocks?.length) {
     const protocol = data.peep_levels.length
       ? `the PEEP comes from the protocol of the study (${data.peep_levels.join(", ")}).`

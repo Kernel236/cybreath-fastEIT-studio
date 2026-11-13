@@ -14,7 +14,7 @@ import {
   trialKeyNumbers,
   written,
 } from "./results_rules.js";
-import { barSummary } from "./review_rules.js";
+import { barSummary, pressureSource, STEPS_NOTE } from "./review_rules.js";
 import { BLUES, COLOURS, FONT } from "./timeline.js";
 
 const $ = (id) => document.getElementById(id);
@@ -328,18 +328,18 @@ function renderPhaseTab() {
   }
   const best = bestStep(phase.steps);
   const headers = [
-    "step", "PEEP set", "measured", "breaths used", "ΔP", "Vt mL", "compliance mL/cmH2O", "% of best",
+    "step", "PEEP set", "PEEP", "breaths used", "ΔP", "ΔP from", "Vt mL", "compliance mL/cmH2O", "% of best",
     "collapse %", "overdist. %", "ΔEELI vs previous",
   ];
   const rows = phase.steps.map((s) => [
     String(s.step), written(s.peep_set), written(s.peep), `${s.n_analysed} / ${s.n_breaths}`,
-    written(s.driving_pressure), written(s.tidal_volume, 0), written(s.compliance_ml),
+    written(s.driving_pressure), pressureSource(s), written(s.tidal_volume, 0), written(s.compliance_ml),
     written(s.compliance_ml_pct_of_best ?? s.compliance_pct_of_best, 0),
     written(s.collapse, 0), written(s.overdistension, 0), written(s.d_eeli_tiv_vs_previous, 2),
   ]);
   const steps = table(headers, rows, (i) => (i === best ? "best" : ""));
-  const note = element("p", "The step with the best compliance (fastEIT's) in green.", "note-small");
-  $("phase-tab").replaceChildren(...(best === null ? [steps] : [steps, note])); // no compliance: no best step
+  const bestNote = best === null ? "" : " The step with the best compliance (fastEIT's) in green."; // none without ΔP
+  $("phase-tab").replaceChildren(steps, element("p", STEPS_NOTE + bestNote, "note-small"));
 }
 
 function render() {

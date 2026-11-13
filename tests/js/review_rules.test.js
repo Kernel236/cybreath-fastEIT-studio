@@ -20,6 +20,7 @@ import {
   nextBlock,
   pendingText,
   peepLevel,
+  pressureSource,
   rerunButton,
   resizeBlock,
   sameForEveryStep,
@@ -30,6 +31,7 @@ import {
   stepsPayload,
   stepsToSend,
   vtText,
+  withTyped,
   workOver,
 } from "../../cybreath/static/cybreath/review_rules.js";
 
@@ -264,4 +266,25 @@ test("sameForEveryStep: one value typed once for every block (pressure control: 
   const blocks = [block(0, 2, 12), block(3, 5, 10)];
   assert.deepEqual(sameForEveryStep(blocks, "driving_pressure", 14).map((b) => b.driving_pressure), [14, 14]);
   assert.deepEqual(blocks.map((b) => b.driving_pressure), [null, null]); // a new list: the old one is untouched
+  const withPlateau = [{ ...block(0, 2, 12), plateau: 25 }, block(3, 5, 10)];
+  assert.deepEqual(sameForEveryStep(withPlateau, "driving_pressure", 14).map((b) => b.plateau), [null, null]);
+});
+
+test("withTyped: plateau and ΔP are one value typed two ways, typing one empties the other", () => {
+  const typed = { ...block(0, 2, 4), plateau: 13, driving_pressure: 10 }; // 13 - 4 is 9, not 10: which one?
+  const plateau = withTyped(typed, "plateau", 14);
+  assert.deepEqual([plateau.plateau, plateau.driving_pressure], [14, null]);
+  const pressure = withTyped(typed, "driving_pressure", 9);
+  assert.deepEqual([pressure.driving_pressure, pressure.plateau], [9, null]);
+  assert.equal(withTyped(typed, "plateau", null).driving_pressure, 10); // emptying a field keeps the other
+  assert.equal(withTyped(typed, "tidal_volume", 450).plateau, 13); // the other values: untouched
+  assert.equal(typed.plateau, 13); // a new block
+});
+
+test("pressureSource: where fastEIT took the ΔP of a step", () => {
+  assert.equal(pressureSource({ driving_pressure_source: "typed", n_driving_pressure: 0 }), "typed");
+  assert.equal(pressureSource({ driving_pressure_source: "breaths", n_driving_pressure: 6 }), "curve, 6 breaths");
+  assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: 1 }), "hold, 1 breath");
+  assert.equal(pressureSource({ driving_pressure_source: null, n_driving_pressure: 0 }), "-");
+  assert.equal(pressureSource({}), "-"); // processed before the app kept it
 });

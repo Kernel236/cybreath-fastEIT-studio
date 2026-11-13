@@ -158,6 +158,9 @@ def _step(row):
         "n_analysed": _whole(row["n_analysed"]),
         "enough": row["enough"] == "1",
         "driving_pressure": _number(row["driving_pressure"]),
+        # Where fastEIT took the ΔP: "typed", "breaths" (the curve) or "hold"; and from how many breaths.
+        "driving_pressure_source": row.get("driving_pressure_source") or None,
+        "n_driving_pressure": _whole(row.get("n_driving_pressure")),
         "tidal_volume": _number(row["tidal_volume"]),
         **{name: _number(row.get(name)) for name in STEP_INDICES},
         "share": {half: _number(row.get(f"share__{half}")) for half in HALVES},

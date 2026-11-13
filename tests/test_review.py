@@ -122,6 +122,8 @@ def test_the_steps_and_breaths_have_what_the_results_page_shows(processed):
     for name in ("compliance", "compliance_ml", "compliance_pct_of_best", "collapse", "overdistension", "share"):
         assert name in step
     assert max(s["compliance_pct_of_best"] for s in trial["steps"]) == 100  # the best step, as fastEIT says
+    assert step["driving_pressure_source"] in ("breaths", "hold", "typed")  # where fastEIT took its ΔP
+    assert isinstance(step["n_driving_pressure"], int)
     breath = baseline["breaths"][0]
     assert breath["tiv"] > 0 and breath["eeli"] is not None
     assert "tidal_volume_used" in breath and "tidal_volume_source" in breath
