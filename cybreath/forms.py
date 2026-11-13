@@ -185,6 +185,12 @@ class StepForm(forms.Form):
     def clean(self):
         cleaned = super().clean()
         check_span(cleaned.get("start"), cleaned.get("end"), self.duration)
+        # fastEIT refuses a driving pressure that is not above 0 (a plateau not above the PEEP): said here, per field.
+        if cleaned.get("driving_pressure") is not None and cleaned["driving_pressure"] <= 0:
+            self.add_error("driving_pressure", "It must be above 0.")
+        peep, plateau = cleaned.get("peep"), cleaned.get("plateau")
+        if plateau is not None and peep is not None and plateau <= peep:
+            self.add_error("plateau", "It must be above the PEEP.")
         return cleaned
 
 
