@@ -110,6 +110,7 @@
               <div class="table-actions" id="table-actions">
                 <span class="ticked-count" id="ticked-count"></span>
                 {# The same ticked recordings, to other views: formaction sends the form elsewhere. #}
+                <button class="button quiet" type="submit" formaction="{% url 'cybreath:process_recordings' %}">Process</button>
                 <button class="button quiet" type="submit" formaction="{% url 'cybreath:export_summary' %}">Export</button>
                 {% if move_studies or not unassigned %}{# somewhere to move them #}
                   <label for="to-study">Move to</label>
