@@ -254,7 +254,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .table-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; margin-top: 0.5rem; }
 .recordings-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .recordings-table th, .recordings-table td { text-align: left; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
-.recordings-table thead th { background: var(--wash); color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+/* The table of the recordings is as tall as the window allows, and its header stays in view while it scrolls. */
+.recordings-scroll { max-height: max(20rem, calc(100vh - 16rem)); overflow-y: auto; }
+.recordings-table thead th { position: sticky; top: 0; z-index: 1; background: var(--wash); color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .recordings-table tbody tr:last-child td { border-bottom: 0; }
 .recordings-table .pick { width: 2.5rem; text-align: center; }
 .recordings-table .file { overflow-wrap: anywhere; min-width: 12.5rem; }  /* a usual file name on one line */
@@ -478,7 +480,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .table-chips button { font: inherit; font-size: 0.9rem; padding: 0.2rem 0.75rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .table-chips button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); font-weight: 600; }
 pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border: 1px solid var(--rule); border-radius: 6px; font-size: 0.82rem; line-height: 1.5; overflow-x: auto; }
-.table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; }
+.export-table .table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; }
 .export-table table { border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .export-table th, .export-table td { padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
 .export-table th { position: sticky; top: 0; background: var(--wash); color: var(--muted); font-weight: 600; }
