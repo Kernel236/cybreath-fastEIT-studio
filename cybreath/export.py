@@ -97,10 +97,11 @@ def check_selection(recordings):
     phase, block: fastEIT's combine_tables tells the rows apart by these keys."""
     included, left_out = [], []
     for recording in recordings:
-        if recording.status == Recording.Status.APPROVED and hasattr(recording, "analysis"):
+        approved = recording.status == Recording.Status.APPROVED
+        if approved and hasattr(recording, "analysis"):
             included.append(recording)
-        else:
-            left_out.append((recording, recording.get_status_display()))
+        else:  # an approved recording without analysis: only the demo data could have one
+            left_out.append((recording, "No analysis" if approved else recording.get_status_display()))
 
     problems = []
     same_keys = {}  # (patient, label, the recordings) -> the phases they share

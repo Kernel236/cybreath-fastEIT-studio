@@ -593,6 +593,9 @@ def results_download(request, pk):
     return zip_response([recording], tables)
 
 
+CHANGED = "The recordings changed since the summary: check the export again."
+
+
 @require_POST
 def export_summary(request):
     """ "Export selected" in a table: what the export of the ticked recordings contains, what stays out and why, what
@@ -609,6 +612,11 @@ def export_summary(request):
 def export_download(request):
     """The zip of the recordings shown by the summary: checked again, as they may have changed since."""
     context = export_context(ticked(request), back_to_table(request))
+    # The summary posts only the recordings it showed in the export: one fewer (no longer approved, deleted, not
+    # visible) means the zip would differ from what the user saw.
+    if len(context["selection"].included) != len(request.POST.getlist("recording")):
+        context["selection"].problems.insert(0, (CHANGED, []))
+        context["blocked"] = True
     if context["blocked"]:
         return render(request, "cybreath/export_summary.html", context, status=409)
     return zip_response(context["selection"].included, context["files"])

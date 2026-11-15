@@ -185,3 +185,45 @@ def test_recordings_without_tables_give_nothing_to_download(client, member, stud
     content = client.post(SUMMARY, {"recording": [demo.pk]}).content.decode()
 
     assert "No tables to export" in content and 'type="submit" disabled' in content
+
+
+def test_a_selection_changed_since_the_summary_is_not_downloaded(client, member, study, processable):
+    from cybreath.models import Recording
+
+    first = approved_as(processable, study, member, "P01", "supine", pressure=True)
+    second = approved_as(processable, study, member, "P02", "supine", pressure=False)
+    Recording.objects.filter(pk=second.pk).update(status="approved")  # its baseline is exported
+    assert client.post(DOWNLOAD, {"recording": [first.pk, second.pk]}).status_code == 200
+    second.refresh_from_db()
+    second.withdraw_approval()  # a colleague, after the summary was opened
+    second.save()
+
+    response = client.post(DOWNLOAD, {"recording": [first.pk, second.pk]})
+
+    assert response.status_code == 409  # not a zip with one recording less than the summary showed
+    assert "The recordings changed since the summary" in response.content.decode()
+
+
+def test_a_refusal_of_fastEIT_blocks_the_export(client, member, study, make_recording, monkeypatch):
+    def refuse(analyses):
+        raise ValueError("Two analyses with patient_id='P01', label='supine', phase='trial'.")
+
+    monkeypatch.setattr("cybreath.views.combined_tables", refuse)
+    recording = fake_analysis(make_recording, member, study, "P01", "supine")
+
+    content = client.post(SUMMARY, {"recording": [recording.pk]}).content.decode()
+
+    assert "Two analyses with patient_id=" in content and 'type="submit" disabled' in content
+
+
+def test_the_file_column_has_no_path(client, member, study, processable):
+    # Privacy: the file of a recording is the name the app gave it, never a path (it would show the home folder).
+    import csv
+    import re
+
+    approved = approved_as(processable, study, member, "P01", "supine", pressure=True)
+
+    files = unzip(client.post(DOWNLOAD, {"recording": [approved.pk]}))
+
+    names = {row["file"] for row in csv.DictReader(io.StringIO(files["recordings.csv"]))}
+    assert all(re.fullmatch(r"[0-9a-f]{32}\.bin", name) for name in names), names

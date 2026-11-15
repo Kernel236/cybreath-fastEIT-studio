@@ -126,6 +126,27 @@ def test_the_same_patient_label_and_phase_twice_blocks(member, study, make_recor
     assert problems == [(message, [first, again])]
 
 
+def test_three_recordings_or_two_shared_phases_are_one_message_each(member, study, make_recording):
+    a = analysed(make_recording, member, study, "P01", "supine", phases=("baseline", "trial"))
+    b = analysed(make_recording, member, study, "P01", "supine", phases=("baseline", "trial"))
+    c = analysed(make_recording, member, study, "P01", "supine", phases=("trial",))
+
+    problems = check_selection([a, b, c]).problems
+
+    assert problems == [
+        ('P01 · supine: two recordings with the same patient, label and phase "baseline": give one another label.',
+         [a, b]),
+        ('P01 · supine: 3 recordings with the same patient, label and phase "trial": give one another label.',
+         [a, b, c]),
+    ]  # fmt: skip
+
+
+def test_an_approved_recording_without_analysis_is_left_out_as_such(member, study, make_recording):
+    recording = make_recording(member, study, label="supine", status="approved")  # never processed: no analysis
+
+    assert check_selection([recording]).left_out == [(recording, "No analysis")]
+
+
 def test_two_versions_of_fastEIT_are_counted(member, study, make_recording):
     new = analysed(make_recording, member, study, "P01", "supine")
     old = analysed(make_recording, member, study, "P02", "supine", version="0.7.0a2")
