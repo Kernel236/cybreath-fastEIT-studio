@@ -17,6 +17,7 @@ urlpatterns = [
     path("recordings/<int:pk>/", views.edit_recording, name="edit_recording"),
     path("recordings/<int:pk>/delete/", views.delete_recording, name="delete_recording"),
     path("recordings/delete/", views.delete_recordings, name="delete_recordings"),
+    path("recordings/move/", views.move_recordings, name="move_recordings"),
     path("recordings/<int:pk>/row/", views.recording_row, name="row"),
     path("recordings/<int:pk>/row/info/", views.save_row_info, name="row_info"),
     path("recordings/<int:pk>/row/notes/", views.save_row_notes, name="row_notes"),

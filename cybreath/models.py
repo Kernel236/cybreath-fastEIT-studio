@@ -180,6 +180,16 @@ class Recording(models.Model):
             self.processing_started_at = None
             Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
+    def move_to(self, study):
+        """Move the recording to another study (None: the unassigned files) and save it. The patient code follows it:
+        the same code in the new study (a patient belongs to a study); the study is information fastEIT uses (its PEEP
+        levels), so a processed recording goes back to "To process"."""
+        code = self.patient.code if self.patient else ""
+        self.study = study
+        self.patient = Patient.objects.get_or_create(study=study, code=code)[0] if study and code else None
+        self.information_changed()
+        self.save()
+
     def withdraw_approval(self):
         """Withdraw the approval (the button on the Results page): an approved recording is to review again. The
         caller saves the recording."""

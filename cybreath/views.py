@@ -111,6 +111,9 @@ def table_page(request, recordings, context):
         "total": total,
         "filters": {"q": query, "state": state},
         "states": Recording.Status.choices,
+        "move_studies": Study.objects.visible_to(request.user)
+        .exclude(pk=getattr(context.get("selected"), "pk", None))
+        .order_by("name"),
     }
     if request.headers.get("HX-Request"):
         return render(request, "cybreath/studies.html#recordings", context)
@@ -654,6 +657,40 @@ def results_download(request, pk):
     if not tables:
         raise Http404("fastEIT analysed no phase of this recording.")
     return zip_response([recording], tables)
+
+
+@require_POST
+def move_recordings(request):
+    """ "Move" in the bar of the ticked recordings: to a study the user sees, or to the unassigned files. Only the
+    recordings the user can move (the people who can delete them); if some were processed, a question first, as
+    they go back to "To process"."""
+    back = back_to_table(request)
+    target_id = request.POST.get("to_study", "")
+    if target_id and not target_id.isdigit():
+        raise Http404("No such study.")
+    target = get_object_or_404(Study.objects.visible_to(request.user), pk=target_id) if target_id else None
+    chosen = ticked(request)
+    movable = chosen.deletable_by(request.user).select_related("patient", "study")
+    if not movable.exists():
+        messages.warning(request, "Tick the recordings you can move first.")
+        return redirect(back)
+    processed = (Recording.Status.TO_REVIEW, Recording.Status.APPROVED, Recording.Status.PROCESSING)
+    if movable.filter(status__in=processed).exists() and "confirm" not in request.POST:
+        context = {
+            "movable": movable.order_by(*TABLE_ORDER),
+            "kept": chosen.exclude(pk__in=movable.values("pk")).order_by("filename"),
+            "n_processed": movable.filter(status__in=processed).count(),
+            "target": target,
+            "back": back,
+        }
+        return render(request, "cybreath/move_recordings.html", context)
+    with transaction.atomic():  # every recording, or none
+        for recording in movable:
+            recording.move_to(target)
+    n = len(movable)
+    where = f'"{target.name}"' if target else "the unassigned files"
+    messages.success(request, f"{n} recording{pluralize(n)} moved to {where}.")
+    return redirect(back)
 
 
 CHANGED = "The recordings changed since the summary: check the export again."

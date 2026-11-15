@@ -153,3 +153,99 @@ def test_a_stranger_cannot_open_or_change_a_row(client, three, django_user_model
     browser = Client(enforce_csrf_checks=True)
     browser.force_login(three[0].uploaded_by)
     assert browser.post(row_url(three[0], "notes"), {"notes": "x"}).status_code == 403
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Move the ticked recordings to another study: at once, or after a question if some were processed.
+
+MOVE = "/recordings/move/"
+
+
+@pytest.fixture
+def other_study(member):
+    from cybreath.models import Study, StudyMembership
+
+    other = Study.objects.create(name="PEEP study 2")
+    StudyMembership.objects.create(study=other, user=member)
+    return other
+
+
+def test_the_bar_offers_move_to_the_other_studies(client, study, three, other_study):
+    content = client.get(f"/studies/{study.pk}/").content.decode()
+
+    assert f'formaction="{MOVE}"' in content
+    assert f'<option value="{other_study.pk}">PEEP study 2</option>' in content
+
+
+def test_recordings_not_processed_move_at_once_with_their_patient_code(client, study, three, other_study):
+    from django.contrib.messages import get_messages
+
+    approved, to_review, new = three
+    response = client.post(MOVE, {"recording": [new.pk], "to_study": other_study.pk, "back": f"/studies/{study.pk}/"})
+
+    assert response.status_code == 302 and response.url == f"/studies/{study.pk}/"
+    new.refresh_from_db()
+    assert new.study == other_study
+    assert [str(m) for m in get_messages(response.wsgi_request)] == ['1 recording moved to "PEEP study 2".']
+
+
+def test_the_patient_code_follows_the_recording(client, study, three, other_study):
+    approved = three[0]  # patient P01 of SPARK
+
+    client.post(MOVE, {"recording": [approved.pk], "to_study": other_study.pk, "confirm": "yes"})
+
+    approved.refresh_from_db()
+    assert (approved.study, approved.patient.study, approved.patient.code) == (other_study, other_study, "P01")
+
+
+def test_processed_recordings_ask_first_then_go_back_to_process(client, study, three, other_study):
+    from cybreath.models import Recording
+
+    approved, to_review, new = three
+    ticked = {"recording": [approved.pk, to_review.pk, new.pk], "to_study": other_study.pk}
+
+    question = client.post(MOVE, ticked)
+
+    content = question.content.decode()
+    assert question.status_code == 200 and "Move 3 recordings to" in content and "go back to To process" in content
+    assert Recording.objects.filter(study=other_study).count() == 0  # nothing moved yet
+    client.post(MOVE, ticked | {"confirm": "yes"})
+    assert Recording.objects.filter(study=other_study).count() == 3
+    approved.refresh_from_db()
+    assert approved.status == Recording.Status.TO_PROCESS
+
+
+def test_only_the_recordings_the_user_can_move_are_moved(client, study, colleague, make_recording, other_study):
+    theirs = make_recording(colleague, study, filename="theirs.bin")
+
+    response = client.post(MOVE, {"recording": [theirs.pk], "to_study": other_study.pk})
+
+    theirs.refresh_from_db()
+    assert theirs.study == study and response.status_code == 302  # "Tick the recordings you can move first."
+
+
+def test_to_the_unassigned_files_without_patient(client, three):
+    approved = three[0]
+
+    client.post(MOVE, {"recording": [approved.pk], "to_study": "", "confirm": "yes"})
+
+    approved.refresh_from_db()
+    assert approved.study is None and approved.patient is None
+
+
+def test_never_to_a_study_the_user_cannot_see(client, three):
+    from cybreath.models import Study
+
+    hidden = Study.objects.create(name="Not mine")
+
+    assert client.post(MOVE, {"recording": [three[2].pk], "to_study": hidden.pk}).status_code == 404
+    assert client.post(MOVE, {"recording": [three[2].pk], "to_study": "abc"}).status_code == 404
+
+
+def test_move_needs_a_post_and_the_csrf_token(three):
+    from django.test import Client
+
+    browser = Client(enforce_csrf_checks=True)
+    browser.force_login(three[0].uploaded_by)
+    assert browser.get(MOVE).status_code == 405
+    assert browser.post(MOVE, {"recording": [three[2].pk], "to_study": ""}).status_code == 403
