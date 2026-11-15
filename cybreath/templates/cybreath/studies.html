@@ -118,7 +118,11 @@
                       <div class="state-cell">
                         {% if recording.analysable %}
                           {% if recording.reviewable %}
-                            <a class="state {{ recording.status }}" href="{% url 'cybreath:review' recording.pk %}" title="Review the breaths">{{ recording.get_status_display }}</a>
+                            {% if recording.status == "approved" %}
+                              <a class="state {{ recording.status }}" href="{% url 'cybreath:results' recording.pk %}" title="The results">{{ recording.get_status_display }}</a>
+                            {% else %}
+                              <a class="state {{ recording.status }}" href="{% url 'cybreath:review' recording.pk %}" title="Review the breaths">{{ recording.get_status_display }}</a>
+                            {% endif %}
                           {% else %}
                             <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
                           {% endif %}

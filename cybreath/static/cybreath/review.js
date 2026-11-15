@@ -6,8 +6,10 @@
 // The changes (breaths to exclude, PEEP steps placed by hand) stay in the page until Rerun, which sends them all
 // with one request (views.apply_review): saved and processed, or nothing.
 
+import { logElements } from "./log_panel.js";
 import { follow, startWork } from "./process_bar.js";
 import {
+  barSummary,
   blockFromTimes,
   blockLimits,
   blockTimes,
@@ -15,7 +17,6 @@ import {
   breathIndexAt,
   fastEITBlocks,
   imageShares,
-  logSummary,
   markCounts,
   markText,
   moveBlock,
@@ -24,13 +25,18 @@ import {
   peepLevel,
   pendingText,
   plural,
+  pressureSource,
   rerunButton,
   resizeBlock,
+  sameForEveryStep,
   samePhase,
   shareText,
   stepText,
   stepsAsBlocks,
+  STEPS_NOTE,
   stepsToSend,
+  vtText,
+  withTyped,
   workOver,
 } from "./review_rules.js";
 import {
@@ -216,7 +222,9 @@ function showOnTimeline() {
 // ---------------------------------------------------------------------------------------------------------------
 // The tidal image of the recording, with the regions of fastEIT
 
-function drawImage() {
+// The tidal image of the recording, or of the chosen breath (breathMap, fastEIT's breath_tiv_map): the same lung
+// mask and regions over it, so the two can be compared.
+function drawImage(breathMap = null) {
   const image = state.review.image;
   if (!image) return;
   const lung = image.tiv_map.map((row) => row.map((value) => (value === null ? 0 : 1)));
@@ -225,7 +233,10 @@ function drawImage() {
     contours: { start: 0.5, end: 0.5, size: 1, coloring: "none" }, line: { width: 1.5, ...line },
   });
   const traces = [
-    { type: "heatmap", z: image.tiv_map, colorscale: BLUES, showscale: false, hovertemplate: "%{z:.3f}<extra></extra>" },
+    {
+      type: "heatmap", z: breathMap ?? image.tiv_map, colorscale: BLUES, showscale: false,
+      hovertemplate: "%{z:.3f}<extra></extra>",
+    },
     outline(lung, { color: COLOURS.ink, width: 1 }),
   ];
   for (const box of document.querySelectorAll("#regions input")) {
@@ -283,6 +294,35 @@ function choose(phase, breath) {
   state.breath = breath;
   render();
   showOnTimeline();
+  showBreathImage(breath);
+}
+
+let imageRequest = null;
+
+// The image of the chosen breath, asked to the server (saved by Process); the recording's when none is chosen, or
+// when the analysis has no images of its breaths (made before fastEIT 0.7.0a2).
+async function showBreathImage(breath) {
+  imageRequest?.abort();
+  $("image-title").textContent = "Tidal image of the recording";
+  if (!breath || !state.review.image) {
+    drawImage();
+    return;
+  }
+  imageRequest = new AbortController();
+  let answer = null;
+  try {
+    const url = data.urls.breath_image.replace(/\/0\/image\/$/, `/${breath.id}/image/`);
+    const response = await fetch(url, { signal: imageRequest.signal });
+    if (response.ok) answer = await response.json();
+  } catch {
+    return; // a newer choice, or no connection: the image stays
+  }
+  if (!answer) {
+    drawImage();
+    return;
+  }
+  $("image-title").textContent = `TIV image of breath ${breath.id}`;
+  drawImage(answer.tiv_map);
 }
 
 function renderPhaseTabs() {
@@ -348,7 +388,7 @@ function renderBreaths() {
   if (phase.type === "peep_trial") fact("step", stepText(phase, breath) || "between the steps");
   fact("PEEP · plateau", `${value(breath.peep, "")} · ${value(breath.plateau, "cmH2O")}`);
   fact("ΔP", value(breath.driving_pressure, "cmH2O"));
-  fact("Vt", value(breath.tidal_volume, "mL", 0));
+  fact("Vt", vtText(breath));
   fact("ventral / dorsal", shareText(breath.share, ["ventral", "dorsal"]));
   fact("right / left", shareText(breath.share, ["right", "left"]));
   card.append(head, facts);
@@ -420,7 +460,9 @@ function viewCentre() {
 function stepsTable(phase) {
   const table = element("table", "", "steps-table");
   const head = element("tr");
-  for (const name of ["step", "PEEP set", "measured", "breaths used", "ΔP", "Vt mL"]) head.append(element("th", name));
+  for (const name of ["step", "PEEP set", "PEEP", "PEEP measured", "breaths used", "ΔP", "ΔP from", "Vt mL"]) {
+    head.append(element("th", name));
+  }
   table.append(element("thead"));
   table.tHead.append(head);
   const body = element("tbody");
@@ -430,7 +472,8 @@ function stepsTable(phase) {
     if (!step.enough) used.title = "Not enough breaths for fastEIT.";
     row.append(
       element("td", String(step.step)), element("td", value(step.peep_set, "")), element("td", value(step.peep, "")),
-      used, element("td", value(step.driving_pressure, "")), element("td", value(step.tidal_volume, "", 0)),
+      element("td", value(step.peep_measured, "")), used, element("td", value(step.driving_pressure, "")),
+      element("td", pressureSource(step)), element("td", value(step.tidal_volume, "", 0)),
     );
     row.tabIndex = 0;
     row.title = "Show this step on the timeline";
@@ -479,21 +522,36 @@ function blockEditor(phase, blocks, k) {
     button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))),
     button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))),
   );
+  // Pressure control: the same ΔP at every PEEP, typed once in this step.
+  const sameDrivingPressure = button("Same ΔP for every step", () => {
+    state.blocks.set(phase.name, sameForEveryStep(blocks, "driving_pressure", block.driving_pressure));
+    state.stepsChanged = true;
+    changed();
+  });
+  const updateSame = () => (sameDrivingPressure.disabled = block.driving_pressure === null || blocks.length < 2);
+  updateSame();
+  // Each box next to its own label; a plateau typed empties the ΔP and a ΔP the plateau (withTyped).
   const fields = element("div", "", "block-fields");
+  const inputs = {};
   const field = (name, label, unit) => {
     const id = `block-${name}`;
     const input = Object.assign(element("input"), { id, type: "number", step: "0.1", min: "0", inputMode: "decimal" });
     input.value = block[name] ?? "";
     input.addEventListener("input", () => {
       const number = input.value === "" ? null : Number(input.value);
-      block[name] = Number.isFinite(number) ? number : null;
+      Object.assign(block, withTyped(block, name, Number.isFinite(number) ? number : null));
+      for (const [other, box] of Object.entries(inputs)) if (other !== name) box.value = block[other] ?? "";
       state.stepsChanged = true;
+      updateSame();
       renderBar();
       if (timelineEl.layout) Plotly.relayout(timelineEl, { shapes: shapes() });
     });
     input.addEventListener("change", () => $("block-list").replaceWith(blockList(phase, blocks)));
     const labelEl = Object.assign(element("label", `${label} (${unit})`), { htmlFor: id });
-    fields.append(labelEl, input);
+    const pair = element("div", "", "block-field");
+    pair.append(labelEl, input);
+    fields.append(pair);
+    inputs[name] = input;
   };
   field("peep", "PEEP", "cmH2O");
   field("plateau", "plateau", "cmH2O");
@@ -503,6 +561,7 @@ function blockEditor(phase, blocks, k) {
   editor.append(
     row,
     fields,
+    sameDrivingPressure,
     button(`Delete step ${k + 1}`, () => {
       blocks.splice(k, 1);
       state.chosenBlock = null;
@@ -519,7 +578,9 @@ function renderSteps() {
   if (phase.type !== "peep_trial") return;
   const parts = [];
   const blocks = blocksOf(phase);
-  if (phase.steps.length) parts.push(element("h3", "Steps found by fastEIT"), stepsTable(phase));
+  if (phase.steps.length) {
+    parts.push(element("h3", "Steps found by fastEIT"), stepsTable(phase), element("p", STEPS_NOTE, "note-small"));
+  }
   else if (!blocks?.length) {
     const protocol = data.peep_levels.length
       ? `the PEEP comes from the protocol of the study (${data.peep_levels.join(", ")}).`
@@ -557,55 +618,27 @@ function renderSteps() {
     add,
     element(
       "p",
-      "Drag a block on the timeline: it moves by whole breaths. ΔP, plateau and Vt only if you have them (from the " +
-        "ventilator or the case report form). Without blocks, fastEIT finds the steps from the pressure.",
+      "Drag a block on the timeline: it moves by whole breaths. ΔP (or the plateau) is needed for the compliance " +
+        "and the results of the trial when the file has no plateau: from the ventilator or the case report form. " +
+        "Vt only if you have it. Without blocks, fastEIT finds the steps from the pressure.",
       "note-small",
     ),
   );
   $("steps-tab").replaceChildren(...parts);
 }
 
-const LEVEL_SIGNS = { ok: "✓", info: "·", warning: "⚠" };
 // A trial without steps whose analysis has no breaths: made before the app kept them (or by a worker still running
 // an older version of the app). Rerun keeps them.
 const NO_BREATHS = "This analysis has no breaths for this trial: Rerun to see them and place its steps.";
 
 function renderLog() {
-  const log = state.phase.log;
-  if (!log.length) {
-    $("log-tab").replaceChildren(element("p", "No log: fastEIT did not analyse this phase.", "note-small"));
-    return;
-  }
-  const parts = [element("p", logSummary(log), "log-summary")];
-  const layers = new Map(); // the lines of each step of fastEIT, in their order
-  for (const line of log) layers.set(line.layer, [...(layers.get(line.layer) ?? []), line]);
-  for (const [layer, lines] of layers) {
-    const list = element("ul", "", "log-list");
-    for (const line of lines) {
-      const item = element("li", "", `log-${line.level}`);
-      item.append(element("span", LEVEL_SIGNS[line.level] ?? "·", "log-sign"), element("span", line.message));
-      list.append(item);
-    }
-    parts.push(element("h3", layer.replaceAll("_", " ")), list);
-  }
-  $("log-tab").replaceChildren(...parts);
+  $("log-tab").replaceChildren(...logElements(state.phase.log));
 }
 
 // The bar: one line for every phase, the warnings of fastEIT, and Rerun.
 function renderBar() {
-  const phases = state.review.phases.map((phase) => {
-    if (phase.status === "needs_steps") return `${phase.name}: needs steps`;
-    if (phase.status !== "done") return `${phase.name}: not analysed`;
-    if (phase.type === "peep_trial") return `${phase.name}: ${phase.steps.length} steps, ${phase.n_used} used`;
-    return `${phase.name}: ${phase.n_used} breaths used`;
-  });
-  // The log of the preprocessing is in every phase: a warning counts once.
-  const warnings = new Set(
-    state.review.phases.flatMap((phase) => phase.log.filter((l) => l.level === "warning").map((l) => `${l.layer} ${l.message}`)),
-  ).size;
-  if (warnings) phases.push(plural(warnings, "warning"));
   const pending = pendingText(state.pending.length, state.stepsChanged);
-  $("process-summary").textContent = phases.join(" · ");
+  $("process-summary").textContent = barSummary(state.review.phases);
   $("pending-changes").textContent = pending ? `Not applied yet: ${pending}` : "";
   $("discard-button").hidden = !pending;
   $("rerun-button").textContent = pending ? "Rerun with the changes ↻" : "Rerun ↻";
@@ -797,7 +830,9 @@ function releaseBand() {
   changed();
 }
 
-for (const box of document.querySelectorAll("#regions input")) box.addEventListener("change", drawImage);
+for (const box of document.querySelectorAll("#regions input")) {
+  box.addEventListener("change", () => showBreathImage(state.breath));
+}
 $("rerun-button").addEventListener("click", rerun);
 
 function fail(text) {

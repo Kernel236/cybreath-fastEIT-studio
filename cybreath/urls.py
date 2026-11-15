@@ -26,4 +26,9 @@ urlpatterns = [
     path("recordings/<int:pk>/review/", views.review_page, name="review"),
     path("recordings/<int:pk>/review/data/", views.recording_review, name="review_data"),
     path("recordings/<int:pk>/review/apply/", views.apply_review, name="apply_review"),
+    path("recordings/<int:pk>/review/breaths/<int:breath_id>/image/", views.breath_image, name="breath_image"),
+    path("recordings/<int:pk>/results/", views.results_page, name="results"),
+    path("recordings/<int:pk>/results/data/", views.recording_results, name="results_data"),
+    path("recordings/<int:pk>/results/approve/", views.approve_recording, name="approve"),
+    path("recordings/<int:pk>/results/withdraw/", views.withdraw_approval, name="withdraw_approval"),
 ]

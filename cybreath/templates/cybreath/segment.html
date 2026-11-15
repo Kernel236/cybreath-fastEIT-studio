@@ -14,7 +14,11 @@
     {% else %}
       <li>2 Review the breaths</li>
     {% endif %}
-    <li>3 Results</li>
+    {% if recording.reviewable %}
+      <li><a href="{% url 'cybreath:results' recording.pk %}">3 Results</a></li>
+    {% else %}
+      <li>3 Results</li>
+    {% endif %}
   </ol>
 
   {% include "cybreath/recording_header.html" %}

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  barSummary,
   blockFromTimes,
   blockLimits,
   blockTimes,
@@ -19,14 +20,18 @@ import {
   nextBlock,
   pendingText,
   peepLevel,
+  pressureSource,
   rerunButton,
   resizeBlock,
+  sameForEveryStep,
   samePhase,
   shareText,
   stepText,
   stepsAsBlocks,
   stepsPayload,
   stepsToSend,
+  vtText,
+  withTyped,
   workOver,
 } from "../../cybreath/static/cybreath/review_rules.js";
 
@@ -205,6 +210,9 @@ test("stepsAsBlocks: the saved steps inside a phase, as blocks with their values
   assert.deepEqual(stepsAsBlocks(phase, [{ start: 36, end: 45, peep: 10, tidal_volume: 450 }, { start: 90, end: 99, peep: 8 }]), [
     { first: 2, last: 4, peep: 10, plateau: null, driving_pressure: null, tidal_volume: 450 },
   ]);
+  // Saved before plateau and ΔP were exclusive: fastEIT uses the plateau, so the box shows only that one.
+  const [both] = stepsAsBlocks(phase, [{ start: 36, end: 45, peep: 4, plateau: 13, driving_pressure: 10 }]);
+  assert.deepEqual([both.plateau, both.driving_pressure], [13, null]);
 });
 
 test("fastEITBlocks: each step of fastEIT from its first to its last breath used, with its PEEP", () => {
@@ -239,4 +247,50 @@ test("workOver: what the review page does when a work ends", () => {
     text: "Not processed: open the Segment page.",
     kind: "problem",
   });
+});
+
+test("barSummary: one part per phase and the warnings of fastEIT, once each", () => {
+  const warning = { layer: "preprocessing", level: "warning", message: "No heart rate given." };
+  const phases = [
+    { name: "baseline", type: "tidal", status: "done", n_used: 5, steps: [], log: [warning] },
+    { name: "trial", type: "peep_trial", status: "done", n_used: 18, steps: [{}, {}, {}, {}], log: [warning] },
+    { name: "after", type: "peep_trial", status: "needs_steps", n_used: null, steps: [], log: [] },
+  ];
+  assert.equal(barSummary(phases), "baseline: 5 breaths used · trial: 4 steps, 18 used · after: needs steps · 1 warning");
+});
+
+test("vtText: the tidal volume fastEIT used for a breath, and where it comes from", () => {
+  assert.equal(vtText({ tidal_volume_used: 450, tidal_volume_source: "typed_recording" }), "450 mL (typed in the Information)");
+  assert.equal(vtText({ tidal_volume_used: 452.4, tidal_volume_source: "breaths" }), "452 mL (measured)");
+  assert.equal(vtText({ tidal_volume_used: null, tidal_volume_source: null }), "-");
+});
+
+test("sameForEveryStep: one value typed once for every block (pressure control: the same ΔP at every PEEP)", () => {
+  const blocks = [block(0, 2, 12), block(3, 5, 10)];
+  assert.deepEqual(sameForEveryStep(blocks, "driving_pressure", 14).map((b) => b.driving_pressure), [14, 14]);
+  assert.deepEqual(blocks.map((b) => b.driving_pressure), [null, null]); // a new list: the old one is untouched
+  const withPlateau = [{ ...block(0, 2, 12), plateau: 25 }, block(3, 5, 10)];
+  assert.deepEqual(sameForEveryStep(withPlateau, "driving_pressure", 14).map((b) => b.plateau), [null, null]);
+});
+
+test("withTyped: plateau and ΔP are one value typed two ways, typing one empties the other", () => {
+  const typed = { ...block(0, 2, 4), plateau: 13, driving_pressure: 10 }; // 13 - 4 is 9, not 10: which one?
+  const plateau = withTyped(typed, "plateau", 14);
+  assert.deepEqual([plateau.plateau, plateau.driving_pressure], [14, null]);
+  const pressure = withTyped(typed, "driving_pressure", 9);
+  assert.deepEqual([pressure.driving_pressure, pressure.plateau], [9, null]);
+  assert.equal(withTyped(typed, "plateau", null).driving_pressure, 10); // emptying a field keeps the other
+  assert.equal(withTyped(typed, "tidal_volume", 450).plateau, 13); // the other values: untouched
+  assert.equal(typed.plateau, 13); // a new block
+});
+
+test("pressureSource: where fastEIT took the ΔP of a step", () => {
+  assert.equal(pressureSource({ driving_pressure_source: "typed", n_driving_pressure: 0 }), "typed");
+  const typedAndCurve = { driving_pressure_source: "typed", n_driving_pressure: 0, driving_pressure_measured: 9.68 };
+  assert.equal(pressureSource(typedAndCurve), "typed · curve 9.7"); // what the curve says, next to the value used
+  assert.equal(pressureSource({ driving_pressure_source: "breaths", n_driving_pressure: 6 }), "curve, 6 breaths");
+  assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: 1 }), "hold, 1 breath");
+  assert.equal(pressureSource({ driving_pressure_source: null, n_driving_pressure: 0 }), "-");
+  assert.equal(pressureSource({}), "-"); // processed before the app kept it
+  assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: null }), "hold, 0 breaths");
 });

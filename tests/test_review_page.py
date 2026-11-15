@@ -127,3 +127,38 @@ def test_review_page_sends_back_to_segment_after_the_segments_changed(client, pr
 
     assert response.status_code == 302
     assert response.url == reverse("cybreath:segment", args=[recording.pk])
+
+
+def breath_image_url(recording, breath_id):
+    return reverse("cybreath:breath_image", args=[recording.pk, breath_id])
+
+
+def test_the_tiv_image_of_one_breath(client, processed):
+    recording = processed()
+    breath_id = int(next(iter(recording.analysis.review["breath_maps"]["maps"])))
+
+    data = client.get(breath_image_url(recording, breath_id)).json()
+
+    assert data["breath"] == breath_id
+    assert len(data["tiv_map"]) == 32 and all(len(row) == 32 for row in data["tiv_map"])
+    lung = len(recording.analysis.review["breath_maps"]["pixels"])
+    assert sum(value is not None for row in data["tiv_map"] for value in row) == lung  # None outside the lung
+
+
+def test_a_breath_without_an_image_is_404(client, processed):
+    recording = processed()
+
+    assert client.get(breath_image_url(recording, 9999)).status_code == 404
+    analysis = recording.analysis
+    analysis.review.pop("breath_maps")  # processed before fastEIT 0.7.0a2
+    analysis.save()
+    breath_id = 1
+    assert client.get(breath_image_url(recording, breath_id)).status_code == 404
+
+
+def test_the_image_of_a_breath_is_404_for_a_stranger(client, processed, django_user_model):
+    recording = processed()
+    breath_id = int(next(iter(recording.analysis.review["breath_maps"]["maps"])))
+    client.force_login(django_user_model.objects.create_user(username="stranger"))
+
+    assert client.get(breath_image_url(recording, breath_id)).status_code == 404

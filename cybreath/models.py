@@ -168,17 +168,67 @@ class Recording(models.Model):
         if self.patient is not None and self.patient.study_id != self.study_id:
             raise ValidationError({"patient": "The patient belongs to another study."})
 
-    def withdraw_approval(self):
-        """An input of the analysis changed (information or segments): a processed recording goes back to
-        "To review" and its approval is withdrawn. During a run it goes back to "To process": the run used the old
-        information, and without its claim it saves nothing. The caller saves the recording.
+    def information_changed(self):
+        """An information fastEIT uses changed (study, patient, label, tidal volume, heart rate...): the analysis and
+        its tables have the old ones, so they are no longer the results of this recording. A processed recording waits
+        for Process again ("To process"), its approval withdrawn; during a run too: without its claim the run saves
+        nothing. The caller saves the recording.
         """
-        if self.status in (Recording.Status.TO_REVIEW, Recording.Status.APPROVED):
-            self.status = Recording.Status.TO_REVIEW
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
-        elif self.status == Recording.Status.PROCESSING:
+        processed = (Recording.Status.TO_REVIEW, Recording.Status.APPROVED, Recording.Status.PROCESSING)
+        if self.status in processed:
             self.status = Recording.Status.TO_PROCESS
             self.processing_started_at = None
+            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+
+    def withdraw_approval(self):
+        """Withdraw the approval (the button on the Results page): an approved recording is to review again. The
+        caller saves the recording."""
+        if self.status == Recording.Status.APPROVED:
+            self.status = Recording.Status.TO_REVIEW
+            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+
+    def approval_problem(self):
+        """Why the analysis cannot be approved, or None. Every phase must be analysed by fastEIT: a phase that is not
+        would be missing from the data of the study without a trace."""
+        analysis = Analysis.objects.filter(recording=self).first()
+        if analysis is None:
+            return "Process the recording first."
+        for phase in analysis.review.get("phases", []):
+            if phase["status"] == "needs_steps":
+                return (
+                    f'The phase "{phase["name"]}" needs its steps: place them on the Review page and Rerun, or delete '
+                    "the phase on the Segment page."
+                )
+            if phase["status"] != "done":
+                return (
+                    f'The phase "{phase["name"]}" was not analysed by fastEIT: its message is on the Review page; '
+                    "delete the phase on the Segment page, or change it and Process again."
+                )
+        return None
+
+    def approve(self, user, processed_at):
+        """The analysis is right: the recording becomes the official data of the study ("Approved"), with who and when.
+
+        Only from "To review" (processed, with the segments and information of today), only the analysis the page
+        showed (processed_at, its ticket: a Rerun from another window makes a new one), and only if fastEIT analysed
+        every phase (approval_problem). One conditional UPDATE, as the claim of Process: two clicks, two windows,
+        a Rerun meanwhile can never approve what nobody saw. The approval of the analysis in the same transaction.
+
+        Returns:
+            True if approved; False otherwise (nothing changed).
+        """
+        if self.approval_problem():
+            return False
+        with transaction.atomic():
+            mine = Recording.objects.filter(
+                pk=self.pk, status=Recording.Status.TO_REVIEW, analysis__processed_at=processed_at
+            )
+            approved = mine.update(status=Recording.Status.APPROVED) == 1
+            if approved:
+                Analysis.objects.filter(recording=self).update(approved_by=user, approved_at=timezone.now())
+        if approved:
+            self.status = Recording.Status.APPROVED
+        return approved
 
     def is_being_processed(self):
         """Processing and not taken for dead: a run may still be working on it (see STALE_AFTER)."""

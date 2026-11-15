@@ -86,7 +86,8 @@ def test_a_new_patient_needs_a_study(client, member, make_recording):
     assert not Patient.objects.exists()
 
 
-def test_a_new_heart_rate_brings_an_approved_recording_back_to_review(client, member, study, make_recording):
+def test_a_new_heart_rate_brings_an_approved_recording_back_to_process(client, member, study, make_recording):
+    # The analysis used the old heart rate (the cardiac filter): it is old, it cannot stay approved nor be approved.
     recording = make_recording(member, study=study)
     recording.status = Recording.Status.APPROVED
     recording.save()
@@ -101,7 +102,7 @@ def test_a_new_heart_rate_brings_an_approved_recording_back_to_review(client, me
     client.post(f"/recordings/{recording.pk}/", form_data(recording, heart_rate_bpm=80))
 
     recording.refresh_from_db()
-    assert recording.status == Recording.Status.TO_REVIEW
+    assert recording.status == Recording.Status.TO_PROCESS
     assert recording.analysis.approved_by is None
 
 

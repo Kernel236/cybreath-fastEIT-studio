@@ -269,8 +269,88 @@ def test_new_information_during_a_run_voids_it(user, make_recording):
     claimed_at = timezone.now()
     recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=claimed_at)
 
-    recording.withdraw_approval()
+    recording.information_changed()
     recording.save()
 
     assert (recording.status, recording.processing_started_at) == (Recording.Status.TO_PROCESS, None)
     assert recording.finish_processing(claimed_at) is False
+
+
+# Approve: only a recording "To review" (processed with the segments of today), with who and when.
+
+
+def processed_recording(user, make_recording, status=Recording.Status.TO_REVIEW):
+    recording = make_recording(user, status=status)
+    Analysis.objects.create(recording=recording, fasteit_version="0.7.0a2", processed_at=timezone.now())
+    return recording
+
+
+def test_a_recording_to_review_is_approved_with_who_and_when(user, make_recording):
+    recording = processed_recording(user, make_recording)
+
+    assert recording.approve(user, recording.analysis.processed_at) is True
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.APPROVED
+    assert recording.analysis.approved_by == user and recording.analysis.approved_at is not None
+
+
+@pytest.mark.parametrize("status", ["to_segment", "to_process", "processing", "approved"])
+def test_only_a_recording_to_review_is_approved(user, make_recording, status):
+    recording = processed_recording(user, make_recording, status=status)
+
+    assert recording.approve(user, recording.analysis.processed_at) is False
+
+    recording.refresh_from_db()
+    assert recording.status == status and recording.analysis.approved_by is None
+
+
+def test_withdrawing_the_approval_goes_back_to_review(user, make_recording):
+    recording = processed_recording(user, make_recording)
+    recording.approve(user, recording.analysis.processed_at)
+    recording.refresh_from_db()
+
+    recording.withdraw_approval()
+    recording.save()
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert (recording.analysis.approved_by, recording.analysis.approved_at) == (None, None)
+
+
+@pytest.mark.parametrize("status", ["to_review", "approved"])
+def test_new_information_makes_the_analysis_old(user, make_recording, status):
+    # Patient, label, tidal volume, heart rate or study changed: the tables of fastEIT still have the old ones.
+    recording = processed_recording(user, make_recording, status=status)
+
+    recording.information_changed()
+    recording.save()
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS
+    assert recording.approve(user, recording.analysis.processed_at) is False
+
+
+def test_an_approval_needs_the_analysis_the_page_showed(user, make_recording):
+    # A Rerun from another window made a new analysis: an Approve from the old page must not approve it.
+    recording = processed_recording(user, make_recording)
+    seen = recording.analysis.processed_at
+    Analysis.objects.filter(recording=recording).update(processed_at=seen + timezone.timedelta(seconds=30))
+
+    assert recording.approve(user, seen) is False
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+
+
+def test_a_recording_with_a_phase_not_analysed_is_not_approved(user, make_recording):
+    # A trial that needs its steps would disappear from the data of the study without a trace.
+    recording = processed_recording(user, make_recording)
+    phases = [{"name": "baseline", "status": "done"}, {"name": "trial", "status": "needs_steps"}]
+    Analysis.objects.filter(recording=recording).update(review={"phases": phases})
+    recording.refresh_from_db()
+
+    assert recording.approval_problem() == (
+        'The phase "trial" needs its steps: place them on the Review page and Rerun, or delete the phase on the '
+        "Segment page."
+    )
+    assert recording.approve(user, recording.analysis.processed_at) is False

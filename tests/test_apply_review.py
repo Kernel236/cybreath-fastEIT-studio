@@ -191,6 +191,8 @@ def test_steps_snapped_to_the_breaths_of_the_page_keep_all_their_breaths(client,
         {"start": 60, "end": 50, "peep": 12},  # backwards
         {"start": 44, "end": 59, "peep": "twelve"},  # a PEEP that is not a number
         {"start": 44, "end": 59, "peep": 12, "tidal_volume": -5},  # a negative volume
+        {"start": 44, "end": 59, "peep": 12, "driving_pressure": 0},  # fastEIT refuses a ΔP that is not above 0
+        {"start": 44, "end": 59, "peep": 12, "plateau": 12},  # a plateau not above the PEEP: the same
     ],
 )
 def test_a_wrong_step_is_refused_and_nothing_changes(client, processed, step):

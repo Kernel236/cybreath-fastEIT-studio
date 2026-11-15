@@ -108,7 +108,12 @@ def run(recording_id, claimed_at):
                     "settings_used": inputs,
                     "processed_at": timezone.now(),
                     # What the review page needs and the tables do not have (never the pixels).
-                    "review": {"phases": result["phases"], "signal": result["signal"], "image": result["image"]},
+                    "review": {
+                        "phases": result["phases"],
+                        "signal": result["signal"],
+                        "image": result["image"],
+                        "breath_maps": result["breath_maps"],
+                    },
                     "approved_by": None,
                     "approved_at": None,
                 },

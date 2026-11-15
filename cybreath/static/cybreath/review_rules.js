@@ -121,11 +121,11 @@ export function stepsAsBlocks(phase, steps) {
     if (!breaths) return [];
     const values = {
       peep: known(step.peep),
-      plateau: known(step.plateau),
       driving_pressure: known(step.driving_pressure),
       tidal_volume: known(step.tidal_volume),
     };
-    return [{ ...breaths, ...values }];
+    // A plateau saved with a ΔP (before they were exclusive) empties it: fastEIT uses the plateau.
+    return [withTyped({ ...breaths, ...values }, "plateau", known(step.plateau))];
   });
 }
 
@@ -231,4 +231,61 @@ export function pendingText(exclusions, stepsChanged) {
   const parts = exclusions ? [`${plural(exclusions, "breath")} to exclude`] : [];
   if (stepsChanged) parts.push("steps changed");
   return parts.join(" · ");
+}
+
+/**
+ * The bar of the Review and Results pages: one part per phase ("baseline: 5 breaths used", "trial: 4 steps, 18
+ * used", "after: needs steps") and the warnings of fastEIT, each once (the log of the preprocessing is in every phase).
+ */
+export function barSummary(phases) {
+  const parts = phases.map((phase) => {
+    if (phase.status === "needs_steps") return `${phase.name}: needs steps`;
+    if (phase.status !== "done") return `${phase.name}: not analysed`;
+    if (phase.type === "peep_trial") return `${phase.name}: ${phase.steps.length} steps, ${phase.n_used} used`;
+    return `${phase.name}: ${phase.n_used} breaths used`;
+  });
+  const warnings = new Set(
+    phases.flatMap((phase) => phase.log.filter((l) => l.level === "warning").map((l) => `${l.layer} ${l.message}`)),
+  ).size;
+  if (warnings) parts.push(plural(warnings, "warning"));
+  return parts.join(" · ");
+}
+
+// Where fastEIT took the tidal volume of a breath (tidal_volume_source).
+const VT_SOURCES = { typed_recording: "typed in the Information", breaths: "measured" };
+
+/** The tidal volume fastEIT used for a breath, with its source: "450 mL (typed in the Information)"; "-" if none. */
+export function vtText(breath) {
+  if (breath.tidal_volume_used === null || breath.tidal_volume_used === undefined) return "-";
+  const source = VT_SOURCES[breath.tidal_volume_source];
+  return `${Math.round(breath.tidal_volume_used)} mL${source ? ` (${source})` : ""}`;
+}
+
+// Plateau and ΔP are one value typed two ways (ΔP = plateau - PEEP): each empties the other.
+const OTHER_PRESSURE = { plateau: "driving_pressure", driving_pressure: "plateau" };
+
+/** A block with one value typed: a plateau empties the ΔP and a ΔP the plateau, so the two never disagree. */
+export function withTyped(block, name, value) {
+  const other = OTHER_PRESSURE[name];
+  return other && value !== null ? { ...block, [name]: value, [other]: null } : { ...block, [name]: value };
+}
+
+/** One value typed once for every block of a trial (pressure control: the same ΔP at every PEEP): a new list. */
+export function sameForEveryStep(blocks, name, value) {
+  return blocks.map((block) => withTyped(block, name, value));
+}
+
+// Under the tables of the steps (Review and Results): what the PEEP and "ΔP from" columns are.
+export const STEPS_NOTE =
+  "PEEP: of the step, the one typed for steps placed by hand; PEEP measured: on the pressure curve. ΔP from: typed " +
+  "(with the value of the curve, if any), the curve (breaths with an end-inspiratory pause) or inspiratory holds.";
+
+/** Where fastEIT took the ΔP of a step (driving_pressure_source): "typed", "curve, 6 breaths", "hold, 1 breath". */
+export function pressureSource(step) {
+  const n = step.n_driving_pressure ?? 0;
+  const curve = step.driving_pressure_measured;
+  if (step.driving_pressure_source === "typed") return curve == null ? "typed" : `typed · curve ${curve.toFixed(1)}`;
+  if (step.driving_pressure_source === "breaths") return `curve, ${plural(n, "breath")}`;
+  if (step.driving_pressure_source === "hold") return `hold, ${plural(n, "breath")}`;
+  return "-";
 }

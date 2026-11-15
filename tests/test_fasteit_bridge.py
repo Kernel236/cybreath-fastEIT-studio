@@ -355,3 +355,26 @@ def test_a_file_with_a_gap_in_its_times_ends_where_its_times_end(synthetic_bin):
 
     assert (header["n_frames"], header["fs"]) == (500, 50.0)
     assert header["duration"] == pytest.approx(499 / 50 + 0.06 + 1 / 50)  # 10.06 s, not 500 / 50 = 10 s
+
+
+def test_a_tidal_phase_keeps_the_summary_of_fastEIT(breathing_bin):
+    # Medians and quartiles over the breaths used: fastEIT gives them (TidalFeatures.summary), the tables do not.
+    baseline, trial = run(breathing_bin())["phases"]
+
+    rows = {(row["feature"], row["region"]): row for row in baseline["summary"]}
+    assert rows[("tiv", "global")]["median"] > 0 and rows[("tiv", "global")]["n_breaths"] == baseline["n_used"]
+    assert rows[("tiv", "global")]["q1"] <= rows[("tiv", "global")]["median"] <= rows[("tiv", "global")]["q3"]
+    assert 0 < rows[("share", "ventral")]["median"] < 1
+    assert trial["summary"] is None  # a trial has its results in its tables
+
+
+def test_process_recording_keeps_the_tiv_image_of_each_breath_inside_the_lung(breathing_bin):
+    # fastEIT's breath_tiv_map, for the review of one breath; only the pixels of the lung mask are kept (small).
+    result = run(breathing_bin())
+
+    maps = result["breath_maps"]
+    lung = sum(value is not None for row in result["image"]["tiv_map"] for value in row)
+    assert len(maps["pixels"]) == lung  # the pixels of the lung mask, row by row
+    assert len(maps["maps"]) >= 40  # the breaths of the baseline and of the trial
+    first = next(iter(maps["maps"].values()))
+    assert len(first) == lung and any(value is not None and value > 0 for value in first)

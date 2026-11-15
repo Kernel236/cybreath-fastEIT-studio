@@ -1,4 +1,4 @@
-"""The data of the review page, read from what Process saved.
+"""The data of the review and results pages, read from what Process saved.
 
 The breaths, the steps and the log of each phase come from the tables fastEIT wrote (the same CSV of the export: what
 the user reviews is what goes out); the signal of the breaths, the tidal image and the shares of the regions from
@@ -10,16 +10,42 @@ import io
 
 # The halves of the lung in the tables of fastEIT (columns share__ventral, ...).
 HALVES = ["ventral", "dorsal", "right", "left"]
+# The results of a PEEP trial, in the row of its phase in the table recordings of fastEIT (the columns name__global).
+TRIAL_RESULTS = [
+    "crossing_peep",
+    "best_peep_compliance",
+    "best_peep_compliance_ml",
+    "ri",
+    "ri_peep_high",
+    "ri_peep_low",
+    "recruited_volume_ml",
+]
+# The indices of a step the Results page shows, as fastEIT names them in its table steps.
+STEP_INDICES = [
+    "compliance",
+    "compliance_ml",
+    "compliance_pct_of_best",
+    "compliance_ml_pct_of_best",
+    "collapse",
+    "overdistension",
+    "d_eeli_tiv_vs_previous",
+]
 
 
-def review_data(analysis):
-    """Everything the review page shows, as plain data for JSON.
+def review_data(analysis, signal=True):
+    """Everything the review and results pages show, as plain data for JSON.
+
+    Args:
+        analysis: The Analysis of a recording.
+        signal: False for the Results page: without the signal of the breaths and the tidal image (hundreds of KB).
 
     Returns:
         {"fasteit_version", "signal" (one value per image, or None for an analysis made before the review page),
-        "image" (or None), "phases": [the phase as Process saved it, with "breaths", "steps" and "log"]}. A phase
-        fastEIT could not analyse ("needs_steps", "failed") has no tables: no steps or log, only its message; a trial
-        that needs its steps still has its breaths (those of the preprocessing, saved by Process as breaths_csv).
+        "image" (or None), "phases": [the phase as Process saved it, with "breaths", "steps", "log", "summary" (a
+        tidal phase: fastEIT's medians and quartiles, None before lesson 10b) and "results" (a PEEP trial: its row of
+        the table recordings, see TRIAL_RESULTS)]}. A phase fastEIT could not analyse ("needs_steps", "failed") has no
+        tables: no steps or log, only its message; a trial that needs its steps still has its breaths (those of the
+        preprocessing, saved by Process as breaths_csv).
     """
     tables = {}
     for table in analysis.tables.all():
@@ -32,6 +58,8 @@ def review_data(analysis):
             {
                 **{key: value for key, value in phase.items() if key != "breaths_csv"},
                 "shares": phase.get("shares"),
+                "summary": phase.get("summary"),
+                "results": _trial_results(saved.get("recordings")) if phase["type"] == "peep_trial" else None,
                 "breaths": [_breath(row) for row in _rows(breaths)],
                 "steps": [_step(row) for row in _rows(saved.get("steps"))],
                 "log": [
@@ -42,10 +70,18 @@ def review_data(analysis):
         )
     return {
         "fasteit_version": analysis.fasteit_version,
-        "signal": analysis.review.get("signal"),
-        "image": analysis.review.get("image"),
+        "signal": analysis.review.get("signal") if signal else None,
+        "image": analysis.review.get("image") if signal else None,
         "phases": phases,
     }
+
+
+def _trial_results(text):
+    """The results of a PEEP trial from the row of its phase in the table recordings; None without the table."""
+    rows = _rows(text)
+    if not rows:
+        return None
+    return {name: _number(rows[0].get(f"{name}__global")) for name in TRIAL_RESULTS}
 
 
 def breath_mark(row):
@@ -100,6 +136,11 @@ def _breath(row):
         "plateau": _number(row.get("plateau")),
         "driving_pressure": _number(row.get("driving_pressure")),
         "tidal_volume": _number(row.get("tidal_volume")),
+        # The Vt fastEIT used (typed, measured on a curve or by the ventilator) and where it comes from.
+        "tidal_volume_used": _number(row.get("tidal_volume_used")),
+        "tidal_volume_source": row.get("tidal_volume_source") or None,
+        "tiv": _number(row.get("tiv")),
+        "eeli": _number(row.get("eeli")),
         "step": _whole(row.get("peep_step")),  # PEEP trial only
         "peep_set": _number(row.get("peep_set")),
         "share": {half: _number(row.get(f"share__{half}")) for half in HALVES},
@@ -110,12 +151,19 @@ def _step(row):
     return {
         "step": _whole(row["step"]),
         "peep_set": _number(row["peep_set"]),
-        "peep": _number(row["peep"]),
+        "peep": _number(row["peep"]),  # the PEEP of the step: measured, or typed with a step placed by hand
+        "peep_measured": _number(row.get("peep_measured")),  # on the pressure curve (fastEIT 0.7.0a3)
         "start": _time(row["start_time"]),
         "end": _time(row["end_time"]),
         "n_breaths": _whole(row["n_breaths"]),
         "n_analysed": _whole(row["n_analysed"]),
         "enough": row["enough"] == "1",
         "driving_pressure": _number(row["driving_pressure"]),
+        # Where fastEIT took the ΔP: "typed", "breaths" (the curve) or "hold"; and from how many breaths.
+        "driving_pressure_source": row.get("driving_pressure_source") or None,
+        "n_driving_pressure": _whole(row.get("n_driving_pressure")),
+        "driving_pressure_measured": _number(row.get("driving_pressure_measured")),  # the curve's, even if typed wins
         "tidal_volume": _number(row["tidal_volume"]),
+        **{name: _number(row.get(name)) for name in STEP_INDICES},
+        "share": {half: _number(row.get(f"share__{half}")) for half in HALVES},
     }
