@@ -249,3 +249,42 @@ def test_move_needs_a_post_and_the_csrf_token(three):
     browser.force_login(three[0].uploaded_by)
     assert browser.get(MOVE).status_code == 405
     assert browser.post(MOVE, {"recording": [three[2].pk], "to_study": ""}).status_code == 403
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The "Back" of the other pages: the last table the user saw, with its filters (kept in the session).
+
+
+def test_the_back_of_a_page_goes_to_the_last_table_with_its_filters(client, member, study, file_recording):
+    recording = file_recording(member, study)
+    client.get("/recordings/", {"q": "P01", "state": "to_segment"})
+
+    for page in (f"/recordings/{recording.pk}/segment/", f"/recordings/{recording.pk}/"):
+        content = client.get(page).content.decode()
+        assert 'href="/recordings/?q=P01&amp;state=to_segment"' in content and "Back to the recordings" in content
+
+
+def test_a_filter_of_htmx_is_the_last_table_too(client, member, study, file_recording):
+    recording = file_recording(member, study)
+    client.get(f"/studies/{study.pk}/", {"q": "P01"}, **HTMX)
+
+    content = client.get(f"/recordings/{recording.pk}/").content.decode()
+
+    assert f'href="/studies/{study.pk}/?q=P01"' in content
+
+
+def test_without_a_table_seen_the_back_goes_to_the_study(client, member, study, file_recording):
+    recording = file_recording(member, study)
+
+    content = client.get(f"/recordings/{recording.pk}/segment/").content.decode()
+
+    assert f'href="/studies/{study.pk}/"' in content and "Back to SPARK" in content
+
+
+def test_cancel_of_the_edit_page_goes_back_too(client, member, study, file_recording):
+    recording = file_recording(member, study)
+    client.get("/recordings/", {"q": "P01"})
+
+    content = client.get(f"/recordings/{recording.pk}/").content.decode()
+
+    assert '<a href="/recordings/?q=P01">Cancel</a>' in content

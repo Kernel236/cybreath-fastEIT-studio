@@ -5,7 +5,7 @@
 
 {% block content %}
 <div class="wrap wide segment-page">
-  <a class="back-link" href="{{ back }}">Back to {% if recording.study %}{{ recording.study.name }}{% else %}the unassigned files{% endif %}</a>
+  <a class="back-link" href="{{ back.0 }}">Back to {{ back.1 }}</a>
 
   <ol class="workflow" aria-label="The steps of a recording">
     <li aria-current="step">1 Segment</li>

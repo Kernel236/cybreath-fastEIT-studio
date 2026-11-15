@@ -115,6 +115,8 @@ def table_page(request, recordings, context):
         .exclude(pk=getattr(context.get("selected"), "pk", None))
         .order_by("name"),
     }
+    # The table of now, with its filters: the "Back" of the other pages comes back here (last_table).
+    request.session["table"] = request.get_full_path()
     if request.headers.get("HX-Request"):
         return render(request, "cybreath/studies.html#recordings", context)
     return render(request, "cybreath/studies.html", study_column(request.user) | context)
@@ -213,6 +215,15 @@ def row_response(request, recording, editing=None, form=None):
     return render(request, "cybreath/studies.html#row", context)
 
 
+def last_table(request, recording):
+    """Where "Back" goes, and what it says: the last table the user saw, with its filters (kept in the session by
+    table_page); without one, the table of the recording (its study, or the unassigned files)."""
+    seen = request.session.get("table", "")
+    if seen and url_has_allowed_host_and_scheme(seen, allowed_hosts={request.get_host()}):
+        return seen, "the recordings"
+    return table_url(recording), recording.study.name if recording.study else "the unassigned files"
+
+
 def table_url(recording):
     """The address of the table a recording is listed in: its study, or the unassigned files."""
     if recording.study_id:
@@ -250,12 +261,12 @@ def edit_recording(request, pk):
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
         messages.success(request, f"{editable.filename} saved.")
-        return redirect(return_to or table_url(editable))
+        return redirect(return_to or last_table(request, editable)[0])
     context = {
         "recording": recording,
         "form": form,
         "return_to": return_to,  # kept in the form after an error, so the next Save still goes back there
-        "back": table_url(recording),
+        "back": last_table(request, recording),
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "signals": signals_text(recording.signals),
         "missing": missing_inputs(recording),
@@ -270,7 +281,7 @@ def delete_recording(request, pk):
     if not recording.can_be_deleted_by(request.user):
         raise PermissionDenied("Only the person who uploaded it, the study lead and the administrator can delete it.")
     if request.method == "POST":
-        back = table_url(recording)
+        back = last_table(request, recording)[0]
         recording.delete()  # the file goes too, once the deletion is saved (models.delete_the_file)
         messages.success(request, f"{recording.filename} deleted.")
         return redirect(back)
@@ -476,7 +487,7 @@ def segment_page(request, pk):
         messages.warning(request, "This recording has no file: it is demo data.")
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
-    context = page_context(recording)
+    context = page_context(request, recording)
     context["page_data"] |= {"margin": EXCLUSION_MARGIN, "missing": context["missing"]}
     context["page_data"]["urls"] |= {
         "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
@@ -490,7 +501,7 @@ def segment_page(request, pk):
     return render(request, "cybreath/segment.html", context)
 
 
-def page_context(recording):
+def page_context(request, recording):
     """What the pages Segment, Review the breaths and Results share: the header of the recording and the data of the
     timeline and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
     minutes, seconds = divmod(round(recording.duration), 60)
@@ -500,7 +511,7 @@ def page_context(recording):
         "missing": missing_inputs(recording),
         "length": f"{minutes}:{seconds:02d} min",
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
-        "back": table_url(recording),
+        "back": last_table(request, recording),
         "page_data": {
             "duration": recording.duration,
             "fs": recording.fs,
@@ -531,7 +542,7 @@ def review_page(request, pk):
     if analysis is None or recording.status in (Recording.Status.TO_SEGMENT, Recording.Status.TO_PROCESS):
         messages.info(request, "Process the recording first: then review its breaths.")
         return redirect("cybreath:segment", pk=recording.pk)
-    context = page_context(recording)
+    context = page_context(request, recording)
     steps = recording.segments.filter(category=Segment.Category.PEEP_STEP)
     context["page_data"] |= {
         "margin": EXCLUSION_MARGIN,
@@ -579,7 +590,7 @@ def results_page(request, pk):
     if recording.status == Recording.Status.PROCESSING:
         messages.info(request, "It is being processed: the results come when the work is over.")
         return redirect("cybreath:review", pk=recording.pk)
-    context = page_context(recording)
+    context = page_context(request, recording)
     context["page_data"]["urls"]["data"] = reverse("cybreath:results_data", args=[recording.pk])
     context["page_data"]["docs"] = f"{FASTEIT_DOCS}features/"  # where fastEIT defines its indices
     context["fasteit_docs"] = FASTEIT_DOCS

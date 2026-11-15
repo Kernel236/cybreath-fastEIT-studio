@@ -4,7 +4,7 @@
 
 {% block content %}
 <div class="wrap page edit-page">
-  <a class="back-link" href="{{ back }}">Back to {% if recording.study %}{{ recording.study.name }}{% else %}the unassigned files{% endif %}</a>
+  <a class="back-link" href="{{ back.0 }}">Back to {{ back.1 }}</a>
   <h1>{{ recording.filename }}</h1>
 
   <div class="edit-layout">
@@ -14,7 +14,7 @@
       {{ form.as_p }}
       <div class="form-actions">
         <button class="button" type="submit">Save</button>
-        <a href="{{ back }}">Cancel</a>
+        <a href="{{ back.0 }}">Cancel</a>
       </div>
     </form>
 
