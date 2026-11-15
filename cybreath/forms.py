@@ -148,6 +148,25 @@ class RowInfoForm(forms.Form):
         return recording
 
 
+class TidalVolumeForm(forms.Form):
+    """The tidal volume of a recording whose file has none, typed from the yellow badge of its row. Information
+    fastEIT uses: a processed recording goes back to "To process"."""
+
+    tidal_volume_ml = forms.FloatField(min_value=1, max_value=5000)  # mL; only stops typing errors
+
+    def __init__(self, *args, recording, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.recording = recording
+
+    def save(self):
+        recording = self.recording
+        if self.cleaned_data["tidal_volume_ml"] != recording.tidal_volume_ml:
+            recording.tidal_volume_ml = self.cleaned_data["tidal_volume_ml"]
+            recording.information_changed()
+            recording.save()
+        return recording
+
+
 def clock(seconds):
     """A time of the file as the pages write it: 90 -> "01:30.0".
 

@@ -1,0 +1,30 @@
+{% extends "cybreath/base.html" %}
+
+{% block title %}Process recordings - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap page narrow-page">
+  <h1>Process {{ ready|length }} recording{{ ready|length|pluralize }} again?</h1>
+  <ul class="plain-list">
+    {% for recording in ready %}
+      <li>{{ recording.patient.code|default:recording.filename }}{% if recording.label %} · {{ recording.label }}{% endif %}
+        <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="warning">{{ approved|length }} approved recording{{ approved|length|pluralize }} {{ approved|length|pluralize:"loses its,lose their" }} approval: a
+    new analysis is to review and approve again (for example after an update of fastEIT).</p>
+  {% if left %}
+    <p>Left out (no phase, no file or already processing):
+      {% for recording in left %}{{ recording.filename }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  {% endif %}
+  <form method="post" class="form-actions">
+    {% csrf_token %}
+    {% for recording in ready %}<input type="hidden" name="recording" value="{{ recording.pk }}">{% endfor %}
+    <input type="hidden" name="back" value="{{ back }}">
+    <button class="button primary" type="submit" name="confirm" value="yes">
+      Process {{ ready|length }} recording{{ ready|length|pluralize }}
+    </button>
+    <a href="{{ back }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

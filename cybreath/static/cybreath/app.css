@@ -292,6 +292,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .state.approved { background: #e5f4ea; color: var(--ok-ink); }
 .state.cannot { padding-inline: 0; color: var(--muted); font-weight: 400; }
 .missing { background: var(--warn-wash); color: var(--warn-ink); }
+button.missing { font: inherit; font-size: 0.82rem; border: 0; cursor: pointer; }  /* a badge that opens its box */
+button.missing:hover { box-shadow: inset 0 0 0 1px var(--warn-ink); }
 
 /* A recording: its information and what fastEIT read from the file */
 

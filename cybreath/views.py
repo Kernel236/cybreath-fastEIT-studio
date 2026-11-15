@@ -41,6 +41,7 @@ from .forms import (
     RowInfoForm,
     SegmentForm,
     StepForm,
+    TidalVolumeForm,
     UploadForm,
     overlapping_phases,
     same_names,
@@ -172,7 +173,7 @@ def table_rows(recordings):
     return table
 
 
-ROW_FORMS = {"info", "notes"}  # the small forms of a row: patient and label, the notes
+ROW_FORMS = {"info", "notes", "vt"}  # the small forms of a row: patient and label, the notes, the tidal volume
 
 
 def recording_row(request, pk):
@@ -190,6 +191,17 @@ def save_row_info(request, pk):
     form = RowInfoForm(request.POST, recording=recording)
     if not form.is_valid():
         return row_response(request, recording, "info", form)
+    form.save()
+    return row_response(request, recording)
+
+
+@require_POST
+def save_row_vt(request, pk):
+    """Save the tidal volume typed from the badge "no tidal volume": the row again, or its box with the error."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    form = TidalVolumeForm(request.POST, recording=recording)
+    if not form.is_valid():
+        return row_response(request, recording, "vt", form)
     form.save()
     return row_response(request, recording)
 
@@ -823,20 +835,74 @@ def start_processing(request, pk):
     return start_work(recording)
 
 
-def start_work(recording):
-    """Claim the recording and put its work in the queue: the answer of the Process and Rerun buttons (202)."""
+def queue_work(recording):
+    """Claim the recording and put its work in the queue: "queued", "busy" (already claimed, or not ready) or
+    "failed" (the queue refused it: the claim is given back, the recording never stays Processing for nothing)."""
     claimed_at = Recording.claim_for_processing(recording.pk)
     if claimed_at is None:
-        return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
+        return "busy"
     try:
         process_recording_task.enqueue(recording.pk, claimed_at.isoformat())
     except Exception:
         logger.exception("Recording %s: the work could not be queued.", recording.pk)
         recording.fail_processing("The work could not be queued: try again.", claimed_at)
-        recording.refresh_from_db()
-        return JsonResponse(status_json(recording) | {"error": recording.process_error}, status=503)
+        return "failed"
+    return "queued"
+
+
+def start_work(recording):
+    """The answer of the Process and Rerun buttons of a page: 202 in the queue, 409 busy, 503 not queued."""
+    outcome = queue_work(recording)
+    if outcome == "busy":
+        return JsonResponse({"error": "It is already being processed, or it is not ready."}, status=409)
     recording.refresh_from_db()
+    if outcome == "failed":
+        return JsonResponse(status_json(recording) | {"error": recording.process_error}, status=503)
     return JsonResponse(status_json(recording), status=202)
+
+
+@require_POST
+def process_recordings(request):
+    """ "Process" in the bar of the ticked recordings: every one with a file and its phases goes in the queue (To
+    process, a Rerun of To review); approved ones after a question, as they lose their approval. Any member."""
+    back = back_to_table(request)
+    chosen = ticked(request)
+    can_go = (Recording.Status.TO_PROCESS, Recording.Status.TO_REVIEW, Recording.Status.APPROVED)
+    ready = list(
+        chosen.filter(analysable=True, status__in=can_go, segments__category=Segment.Category.PHASE)
+        .exclude(file="")
+        .distinct()
+        .order_by(*TABLE_ORDER)
+    )
+    left = chosen.exclude(pk__in=[recording.pk for recording in ready]).order_by("filename")
+    if not ready:
+        messages.warning(request, "Nothing to process: segment the recordings first (their phases).")
+        return redirect(back)
+    approved = [recording for recording in ready if recording.status == Recording.Status.APPROVED]
+    if approved and "confirm" not in request.POST:
+        context = {"ready": ready, "approved": approved, "left": left, "back": back}
+        return render(request, "cybreath/process_recordings.html", context)
+    outcomes = Counter()
+    for recording in ready:
+        if recording.status == Recording.Status.APPROVED:
+            recording.withdraw_approval()
+            recording.save(update_fields=["status"])  # only the state: what someone changed meanwhile stays
+        outcomes[queue_work(recording)] += 1
+    queued, not_queued = outcomes["queued"], outcomes["busy"] + outcomes["failed"]
+    if queued:
+        messages.success(
+            request, f"{queued} recording{pluralize(queued)} in the queue of Process: the worker does one at a time."
+        )
+    if not_queued:
+        messages.warning(
+            request,
+            f"{not_queued} recording{pluralize(not_queued)} could not be queued (already processing, or the queue "
+            "refused it): try again.",
+        )
+    if left:
+        names = ", ".join(recording.filename for recording in left)
+        messages.info(request, f"Left out (no phase, no file or already processing): {names}.")
+    return redirect(back)
 
 
 NOT_CHANGES = "The page sent something that is not a list of changes."

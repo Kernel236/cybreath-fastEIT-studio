@@ -11,7 +11,7 @@
         <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span></li>
     {% endfor %}
   </ul>
-  <p class="warning">{{ n_processed }} recording{{ n_processed|pluralize }} already processed go back to To process: the
+  <p class="warning">{{ n_processed }} recording{{ n_processed|pluralize }} already processed {{ n_processed|pluralize:"goes,go" }} back to To process: the
     study is information fastEIT uses (its PEEP levels). Their segments stay.</p>
   <p>{% if target %}The patient codes move with them (added to "{{ target.name }}"): change them in the table afterwards,
     row by row.{% else %}The unassigned files have no patient: the codes stay in the study they leave.{% endif %}</p>

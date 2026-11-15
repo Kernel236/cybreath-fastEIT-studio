@@ -7,7 +7,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.1,<6.2",
-    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a3",
+    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a4",
     # The database backend of django.tasks (Django has the API, not a backend for production): one worker.
     "django-tasks-db>=0.13,<0.14",
 ]
