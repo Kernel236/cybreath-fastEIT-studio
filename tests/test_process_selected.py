@@ -88,3 +88,51 @@ def test_process_needs_a_post_the_csrf_token_and_visible_recordings(processable,
     client.post(PROCESS, {"recording": [recording.pk]})
     recording.refresh_from_db()
     assert recording.status == Recording.Status.TO_PROCESS  # not visible to the stranger: untouched
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# The yellow badge "no tidal volume": a click opens the box of the tidal volume in the row.
+
+
+def row_url(recording, *parts):
+    return "/".join([f"/recordings/{recording.pk}/row", *parts]) + "/"
+
+
+@pytest.fixture
+def without_vt(member, study, make_recording):
+    """A recording processed, whose file has no volume or flow curve: fastEIT needs a tidal volume typed."""
+    return make_recording(member, study, label="supine", status="to_review", signals=["airway_pressure"])
+
+
+def test_the_badge_opens_the_box_of_the_tidal_volume(client, study, without_vt):
+    table = client.get(f"/studies/{study.pk}/").content.decode()
+    assert f'hx-get="{row_url(without_vt)}?edit=vt"' in table and "no tidal volume" in table
+
+    row = client.get(row_url(without_vt), {"edit": "vt"}, HTTP_HX_REQUEST="true").content.decode()
+
+    assert 'name="tidal_volume_ml"' in row and "A change sends it back to To process." in row
+
+
+def test_the_tidal_volume_typed_from_the_row(client, without_vt):
+    row = client.post(row_url(without_vt, "vt"), {"tidal_volume_ml": "450"}, HTTP_HX_REQUEST="true").content.decode()
+
+    without_vt.refresh_from_db()
+    assert without_vt.tidal_volume_ml == 450 and without_vt.status == Recording.Status.TO_PROCESS
+    assert "no tidal volume" not in row  # the badge is gone
+
+
+@pytest.mark.parametrize("typed", ["-5", "0", "abc", ""])
+def test_a_wrong_tidal_volume_is_refused(client, without_vt, typed):
+    row = client.post(row_url(without_vt, "vt"), {"tidal_volume_ml": typed}, HTTP_HX_REQUEST="true")
+
+    without_vt.refresh_from_db()
+    assert without_vt.tidal_volume_ml is None and without_vt.status == Recording.Status.TO_REVIEW
+    assert 'class="row-error"' in row.content.decode()
+
+
+def test_no_airway_pressure_says_where_to_type_the_pressures(client, member, study, make_recording):
+    make_recording(member, study, signals=["volume"])
+
+    table = client.get(f"/studies/{study.pk}/").content.decode()
+
+    assert "Type the PEEP and ΔP of each step on the Review page." in table

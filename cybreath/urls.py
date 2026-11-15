@@ -22,6 +22,7 @@ urlpatterns = [
     path("recordings/<int:pk>/row/", views.recording_row, name="row"),
     path("recordings/<int:pk>/row/info/", views.save_row_info, name="row_info"),
     path("recordings/<int:pk>/row/notes/", views.save_row_notes, name="row_notes"),
+    path("recordings/<int:pk>/row/vt/", views.save_row_vt, name="row_vt"),
     path("export/", views.export_summary, name="export_summary"),
     path("export/download/", views.export_download, name="export_download"),
     path("recordings/<int:pk>/segment/", views.segment_page, name="segment"),

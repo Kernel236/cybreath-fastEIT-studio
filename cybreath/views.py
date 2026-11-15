@@ -41,6 +41,7 @@ from .forms import (
     RowInfoForm,
     SegmentForm,
     StepForm,
+    TidalVolumeForm,
     UploadForm,
     overlapping_phases,
     same_names,
@@ -172,7 +173,7 @@ def table_rows(recordings):
     return table
 
 
-ROW_FORMS = {"info", "notes"}  # the small forms of a row: patient and label, the notes
+ROW_FORMS = {"info", "notes", "vt"}  # the small forms of a row: patient and label, the notes, the tidal volume
 
 
 def recording_row(request, pk):
@@ -190,6 +191,17 @@ def save_row_info(request, pk):
     form = RowInfoForm(request.POST, recording=recording)
     if not form.is_valid():
         return row_response(request, recording, "info", form)
+    form.save()
+    return row_response(request, recording)
+
+
+@require_POST
+def save_row_vt(request, pk):
+    """Save the tidal volume typed from the badge "no tidal volume": the row again, or its box with the error."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    form = TidalVolumeForm(request.POST, recording=recording)
+    if not form.is_valid():
+        return row_response(request, recording, "vt", form)
     form.save()
     return row_response(request, recording)
 
