@@ -210,6 +210,9 @@ test("stepsAsBlocks: the saved steps inside a phase, as blocks with their values
   assert.deepEqual(stepsAsBlocks(phase, [{ start: 36, end: 45, peep: 10, tidal_volume: 450 }, { start: 90, end: 99, peep: 8 }]), [
     { first: 2, last: 4, peep: 10, plateau: null, driving_pressure: null, tidal_volume: 450 },
   ]);
+  // Saved before plateau and ΔP were exclusive: fastEIT uses the plateau, so the box shows only that one.
+  const [both] = stepsAsBlocks(phase, [{ start: 36, end: 45, peep: 4, plateau: 13, driving_pressure: 10 }]);
+  assert.deepEqual([both.plateau, both.driving_pressure], [13, null]);
 });
 
 test("fastEITBlocks: each step of fastEIT from its first to its last breath used, with its PEEP", () => {
@@ -289,4 +292,5 @@ test("pressureSource: where fastEIT took the ΔP of a step", () => {
   assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: 1 }), "hold, 1 breath");
   assert.equal(pressureSource({ driving_pressure_source: null, n_driving_pressure: 0 }), "-");
   assert.equal(pressureSource({}), "-"); // processed before the app kept it
+  assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: null }), "hold, 0 breaths");
 });

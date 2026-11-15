@@ -121,11 +121,11 @@ export function stepsAsBlocks(phase, steps) {
     if (!breaths) return [];
     const values = {
       peep: known(step.peep),
-      plateau: known(step.plateau),
       driving_pressure: known(step.driving_pressure),
       tidal_volume: known(step.tidal_volume),
     };
-    return [{ ...breaths, ...values }];
+    // A plateau saved with a ΔP (before they were exclusive) empties it: fastEIT uses the plateau.
+    return [withTyped({ ...breaths, ...values }, "plateau", known(step.plateau))];
   });
 }
 
@@ -282,7 +282,7 @@ export const STEPS_NOTE =
 
 /** Where fastEIT took the ΔP of a step (driving_pressure_source): "typed", "curve, 6 breaths", "hold, 1 breath". */
 export function pressureSource(step) {
-  const n = step.n_driving_pressure;
+  const n = step.n_driving_pressure ?? 0;
   const curve = step.driving_pressure_measured;
   if (step.driving_pressure_source === "typed") return curve == null ? "typed" : `typed · curve ${curve.toFixed(1)}`;
   if (step.driving_pressure_source === "breaths") return `curve, ${plural(n, "breath")}`;

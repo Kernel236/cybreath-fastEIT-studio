@@ -100,6 +100,7 @@ export function trialKeyNumbers(phase) {
  * no collapse, overdistension, crossing PEEP and R/I.
  */
 export function missingTrialResults(phase) {
+  if (!phase.steps.length) return null; // no steps: the phase needs them, a message of its own
   if (phase.steps.some((step) => step.driving_pressure !== null && step.driving_pressure !== undefined)) return null;
   return (
     "No step has a driving pressure, so fastEIT cannot compute the compliance, collapse and overdistension, the " +

@@ -116,4 +116,5 @@ test("missingTrialResults: why a trial has no compliance, and what to do", () =>
       "crossing PEEP and R/I. Type the ΔP (or the plateau) of each step on the Review page, Steps tab, then Rerun.",
   );
   assert.equal(missingTrialResults({ ...TRIAL, steps: STEPS.map((s) => ({ ...s, driving_pressure: 12 })) }), null);
+  assert.equal(missingTrialResults({ ...TRIAL, steps: [] }), null); // no steps: another reason, said elsewhere
 });
