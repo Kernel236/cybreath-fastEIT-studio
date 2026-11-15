@@ -6,8 +6,11 @@
   <title>{% block title %}CyBreath - fastEIT Studio{% endblock %}</title>
   <link rel="icon" href="{% static 'cybreath/logo.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'cybreath/app.css' %}">
+  {# HTMX (lesson 7): a file of the app at a fixed version, verified against npm; no CDN, it works without network. #}
+  <script src="{% static 'cybreath/htmx-2.0.4.min.js' %}" defer></script>
 </head>
-<body>
+{# Every HTMX request carries the CSRF token as a header: Django reads X-CSRFToken as it reads the field of a form. #}
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <header class="topbar">
     <div class="wrap">
       <a class="brand" href="{% url 'cybreath:landing' %}"><img src="{% static 'cybreath/logo.svg' %}" alt="" width="24" height="24">CyBreath <span>fastEIT Studio</span></a>

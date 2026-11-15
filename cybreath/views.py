@@ -38,6 +38,7 @@ from .forms import (
     EIT_EXTENSIONS,
     PHASE_TYPES,
     RecordingForm,
+    RowInfoForm,
     SegmentForm,
     StepForm,
     UploadForm,
@@ -71,8 +72,7 @@ def home(request):
     """
     recordings = Recording.objects.visible_to(request.user).select_related("patient", "study")
     ordered = recordings.prefetch_related("segments").order_by(F("study__name").asc(nulls_last=True), *TABLE_ORDER)
-    context = study_column(request.user) | {"all_recordings": True, "recordings": table_rows(ordered)}
-    return render(request, "cybreath/studies.html", context)
+    return table_page(request, ordered, {"all_recordings": True})
 
 
 def study(request, pk):
@@ -80,21 +80,46 @@ def study(request, pk):
     # visible_to first: the study of someone else is "not found" (404), even with its id in the address bar.
     selected = get_object_or_404(Study.objects.visible_to(request.user), pk=pk)
     recordings = selected.recordings.select_related("patient").prefetch_related("segments")
-    context = study_column(request.user) | {
-        "selected": selected,
-        "recordings": table_rows(recordings.order_by(*TABLE_ORDER)),
-    }
-    return render(request, "cybreath/studies.html", context)
+    return table_page(request, recordings.order_by(*TABLE_ORDER), {"selected": selected})
 
 
 def unassigned(request):
     """The files not assigned to a study: those the user uploaded (every one for the administrator)."""
     recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
-    context = study_column(request.user) | {
-        "unassigned": True,
-        "recordings": table_rows(recordings.order_by(*TABLE_ORDER)),
+    return table_page(request, recordings.order_by(*TABLE_ORDER), {"unassigned": True})
+
+
+def table_page(request, recordings, context):
+    """A table of recordings, filtered by ?q= (patient, label, file name, notes) and ?state=. A request of HTMX (the
+    header HX-Request) gets only the rows: the piece "recordings" of the template (a partial, Django 6)."""
+    query = request.GET.get("q", "").strip()
+    state = request.GET.get("state", "")
+    if state not in Recording.Status.values:
+        state = ""  # a state that does not exist filters nothing
+    total = recordings.count()
+    if query:
+        recordings = recordings.filter(
+            Q(patient__code__icontains=query)
+            | Q(label__icontains=query)
+            | Q(filename__icontains=query)
+            | Q(notes__icontains=query)
+        )
+    if state:
+        recordings = recordings.filter(status=state)
+    context |= {
+        "recordings": table_rows(recordings),
+        "total": total,
+        "filters": {"q": query, "state": state},
+        "states": Recording.Status.choices,
+        "move_studies": Study.objects.visible_to(request.user)
+        .exclude(pk=getattr(context.get("selected"), "pk", None))
+        .order_by("name"),
     }
-    return render(request, "cybreath/studies.html", context)
+    # The table of now, with its filters: the "Back" of the other pages comes back here (last_table).
+    request.session["table"] = request.get_full_path()
+    if request.headers.get("HX-Request"):
+        return render(request, "cybreath/studies.html#recordings", context)
+    return render(request, "cybreath/studies.html", study_column(request.user) | context)
 
 
 def study_column(user):
@@ -147,6 +172,58 @@ def table_rows(recordings):
     return table
 
 
+ROW_FORMS = {"info", "notes"}  # the small forms of a row: patient and label, the notes
+
+
+def recording_row(request, pk):
+    """A row of the table, for HTMX: with ?edit=info or ?edit=notes its small form, without it the row as it is
+    (Cancel)."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    editing = request.GET.get("edit")
+    return row_response(request, recording, editing if editing in ROW_FORMS else None)
+
+
+@require_POST
+def save_row_info(request, pk):
+    """Save patient and label typed in a row: the row again, or its small form with the error."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    form = RowInfoForm(request.POST, recording=recording)
+    if not form.is_valid():
+        return row_response(request, recording, "info", form)
+    form.save()
+    return row_response(request, recording)
+
+
+@require_POST
+def save_row_notes(request, pk):
+    """Save the notes typed in a row: only for the people of the study, they change no state."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    recording.notes = request.POST.get("notes", "").strip()
+    recording.save(update_fields=["notes"])
+    return row_response(request, recording)
+
+
+def row_response(request, recording, editing=None, form=None):
+    """The piece "row" of the table template; ?all=1 when the table is "All recordings" (it has the study column)."""
+    rows = Recording.objects.filter(pk=recording.pk).select_related("patient", "study").prefetch_related("segments")
+    context = {
+        "recording": table_rows(rows)[0],
+        "editing": editing,
+        "form": form,
+        "all_recordings": request.GET.get("all") == "1",
+    }
+    return render(request, "cybreath/studies.html#row", context)
+
+
+def last_table(request, recording):
+    """Where "Back" goes, and what it says: the last table the user saw, with its filters (kept in the session by
+    table_page); without one, the table of the recording (its study, or the unassigned files)."""
+    seen = request.session.get("table", "")
+    if seen and url_has_allowed_host_and_scheme(seen, allowed_hosts={request.get_host()}):
+        return seen, "the recordings"
+    return table_url(recording), recording.study.name if recording.study else "the unassigned files"
+
+
 def table_url(recording):
     """The address of the table a recording is listed in: its study, or the unassigned files."""
     if recording.study_id:
@@ -184,12 +261,12 @@ def edit_recording(request, pk):
         with transaction.atomic():  # the recording and, if it changes the analysis, its approval together
             form.save()
         messages.success(request, f"{editable.filename} saved.")
-        return redirect(return_to or table_url(editable))
+        return redirect(return_to or last_table(request, editable)[0])
     context = {
         "recording": recording,
         "form": form,
         "return_to": return_to,  # kept in the form after an error, so the next Save still goes back there
-        "back": table_url(recording),
+        "back": last_table(request, recording),
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "signals": signals_text(recording.signals),
         "missing": missing_inputs(recording),
@@ -204,7 +281,7 @@ def delete_recording(request, pk):
     if not recording.can_be_deleted_by(request.user):
         raise PermissionDenied("Only the person who uploaded it, the study lead and the administrator can delete it.")
     if request.method == "POST":
-        back = table_url(recording)
+        back = last_table(request, recording)[0]
         recording.delete()  # the file goes too, once the deletion is saved (models.delete_the_file)
         messages.success(request, f"{recording.filename} deleted.")
         return redirect(back)
@@ -410,7 +487,7 @@ def segment_page(request, pk):
         messages.warning(request, "This recording has no file: it is demo data.")
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
-    context = page_context(recording)
+    context = page_context(request, recording)
     context["page_data"] |= {"margin": EXCLUSION_MARGIN, "missing": context["missing"]}
     context["page_data"]["urls"] |= {
         "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
@@ -424,7 +501,7 @@ def segment_page(request, pk):
     return render(request, "cybreath/segment.html", context)
 
 
-def page_context(recording):
+def page_context(request, recording):
     """What the pages Segment, Review the breaths and Results share: the header of the recording and the data of the
     timeline and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
     minutes, seconds = divmod(round(recording.duration), 60)
@@ -434,7 +511,7 @@ def page_context(recording):
         "missing": missing_inputs(recording),
         "length": f"{minutes}:{seconds:02d} min",
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
-        "back": table_url(recording),
+        "back": last_table(request, recording),
         "page_data": {
             "duration": recording.duration,
             "fs": recording.fs,
@@ -465,7 +542,7 @@ def review_page(request, pk):
     if analysis is None or recording.status in (Recording.Status.TO_SEGMENT, Recording.Status.TO_PROCESS):
         messages.info(request, "Process the recording first: then review its breaths.")
         return redirect("cybreath:segment", pk=recording.pk)
-    context = page_context(recording)
+    context = page_context(request, recording)
     steps = recording.segments.filter(category=Segment.Category.PEEP_STEP)
     context["page_data"] |= {
         "margin": EXCLUSION_MARGIN,
@@ -513,7 +590,7 @@ def results_page(request, pk):
     if recording.status == Recording.Status.PROCESSING:
         messages.info(request, "It is being processed: the results come when the work is over.")
         return redirect("cybreath:review", pk=recording.pk)
-    context = page_context(recording)
+    context = page_context(request, recording)
     context["page_data"]["urls"]["data"] = reverse("cybreath:results_data", args=[recording.pk])
     context["page_data"]["docs"] = f"{FASTEIT_DOCS}features/"  # where fastEIT defines its indices
     context["fasteit_docs"] = FASTEIT_DOCS
@@ -591,6 +668,47 @@ def results_download(request, pk):
     if not tables:
         raise Http404("fastEIT analysed no phase of this recording.")
     return zip_response([recording], tables)
+
+
+@require_POST
+def move_recordings(request):
+    """ "Move" in the bar of the ticked recordings: to a study the user sees, or to the unassigned files. Only the
+    recordings the user can move (the people who can delete them); if some were processed, a question first, as
+    they go back to "To process"."""
+    back = back_to_table(request)
+    if "to_study" not in request.POST:  # a menu without places sends nothing: never "to the unassigned files"
+        messages.warning(request, "Choose where to move them first.")
+        return redirect(back)
+    target_id = request.POST["to_study"]
+    if target_id and not target_id.isdigit():
+        raise Http404("No such study.")
+    target = get_object_or_404(Study.objects.visible_to(request.user), pk=target_id) if target_id else None
+    chosen = ticked(request)
+    movable = chosen.deletable_by(request.user).select_related("patient", "study")
+    if not movable.exists():
+        messages.warning(request, "Tick the recordings you can move first.")
+        return redirect(back)
+    where = f'"{target.name}"' if target else "the unassigned files"
+    movable = movable.exclude(pk__in=movable.filter(study=target).values("pk"))  # those already there stay as they are
+    if not movable.exists():
+        messages.info(request, f"Already in {where}: nothing moved.")
+        return redirect(back)
+    processed = (Recording.Status.TO_REVIEW, Recording.Status.APPROVED, Recording.Status.PROCESSING)
+    if movable.filter(status__in=processed).exists() and "confirm" not in request.POST:
+        context = {
+            "movable": movable.order_by(*TABLE_ORDER),
+            "kept": chosen.exclude(pk__in=movable.values("pk")).order_by("filename"),
+            "n_processed": movable.filter(status__in=processed).count(),
+            "target": target,
+            "back": back,
+        }
+        return render(request, "cybreath/move_recordings.html", context)
+    with transaction.atomic():  # every recording, or none
+        for recording in movable:
+            recording.move_to(target)
+    n = len(movable)
+    messages.success(request, f"{n} recording{pluralize(n)} moved to {where}.")
+    return redirect(back)
 
 
 CHANGED = "The recordings changed since the summary: check the export again."

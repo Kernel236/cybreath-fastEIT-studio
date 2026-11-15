@@ -92,7 +92,7 @@ def test_the_table_offers_export_selected(client, member, study, make_recording)
 
     content = client.get(f"/studies/{study.pk}/").content.decode()
 
-    assert f'formaction="{SUMMARY}"' in content and "Export selected" in content
+    assert f'formaction="{SUMMARY}"' in content and ">Export</button>" in content
 
 
 def test_the_summary_says_what_goes_in_and_what_stays_out(client, member, study, processable):

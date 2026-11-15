@@ -247,14 +247,38 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .recordings h1 { font-size: 1.75rem; }
 .about { color: var(--muted); margin: 0.35rem 0 0; }
 .empty { color: var(--muted); margin-top: 1.25rem; }
-.table-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1.25rem; }
+.table-filters { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
+.table-filters input[type="search"] { font: inherit; padding: 0.35rem 0.6rem; border: 1px solid var(--field); border-radius: 6px; min-width: min(20rem, 100%); }
+.table-filters select, .table-actions select { width: auto; padding: 0.3rem 0.5rem; }  /* not the 100% of the forms */
+.table-actions label { display: inline; margin: 0; font-weight: 400; }
+.table-head { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; min-height: 2.6rem; }
+.table-count { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.table-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-left: auto; padding: 0.35rem 0.6rem; background: #f5f9fe; border: 1px solid #cfe0f6; border-radius: 8px; }
+.table-actions[hidden] { display: none; }
+.ticked-count { font-weight: 600; margin-right: 0.25rem; }
+/* A row of the table: a click on patient, label or notes opens its small form (HTMX), Save redraws the row. */
+.recordings-table td.editable { cursor: text; }
+.recordings-table td.editable:hover { box-shadow: inset 0 -2px 0 var(--used); }
+.recordings-table tr.editing td { background: #fffdf3; }
+.recordings-table td.notes { max-width: 22rem; overflow-wrap: anywhere; }
+.add-note { color: var(--field); font-style: italic; }
+.row-form { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.row-form input { font: inherit; width: 9rem; padding: 0.25rem 0.45rem; border: 1px solid var(--used); border-radius: 5px; }
+.row-form textarea { font: inherit; width: 100%; min-width: 16rem; padding: 0.3rem 0.45rem; border: 1px solid var(--used); border-radius: 5px; }
+.row-form p { flex-basis: 100%; margin: 0; font-size: 0.82rem; }
+.row-error { color: var(--danger); }
+.row-warn { color: var(--warn-ink); background: var(--warn-wash); border-radius: 5px; padding: 0.2rem 0.45rem; }
+.row-hint { color: var(--muted); }
+.button.small { padding: 0.15rem 0.55rem; font-size: 0.85rem; }
 
 /* The table takes the width it has and its cells wrap: a long label goes on two lines, the page does not
    scroll sideways. The scroll stays only as a last resort, inside the table frame. */
 .table-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; margin-top: 0.5rem; }
 .recordings-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .recordings-table th, .recordings-table td { text-align: left; padding: 0.6rem 0.8rem; border-bottom: 1px solid var(--rule); vertical-align: middle; }
-.recordings-table thead th { background: var(--wash); color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+/* The table of the recordings is as tall as the window allows, and its header stays in view while it scrolls. */
+.recordings-scroll { max-height: max(20rem, calc(100vh - 16rem)); overflow-y: auto; }
+.recordings-table thead th { position: sticky; top: 0; z-index: 1; background: var(--wash); color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .recordings-table tbody tr:last-child td { border-bottom: 0; }
 .recordings-table .pick { width: 2.5rem; text-align: center; }
 .recordings-table .file { overflow-wrap: anywhere; min-width: 12.5rem; }  /* a usual file name on one line */
@@ -478,7 +502,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .table-chips button { font: inherit; font-size: 0.9rem; padding: 0.2rem 0.75rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .table-chips button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); font-weight: 600; }
 pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border: 1px solid var(--rule); border-radius: 6px; font-size: 0.82rem; line-height: 1.5; overflow-x: auto; }
-.table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; }
+.export-table .table-scroll { overflow-x: auto; max-height: 28rem; overflow-y: auto; border: 1px solid var(--rule); border-radius: 6px; }
 .export-table table { border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .export-table th, .export-table td { padding: 0.25rem 0.5rem; border-bottom: 1px solid var(--rule); white-space: nowrap; text-align: right; }
 .export-table th { position: sticky; top: 0; background: var(--wash); color: var(--muted); font-weight: 600; }

@@ -119,6 +119,35 @@ class RecordingForm(forms.ModelForm):
         return super().save(commit)
 
 
+class RowInfoForm(forms.Form):
+    """Patient and label of a recording, changed in its row of the table (lesson 7), with the rules of RecordingForm:
+    a code is added to the study of the recording, a recording without study has no patient, and a change of what
+    fastEIT uses sends a processed recording back to "To process"."""
+
+    patient = forms.CharField(max_length=50, required=False)  # the code; empty: no patient
+    label = forms.CharField(max_length=100, required=False)
+
+    def __init__(self, *args, recording, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.recording = recording
+
+    def clean_patient(self):
+        code = self.cleaned_data["patient"]
+        if code and self.recording.study is None:
+            raise forms.ValidationError("Assign the recording to a study first: a patient belongs to a study.")
+        return code
+
+    def save(self):
+        recording = self.recording
+        code, label = self.cleaned_data["patient"], self.cleaned_data["label"]
+        patient = Patient.objects.get_or_create(study=recording.study, code=code)[0] if code else None
+        if patient != recording.patient or label != recording.label:
+            recording.patient, recording.label = patient, label
+            recording.information_changed()
+            recording.save()
+        return recording
+
+
 def clock(seconds):
     """A time of the file as the pages write it: 90 -> "01:30.0".
 
