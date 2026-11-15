@@ -10,16 +10,15 @@ pytestmark = pytest.mark.django_db
 URL = "/recordings/delete/"
 
 
-def test_the_table_has_a_box_only_for_the_recordings_the_user_can_delete(
-    client, member, colleague, study, make_recording
-):
+def test_the_table_has_a_box_for_every_recording_the_user_can_see(client, member, colleague, study, make_recording):
+    # A box to export (lesson 11) for every recording; Delete still deletes only the user's (the others are kept).
     mine = make_recording(member, study=study, filename="mine.bin")
     theirs = make_recording(colleague, study=study, filename="theirs.bin")
 
     response = client.get(f"/studies/{study.pk}/")
 
     assert f'name="recording" value="{mine.pk}"' in response.text
-    assert f'name="recording" value="{theirs.pk}"' not in response.text
+    assert f'name="recording" value="{theirs.pk}"' in response.text
 
 
 def test_the_first_post_asks_and_deletes_nothing(client, member, study, make_recording):

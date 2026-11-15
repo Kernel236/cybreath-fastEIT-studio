@@ -5,6 +5,7 @@
 // the signal). Nothing is computed here: the numbers are those of fastEIT, chosen and written for reading.
 
 import { logElements } from "./log_panel.js";
+import "./table_chips.js"; // the buttons of the tables to export
 import {
   bestStep,
   missingTrialResults,
@@ -367,14 +368,6 @@ for (const tab of tabs) {
       $(other.getAttribute("aria-controls")).hidden = !open;
     }
     if (tab.id === "tab-phase") renderCharts(); // Plotly draws again at the size of the shown panel
-  });
-}
-
-const chips = [...document.querySelectorAll(".table-chips button")];
-for (const chip of chips) {
-  chip.addEventListener("click", () => {
-    for (const other of chips) other.setAttribute("aria-pressed", String(other === chip));
-    for (const box of document.querySelectorAll(".export-table")) box.hidden = box.dataset.table !== chip.dataset.table;
   });
 }
 

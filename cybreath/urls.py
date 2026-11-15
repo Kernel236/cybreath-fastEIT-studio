@@ -17,6 +17,8 @@ urlpatterns = [
     path("recordings/<int:pk>/", views.edit_recording, name="edit_recording"),
     path("recordings/<int:pk>/delete/", views.delete_recording, name="delete_recording"),
     path("recordings/delete/", views.delete_recordings, name="delete_recordings"),
+    path("export/", views.export_summary, name="export_summary"),
+    path("export/download/", views.export_download, name="export_download"),
     path("recordings/<int:pk>/segment/", views.segment_page, name="segment"),
     path("recordings/<int:pk>/signals/", views.recording_signals, name="recording_signals"),
     path("recordings/<int:pk>/frames/<int:index>/", views.recording_frame, name="recording_frame"),
@@ -31,4 +33,5 @@ urlpatterns = [
     path("recordings/<int:pk>/results/data/", views.recording_results, name="results_data"),
     path("recordings/<int:pk>/results/approve/", views.approve_recording, name="approve"),
     path("recordings/<int:pk>/results/withdraw/", views.withdraw_approval, name="withdraw_approval"),
+    path("recordings/<int:pk>/results/download/", views.results_download, name="results_download"),
 ]

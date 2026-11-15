@@ -50,8 +50,10 @@ REVIEW_REGIONS = ["ventral", "dorsal", "right", "left", "layer_1", "layer_2", "l
 
 
 def docs_url(version):
-    """The documentation of a version of fastEIT, published by minor version: "0.7.0a1" and "0.7.2" -> .../0.7/."""
-    major, minor = re.match(r"(\d+)\.(\d+)", version).groups()
+    """The documentation of a version of fastEIT, published by minor version: "0.7.0a1" and "0.7.2" -> .../0.7/.
+    Not a version of fastEIT (the "demo" analyses of demo_data): the documentation of the version installed."""
+    match = re.match(r"(\d+)\.(\d+)", version) or re.match(r"(\d+)\.(\d+)", FASTEIT_VERSION)
+    major, minor = match.groups()
     return f"https://kernel236.github.io/fastEIT/{major}.{minor}/"
 
 
