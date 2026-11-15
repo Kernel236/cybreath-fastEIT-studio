@@ -510,27 +510,31 @@ def results_page(request, pk):
     context["fasteit_docs"] = FASTEIT_DOCS
     context["analysis"] = analysis
     context["approval_problem"] = recording.approval_problem()
-    context["tables"] = export_view(analysis)
+    context["tables"] = export_view(export_tables(analysis))
     context["warnings"] = log_warnings(analysis)
     return render(request, "cybreath/results.html", context)
 
 
-def export_view(analysis):
-    """The tables to export as the template draws them: [{"name", "header", "rows" (each a list of (value, column)),
-    "empty" (how many empty cells in each column that has some)}]."""
-    tables = []
-    for name, text in export_tables(analysis).items():
+def export_view(tables, limit=None):
+    """The tables to export ({name: CSV text}) as the template cybreath/export_preview.html draws them: [{"name",
+    "header", "rows" (the first `limit`, each a list of (value, column)), "n_rows", "more" (rows not shown), "empty"
+    (how many empty cells in each column that has some, counted on every row)}]."""
+    views = []
+    for name, text in tables.items():
         header, *rows = csv.reader(io.StringIO(text))
         empty = {column: sum(row[i] == "" for row in rows) for i, column in enumerate(header)}
-        tables.append(
+        shown = rows[:limit]
+        views.append(
             {
                 "name": name,
                 "header": header,
-                "rows": [list(zip(row, header, strict=True)) for row in rows],
+                "rows": [list(zip(row, header, strict=True)) for row in shown],
+                "n_rows": len(rows),
+                "more": len(rows) - len(shown),
                 "empty": {column: n for column, n in empty.items() if n},
             }
         )
-    return tables
+    return views
 
 
 def log_warnings(analysis):

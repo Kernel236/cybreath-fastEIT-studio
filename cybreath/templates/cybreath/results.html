@@ -44,31 +44,7 @@
               tables of fastEIT, one row per phase, per breath used, per step.</p>
             <a class="button primary" href="{% url 'cybreath:results_download' recording.pk %}">Download the tables (zip)</a>
           </div>
-          <div class="table-chips">
-            {% for table in tables %}
-              <button type="button" data-table="{{ table.name }}" aria-pressed="{{ forloop.first|yesno:'true,false' }}">
-                {{ table.name }}.csv · {{ table.rows|length }} row{{ table.rows|length|pluralize }}
-              </button>
-            {% endfor %}
-          </div>
-          {% for table in tables %}
-            <div class="export-table" data-table="{{ table.name }}"{% if not forloop.first %} hidden{% endif %}>
-              <div class="table-scroll">
-                <table>
-                  <thead><tr>{% for column in table.header %}<th>{{ column }}</th>{% endfor %}</tr></thead>
-                  <tbody>
-                    {% for row in table.rows %}
-                      <tr>{% for value, column in row %}<td{% if value == "" %} class="empty"{% endif %}>{{ value|cell:column }}</td>{% endfor %}</tr>
-                    {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-              {% if table.empty %}
-                <p class="empty-note"><span class="empty-swatch"></span>Empty cells (no value):
-                  {% for column, n in table.empty.items %}{{ column }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}.</p>
-              {% endif %}
-            </div>
-          {% endfor %}
+          {% include "cybreath/export_preview.html" with tables=tables %}
           {% if warnings %}
             <div class="export-warnings">
               <h3>The warnings of fastEIT</h3>

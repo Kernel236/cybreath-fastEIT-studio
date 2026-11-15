@@ -52,3 +52,13 @@ def test_the_download_of_one_recording_is_a_get(client, processed):
     recording = processed()
 
     assert client.post(reverse("cybreath:results_download", args=[recording.pk])).status_code == 405
+
+
+def test_the_preview_shows_the_first_rows_and_counts_every_empty_cell():
+    from cybreath.views import export_view
+
+    [view] = export_view({"breaths": "a,b\n1,\n2,\n3,4\n"}, limit=2)
+
+    assert view["name"] == "breaths" and view["n_rows"] == 3 and view["more"] == 1
+    assert [[value for value, _ in row] for row in view["rows"]] == [["1", ""], ["2", ""]]
+    assert view["empty"] == {"b": 2}  # counted on every row, not only on those shown
