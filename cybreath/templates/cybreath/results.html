@@ -39,8 +39,11 @@
       {# The tables to export, drawn here by the server: exactly what the downloads will write (cybreath.export). #}
       <div id="tables-tab" role="tabpanel" aria-labelledby="tab-tables" hidden>
         {% if tables %}
-          <p class="note-small">What the download writes for this recording, and the export of the study for it: the
-            tables of fastEIT, one row per phase, per breath used, per step.</p>
+          <div class="tables-head">
+            <p class="note-small">What the download writes for this recording, and the export of the study for it: the
+              tables of fastEIT, one row per phase, per breath used, per step.</p>
+            <a class="button primary" href="{% url 'cybreath:results_download' recording.pk %}">Download the tables (zip)</a>
+          </div>
           <div class="table-chips">
             {% for table in tables %}
               <button type="button" data-table="{{ table.name }}" aria-pressed="{{ forloop.first|yesno:'true,false' }}">

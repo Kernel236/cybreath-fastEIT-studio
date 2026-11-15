@@ -31,4 +31,5 @@ urlpatterns = [
     path("recordings/<int:pk>/results/data/", views.recording_results, name="results_data"),
     path("recordings/<int:pk>/results/approve/", views.approve_recording, name="approve"),
     path("recordings/<int:pk>/results/withdraw/", views.withdraw_approval, name="withdraw_approval"),
+    path("recordings/<int:pk>/results/download/", views.results_download, name="results_download"),
 ]

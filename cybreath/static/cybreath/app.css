@@ -472,6 +472,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .results-table tr.best td { background: #e5f4ea; }
 #phase-tab { overflow-x: auto; } /* a value on one line ("hold, 7 breaths"); a narrow screen scrolls */
 #phase-tab td, .steps-table td { white-space: nowrap; }
+.tables-head { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between; margin-bottom: 0.5rem; }
+.tables-head .note-small { margin: 0; }
 .table-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0; }
 .table-chips button { font: inherit; font-size: 0.9rem; padding: 0.2rem 0.75rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .table-chips button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); font-weight: 600; }

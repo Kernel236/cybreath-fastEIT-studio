@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_not_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, F, Q
-from django.http import JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
@@ -19,9 +19,9 @@ from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.dateparse import parse_datetime
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
-from .export import export_tables
+from .export import export_tables, readme_text, zip_bytes, zip_name
 from .fasteit_bridge import (
     EXCLUSION_MARGIN,
     FASTEIT_DOCS,
@@ -566,6 +566,25 @@ def approve_recording(request, pk):
     else:
         messages.error(request, "Not approved: the recording is not to review any more (reload the page).")
     return redirect("cybreath:results", pk=recording.pk)
+
+
+@require_GET
+def results_download(request, pk):
+    """The button "Download the tables (zip)" of the Results page: the tables of this recording and a README.txt,
+    approved or not (the README says so). Nothing to download before Process, or if fastEIT analysed no phase."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    analysis = get_object_or_404(Analysis, recording=recording)
+    tables = export_tables(analysis)
+    if not tables:
+        raise Http404("fastEIT analysed no phase of this recording.")
+    return zip_response([recording], tables)
+
+
+def zip_response(recordings, tables):
+    """A zip as a download: FileResponse writes Content-Disposition, so the browser saves it with this name."""
+    content = zip_bytes(tables, readme_text(recordings, timezone.localtime()))
+    name = zip_name(recordings, timezone.localdate())
+    return FileResponse(io.BytesIO(content), as_attachment=True, filename=name, content_type="application/zip")
 
 
 @require_POST
