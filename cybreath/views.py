@@ -676,7 +676,10 @@ def move_recordings(request):
     recordings the user can move (the people who can delete them); if some were processed, a question first, as
     they go back to "To process"."""
     back = back_to_table(request)
-    target_id = request.POST.get("to_study", "")
+    if "to_study" not in request.POST:  # a menu without places sends nothing: never "to the unassigned files"
+        messages.warning(request, "Choose where to move them first.")
+        return redirect(back)
+    target_id = request.POST["to_study"]
     if target_id and not target_id.isdigit():
         raise Http404("No such study.")
     target = get_object_or_404(Study.objects.visible_to(request.user), pk=target_id) if target_id else None
@@ -684,6 +687,11 @@ def move_recordings(request):
     movable = chosen.deletable_by(request.user).select_related("patient", "study")
     if not movable.exists():
         messages.warning(request, "Tick the recordings you can move first.")
+        return redirect(back)
+    where = f'"{target.name}"' if target else "the unassigned files"
+    movable = movable.exclude(pk__in=movable.filter(study=target).values("pk"))  # those already there stay as they are
+    if not movable.exists():
+        messages.info(request, f"Already in {where}: nothing moved.")
         return redirect(back)
     processed = (Recording.Status.TO_REVIEW, Recording.Status.APPROVED, Recording.Status.PROCESSING)
     if movable.filter(status__in=processed).exists() and "confirm" not in request.POST:
@@ -699,7 +707,6 @@ def move_recordings(request):
         for recording in movable:
             recording.move_to(target)
     n = len(movable)
-    where = f'"{target.name}"' if target else "the unassigned files"
     messages.success(request, f"{n} recording{pluralize(n)} moved to {where}.")
     return redirect(back)
 

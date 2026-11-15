@@ -111,12 +111,14 @@
                 <span class="ticked-count" id="ticked-count"></span>
                 {# The same ticked recordings, to other views: formaction sends the form elsewhere. #}
                 <button class="button quiet" type="submit" formaction="{% url 'cybreath:export_summary' %}">Export</button>
-                <label for="to-study">Move to</label>
-                <select name="to_study" id="to-study">
-                  {% for study in move_studies %}<option value="{{ study.pk }}">{{ study.name }}</option>{% endfor %}
-                  {% if not unassigned %}<option value="">Unassigned files</option>{% endif %}
-                </select>
-                <button class="button quiet" type="submit" formaction="{% url 'cybreath:move_recordings' %}">Move</button>
+                {% if move_studies or not unassigned %}{# somewhere to move them #}
+                  <label for="to-study">Move to</label>
+                  <select name="to_study" id="to-study">
+                    {% for study in move_studies %}<option value="{{ study.pk }}">{{ study.name }}</option>{% endfor %}
+                    {% if not unassigned %}<option value="">Unassigned files</option>{% endif %}
+                  </select>
+                  <button class="button quiet" type="submit" formaction="{% url 'cybreath:move_recordings' %}">Move</button>
+                {% endif %}
                 <button class="button danger-quiet" type="submit">Delete</button>
               </div>
             </form>

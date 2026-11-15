@@ -183,7 +183,9 @@ class Recording(models.Model):
     def move_to(self, study):
         """Move the recording to another study (None: the unassigned files) and save it. The patient code follows it:
         the same code in the new study (a patient belongs to a study); the study is information fastEIT uses (its PEEP
-        levels), so a processed recording goes back to "To process"."""
+        levels), so a processed recording goes back to "To process". To the study it is in: nothing changes."""
+        if (study.pk if study else None) == self.study_id:
+            return
         code = self.patient.code if self.patient else ""
         self.study = study
         self.patient = Patient.objects.get_or_create(study=study, code=code)[0] if study and code else None

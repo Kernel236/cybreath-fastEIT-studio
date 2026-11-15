@@ -288,3 +288,55 @@ def test_cancel_of_the_edit_page_goes_back_too(client, member, study, file_recor
     content = client.get(f"/recordings/{recording.pk}/").content.decode()
 
     assert '<a href="/recordings/?q=P01">Cancel</a>' in content
+
+
+def test_moving_to_the_same_study_changes_nothing(client, study, three):
+    approved = three[0]
+
+    from django.contrib.messages import get_messages
+
+    response = client.post(MOVE, {"recording": [approved.pk], "to_study": study.pk, "confirm": "yes"})
+
+    approved.refresh_from_db()
+    assert approved.status == "approved" and approved.study == study  # its approval is not lost for nothing
+    assert [str(m) for m in get_messages(response.wsgi_request)] == ['Already in "SPARK": nothing moved.']
+
+
+def test_a_move_without_a_place_changes_nothing(client, study, three):
+    # A select with no option sends no field: never read as "to the unassigned files".
+    approved = three[0]
+
+    response = client.post(MOVE, {"recording": [approved.pk], "confirm": "yes", "back": f"/studies/{study.pk}/"})
+
+    approved.refresh_from_db()
+    assert response.status_code == 302 and approved.study == study and approved.status == "approved"
+
+
+def test_the_unassigned_files_without_studies_offer_no_move(client, make_recording, django_user_model):
+    alone = django_user_model.objects.create_user(username="alone")  # a member of no study
+    make_recording(alone, filename="lost.bin")
+    client.force_login(alone)
+
+    content = client.get("/studies/unassigned/").content.decode()
+
+    assert 'formaction="/recordings/move/"' not in content  # nowhere to move them: no Move
+
+
+def test_an_empty_patient_removes_the_patient(client, three):
+    approved = three[0]
+
+    client.post(row_url(approved, "info"), {"patient": "", "label": "supine"}, **HTMX)
+
+    approved.refresh_from_db()
+    assert approved.patient is None and approved.status == "to_process"
+
+
+def test_a_code_the_new_study_already_has_is_reused(client, study, three, other_study):
+    from cybreath.models import Patient
+
+    existing = Patient.objects.create(study=other_study, code="P01")
+
+    client.post(MOVE, {"recording": [three[0].pk], "to_study": other_study.pk, "confirm": "yes"})
+
+    three[0].refresh_from_db()
+    assert three[0].patient == existing and Patient.objects.filter(study=other_study, code="P01").count() == 1
