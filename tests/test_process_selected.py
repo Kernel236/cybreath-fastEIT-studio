@@ -68,7 +68,7 @@ def test_approved_recordings_ask_first_then_lose_their_approval(client, member, 
     question = client.post(PROCESS, {"recording": [recording.pk]})
 
     recording.refresh_from_db()
-    assert question.status_code == 200 and "lose their approval" in question.content.decode()
+    assert question.status_code == 200 and "1 approved recording loses its approval" in question.content.decode()
     assert recording.status == Recording.Status.APPROVED  # nothing yet
     client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
     recording.refresh_from_db()

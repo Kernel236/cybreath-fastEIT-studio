@@ -11,7 +11,7 @@
         <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span></li>
     {% endfor %}
   </ul>
-  <p class="warning">{{ approved|length }} approved recording{{ approved|length|pluralize }} lose their approval: a
+  <p class="warning">{{ approved|length }} approved recording{{ approved|length|pluralize }} {{ approved|length|pluralize:"loses its,lose their" }} approval: a
     new analysis is to review and approve again (for example after an update of fastEIT).</p>
   {% if left %}
     <p>Left out (no phase, no file or already processing):
