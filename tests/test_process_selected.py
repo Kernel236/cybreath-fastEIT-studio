@@ -136,3 +136,38 @@ def test_no_airway_pressure_says_where_to_type_the_pressures(client, member, stu
     table = client.get(f"/studies/{study.pk}/").content.decode()
 
     assert "Type the PEEP and ΔP of each step on the Review page." in table
+
+
+def test_a_queue_that_refuses_is_said(client, processable, monkeypatch):
+    class Refusing:  # a queue that cannot take the work
+        def enqueue(self, *args):
+            raise RuntimeError("the queue is down")
+
+    monkeypatch.setattr("cybreath.views.process_recording_task", Refusing())
+    recording = processable(pressure=True)
+
+    response = client.post(PROCESS, {"recording": [recording.pk]})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS  # the claim given back
+    assert messages_of(response) == [
+        "1 recording could not be queued (already processing, or the queue refused it): try again."
+    ]
+
+
+def test_withdrawing_the_approval_saves_only_the_state(client, member, processed, monkeypatch):
+    # Between reading the ticked recordings and saving them, a colleague writes a note: it stays.
+    recording = processed()
+    assert recording.approve(member, recording.analysis.processed_at)
+    withdraw = Recording.withdraw_approval
+
+    def withdraw_while_a_colleague_writes(self):
+        withdraw(self)
+        Recording.objects.filter(pk=self.pk).update(notes="written meanwhile")
+
+    monkeypatch.setattr(Recording, "withdraw_approval", withdraw_while_a_colleague_writes)
+
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.notes == "written meanwhile"

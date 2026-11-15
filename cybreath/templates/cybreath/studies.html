@@ -191,7 +191,7 @@
                           {% endfor %}
                           {% if editing == "vt" %}
                             <form class="row-form" hx-post="{% url 'cybreath:row_vt' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">
-                              <input name="tidal_volume_ml" type="number" step="1" min="1" value="{{ form.tidal_volume_ml.value|default_if_none:'' }}" placeholder="Vt (mL)" aria-label="Tidal volume (mL)" autofocus>
+                              <input name="tidal_volume_ml" type="number" step="any" min="1" value="{{ form.tidal_volume_ml.value|default_if_none:'' }}" placeholder="Vt (mL)" aria-label="Tidal volume (mL)" autofocus>
                               <button class="button small primary" type="submit">Save</button>
                               <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
                               {% for error in form.tidal_volume_ml.errors %}<p class="row-error">{{ error }}</p>{% endfor %}

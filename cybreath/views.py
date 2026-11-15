@@ -882,15 +882,23 @@ def process_recordings(request):
     if approved and "confirm" not in request.POST:
         context = {"ready": ready, "approved": approved, "left": left, "back": back}
         return render(request, "cybreath/process_recordings.html", context)
-    queued = 0
+    outcomes = Counter()
     for recording in ready:
         if recording.status == Recording.Status.APPROVED:
             recording.withdraw_approval()
-            recording.save()
-        queued += queue_work(recording) == "queued"
-    messages.success(
-        request, f"{queued} recording{pluralize(queued)} in the queue of Process: the worker does one at a time."
-    )
+            recording.save(update_fields=["status"])  # only the state: what someone changed meanwhile stays
+        outcomes[queue_work(recording)] += 1
+    queued, not_queued = outcomes["queued"], outcomes["busy"] + outcomes["failed"]
+    if queued:
+        messages.success(
+            request, f"{queued} recording{pluralize(queued)} in the queue of Process: the worker does one at a time."
+        )
+    if not_queued:
+        messages.warning(
+            request,
+            f"{not_queued} recording{pluralize(not_queued)} could not be queued (already processing, or the queue "
+            "refused it): try again.",
+        )
     if left:
         names = ", ".join(recording.filename for recording in left)
         messages.info(request, f"Left out (no phase, no file or already processing): {names}.")
