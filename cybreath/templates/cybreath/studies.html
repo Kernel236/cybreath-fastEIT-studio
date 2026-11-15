@@ -86,6 +86,8 @@
           {% csrf_token %}
           <input type="hidden" name="back" value="{{ request.get_full_path }}">
           <div class="table-actions">
+            {# The same ticked recordings, to two views: formaction sends the form to the export summary. #}
+            <button class="button" type="submit" id="export-selected" formaction="{% url 'cybreath:export_summary' %}">Export selected</button>
             <button class="button danger-quiet" type="submit" id="delete-selected">Delete selected</button>
           </div>
           <div class="table-scroll">
@@ -94,7 +96,7 @@
                 <tr>
                   <th class="pick">
                     {% if not all_recordings %}{# one click must not tick the recordings of every study #}
-                      <input type="checkbox" id="pick-all" aria-label="Select every recording you can delete">
+                      <input type="checkbox" id="pick-all" aria-label="Select every recording">
                     {% endif %}
                   </th>
                   {% if all_recordings %}<th>Study</th>{% endif %}
@@ -105,9 +107,7 @@
                 {% for recording in recordings %}
                   <tr>
                     <td class="pick">
-                      {% if recording.can_delete %}
-                        <input type="checkbox" name="recording" value="{{ recording.pk }}" aria-label="Select {{ recording.filename }}">
-                      {% endif %}
+                      <input type="checkbox" name="recording" value="{{ recording.pk }}" aria-label="Select {{ recording.filename }}">
                     </td>
                     {% if all_recordings %}
                       <td>{% if recording.study %}<a href="{% url 'cybreath:study' recording.study_id %}">{{ recording.study.name }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
@@ -141,14 +141,16 @@
           </div>
         </form>
         <script>
-          // The delete button counts the ticked recordings and stays off while none is ticked;
-          // "select all" ticks every recording the user can delete (the others have no box).
+          // Export and Delete count the ticked recordings and stay off while none is ticked; "select all"
+          // ticks every recording of the table (Delete then deletes only the user's, and says which are kept).
           const boxes = [...document.querySelectorAll('#table-form input[name="recording"]')];
-          const deleteButton = document.getElementById("delete-selected");
+          const buttons = { Export: document.getElementById("export-selected"), Delete: document.getElementById("delete-selected") };
           function countTicked() {
             const n = boxes.filter((box) => box.checked).length;
-            deleteButton.disabled = n === 0;
-            deleteButton.textContent = n === 0 ? "Delete selected" : `Delete ${n} selected`;
+            for (const [verb, button] of Object.entries(buttons)) {
+              button.disabled = n === 0;
+              button.textContent = n === 0 ? `${verb} selected` : `${verb} ${n} selected`;
+            }
           }
           document.getElementById("pick-all")?.addEventListener("change", (event) => {
             for (const box of boxes) box.checked = event.target.checked;

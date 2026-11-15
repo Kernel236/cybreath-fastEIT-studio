@@ -21,7 +21,7 @@ from django.utils.dateparse import parse_datetime
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from .export import export_tables, readme_text, zip_bytes, zip_name
+from .export import check_selection, combined_tables, export_tables, readme_text, zip_bytes, zip_name
 from .fasteit_bridge import (
     EXCLUSION_MARGIN,
     FASTEIT_DOCS,
@@ -71,7 +71,7 @@ def home(request):
     """
     recordings = Recording.objects.visible_to(request.user).select_related("patient", "study")
     ordered = recordings.prefetch_related("segments").order_by(F("study__name").asc(nulls_last=True), *TABLE_ORDER)
-    context = study_column(request.user) | {"all_recordings": True, "recordings": table_rows(ordered, request.user)}
+    context = study_column(request.user) | {"all_recordings": True, "recordings": table_rows(ordered)}
     return render(request, "cybreath/studies.html", context)
 
 
@@ -82,7 +82,7 @@ def study(request, pk):
     recordings = selected.recordings.select_related("patient").prefetch_related("segments")
     context = study_column(request.user) | {
         "selected": selected,
-        "recordings": table_rows(recordings.order_by(*TABLE_ORDER), request.user),
+        "recordings": table_rows(recordings.order_by(*TABLE_ORDER)),
     }
     return render(request, "cybreath/studies.html", context)
 
@@ -92,7 +92,7 @@ def unassigned(request):
     recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
     context = study_column(request.user) | {
         "unassigned": True,
-        "recordings": table_rows(recordings.order_by(*TABLE_ORDER), request.user),
+        "recordings": table_rows(recordings.order_by(*TABLE_ORDER)),
     }
     return render(request, "cybreath/studies.html", context)
 
@@ -137,16 +137,13 @@ def phase_text(segment):
     return f"{segment.phase_name} ({kind})" if segment.phase_name and segment.phase_name != segment.label else kind
 
 
-def table_rows(recordings, user):
-    """The recordings of a table, each with its phases (marked in Segment), its missing inputs and whether the user
-    can delete it (one query for the whole table)."""
-    deletable = set(recordings.deletable_by(user).values_list("pk", flat=True))
+def table_rows(recordings):
+    """The recordings of a table, each with its phases (marked in Segment) and its missing inputs."""
     table = list(recordings)
     for recording in table:
         phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
         recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)
-        recording.can_delete = recording.pk in deletable
     return table
 
 
@@ -214,17 +211,29 @@ def delete_recording(request, pk):
     return render(request, "cybreath/delete_recording.html", {"recording": recording})
 
 
+def back_to_table(request):
+    """The table the user came from (the field "back" of its form), never another site."""
+    back = request.POST.get("back", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = resolve_url("cybreath:home")
+    return back
+
+
+def ticked(request):
+    """The recordings ticked in a table that the user can see: a forged "abc", or the id of a recording of someone
+    else, is left out."""
+    ids = [value for value in request.POST.getlist("recording") if value.isdigit()]
+    return Recording.objects.visible_to(request.user).filter(pk__in=ids)
+
+
 @require_POST
 def delete_recordings(request):
     """Delete the recordings ticked in a table: the first POST asks, the second (with "confirm") deletes.
 
     Only the ones the user can delete; the others are listed as kept.
     """
-    back = request.POST.get("back", "")
-    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
-        back = resolve_url("cybreath:home")  # never a redirect to another site
-    ids = [value for value in request.POST.getlist("recording") if value.isdigit()]  # a forged "abc" is ignored
-    chosen = Recording.objects.visible_to(request.user).filter(pk__in=ids)
+    back = back_to_table(request)
+    chosen = ticked(request)
     deletable = chosen.deletable_by(request.user)
     if not deletable.exists():
         messages.warning(request, "Tick the recordings you can delete first.")
@@ -582,6 +591,53 @@ def results_download(request, pk):
     if not tables:
         raise Http404("fastEIT analysed no phase of this recording.")
     return zip_response([recording], tables)
+
+
+@require_POST
+def export_summary(request):
+    """ "Export selected" in a table: what the export of the ticked recordings contains, what stays out and why, what
+    blocks it, and a preview of the files; its form posts the recordings shown to export_download."""
+    back = back_to_table(request)
+    chosen = ticked(request)
+    if not chosen.exists():
+        messages.warning(request, "Tick the recordings to export first.")
+        return redirect(back)
+    return render(request, "cybreath/export_summary.html", export_context(chosen, back))
+
+
+@require_POST
+def export_download(request):
+    """The zip of the recordings shown by the summary: checked again, as they may have changed since."""
+    context = export_context(ticked(request), back_to_table(request))
+    if context["blocked"]:
+        return render(request, "cybreath/export_summary.html", context, status=409)
+    return zip_response(context["selection"].included, context["files"])
+
+
+def export_context(chosen, back):
+    """The export of these recordings (cybreath.export), as the summary page shows it."""
+    ordered = chosen.select_related("patient", "study", "analysis").order_by(
+        F("study__name").asc(nulls_last=True), *TABLE_ORDER
+    )
+    selection = check_selection(list(ordered))
+    files = {}
+    if selection.included and not selection.problems:
+        try:
+            files = combined_tables([recording.analysis for recording in selection.included])
+        except ValueError as error:  # combine_tables of fastEIT refused the keys of the saved tables
+            selection.problems.append((str(error), []))
+    included = selection.included
+    studies = sorted({recording.study.name if recording.study else "Unassigned" for recording in included})
+    return {
+        "selection": selection,
+        "files": files,
+        "blocked": not files,  # nothing approved, a problem, or no tables (the demo analyses)
+        "tables": export_view(files, limit=100),
+        "readme": readme_text(included, timezone.localtime()) if included else "",
+        "zip_name": zip_name(included, timezone.localdate()) if included else "",
+        "studies": studies,
+        "back": back,
+    }
 
 
 def zip_response(recordings, tables):
