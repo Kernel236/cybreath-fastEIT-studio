@@ -38,6 +38,7 @@ from .forms import (
     EIT_EXTENSIONS,
     PHASE_TYPES,
     RecordingForm,
+    RowInfoForm,
     SegmentForm,
     StepForm,
     UploadForm,
@@ -164,6 +165,49 @@ def table_rows(recordings):
         recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)
     return table
+
+
+ROW_FORMS = {"info", "notes"}  # the small forms of a row: patient and label, the notes
+
+
+def recording_row(request, pk):
+    """A row of the table, for HTMX: with ?edit=info or ?edit=notes its small form, without it the row as it is
+    (Cancel)."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    editing = request.GET.get("edit")
+    return row_response(request, recording, editing if editing in ROW_FORMS else None)
+
+
+@require_POST
+def save_row_info(request, pk):
+    """Save patient and label typed in a row: the row again, or its small form with the error."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    form = RowInfoForm(request.POST, recording=recording)
+    if not form.is_valid():
+        return row_response(request, recording, "info", form)
+    form.save()
+    return row_response(request, recording)
+
+
+@require_POST
+def save_row_notes(request, pk):
+    """Save the notes typed in a row: only for the people of the study, they change no state."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    recording.notes = request.POST.get("notes", "").strip()
+    recording.save(update_fields=["notes"])
+    return row_response(request, recording)
+
+
+def row_response(request, recording, editing=None, form=None):
+    """The piece "row" of the table template; ?all=1 when the table is "All recordings" (it has the study column)."""
+    rows = Recording.objects.filter(pk=recording.pk).select_related("patient", "study").prefetch_related("segments")
+    context = {
+        "recording": table_rows(rows)[0],
+        "editing": editing,
+        "form": form,
+        "all_recordings": request.GET.get("all") == "1",
+    }
+    return render(request, "cybreath/studies.html#row", context)
 
 
 def table_url(recording):

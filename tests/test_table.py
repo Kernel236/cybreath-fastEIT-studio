@@ -72,3 +72,84 @@ def test_all_recordings_and_unassigned_have_the_filters_too(client, member, thre
         "b.bin", "c_PARK.bin", "lost_park.bin",
     ]  # fmt: skip
     assert shown(client.get("/studies/unassigned/", {"q": "park"}).content.decode(), [lost]) == ["lost_park.bin"]
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# A row of the table: patient and label, and the notes, changed in the row (HTMX swaps the row with the answer).
+
+
+def row_url(recording, *parts):
+    return "/".join([f"/recordings/{recording.pk}/row", *parts]) + "/"
+
+
+def test_the_row_opens_its_small_form(client, three):
+    to_review = three[1]
+
+    content = client.get(row_url(to_review), {"edit": "info"}, **HTMX).content.decode()
+
+    assert f'id="row-{to_review.pk}"' in content and 'name="patient"' in content and 'value="park bench"' in content
+    assert "A change sends it back to To process." in content  # it was processed: said before the save
+
+
+def test_a_new_patient_code_and_label_from_the_row(client, study, three):
+    from cybreath.models import Recording
+
+    to_review = three[1]
+
+    response = client.post(row_url(to_review, "info"), {"patient": "P07", "label": "park bench T1"}, **HTMX)
+
+    to_review.refresh_from_db()
+    assert (to_review.patient.code, to_review.patient.study, to_review.label) == ("P07", study, "park bench T1")
+    assert to_review.status == Recording.Status.TO_PROCESS  # information fastEIT uses: the analysis is old now
+    content = response.content.decode()
+    assert content.lstrip().startswith(f'<tr id="row-{to_review.pk}"') and "P07" in content  # only the new row
+
+
+def test_the_same_values_change_nothing(client, three):
+    approved = three[0]
+
+    client.post(row_url(approved, "info"), {"patient": "P01", "label": "supine"}, **HTMX)
+
+    approved.refresh_from_db()
+    assert approved.status == "approved"
+
+
+def test_an_unassigned_recording_has_no_patient(client, member, make_recording):
+    lost = make_recording(member, filename="lost.bin")
+
+    content = client.post(row_url(lost, "info"), {"patient": "P01", "label": ""}, **HTMX).content.decode()
+
+    lost.refresh_from_db()
+    assert lost.patient is None
+    assert "Assign the recording to a study first: a patient belongs to a study." in content
+
+
+def test_the_notes_from_the_row_change_no_state(client, three):
+    approved = three[0]
+    assert 'name="notes"' in client.get(row_url(approved), {"edit": "notes"}, **HTMX).content.decode()
+
+    content = client.post(row_url(approved, "notes"), {"notes": "  check the ΔP of PEEP 8  "}, **HTMX).content.decode()
+
+    approved.refresh_from_db()
+    assert approved.notes == "check the ΔP of PEEP 8" and approved.status == "approved"
+    assert "check the ΔP of PEEP 8" in content
+
+
+def test_the_boxes_are_outside_the_small_forms(client, study, three):
+    # Enter in the box of the patient sends the small form of the row, never the form of Delete.
+    content = client.get(f"/studies/{study.pk}/").content.decode()
+
+    assert f'<input type="checkbox" name="recording" value="{three[0].pk}" form="table-form"' in content
+
+
+def test_a_stranger_cannot_open_or_change_a_row(client, three, django_user_model):
+    from django.test import Client
+
+    client.force_login(django_user_model.objects.create_user(username="stranger"))
+    assert client.get(row_url(three[0]), {"edit": "info"}).status_code == 404
+    assert client.post(row_url(three[0], "info"), {"patient": "X"}).status_code == 404
+    assert client.post(row_url(three[0], "notes"), {"notes": "x"}).status_code == 404
+
+    browser = Client(enforce_csrf_checks=True)
+    browser.force_login(three[0].uploaded_by)
+    assert browser.post(row_url(three[0], "notes"), {"notes": "x"}).status_code == 403
