@@ -110,13 +110,13 @@
               <div class="table-actions" id="table-actions">
                 <span class="ticked-count" id="ticked-count"></span>
                 {# The same ticked recordings, to other views: formaction sends the form elsewhere. #}
-                <button class="button" type="submit" formaction="{% url 'cybreath:export_summary' %}">Export</button>
+                <button class="button quiet" type="submit" formaction="{% url 'cybreath:export_summary' %}">Export</button>
                 <label for="to-study">Move to</label>
                 <select name="to_study" id="to-study">
                   {% for study in move_studies %}<option value="{{ study.pk }}">{{ study.name }}</option>{% endfor %}
                   {% if not unassigned %}<option value="">Unassigned files</option>{% endif %}
                 </select>
-                <button class="button" type="submit" formaction="{% url 'cybreath:move_recordings' %}">Move</button>
+                <button class="button quiet" type="submit" formaction="{% url 'cybreath:move_recordings' %}">Move</button>
                 <button class="button danger-quiet" type="submit">Delete</button>
               </div>
             </form>
@@ -151,7 +151,7 @@
                           <input name="patient" value="{% if form %}{{ form.patient.value|default_if_none:'' }}{% else %}{{ recording.patient.code|default_if_none:'' }}{% endif %}" placeholder="Patient" aria-label="Patient code" autofocus{% if recording.study %} list="codes-{{ recording.pk }}"{% endif %}>
                           <input name="label" value="{% if form %}{{ form.label.value|default_if_none:'' }}{% else %}{{ recording.label }}{% endif %}" placeholder="Label" aria-label="Label">
                           <button class="button small primary" type="submit">Save</button>
-                          <button class="button small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
+                          <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
                           {% for error in form.patient.errors %}<p class="row-error">{{ error }}</p>{% endfor %}
                           {% if recording.status == "to_review" or recording.status == "approved" or recording.status == "processing" %}
                             <p class="row-warn">A change sends it back to To process.</p>
@@ -190,7 +190,7 @@
                         <form class="row-form" hx-post="{% url 'cybreath:row_notes' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">
                           <textarea name="notes" rows="3" aria-label="Notes" autofocus>{{ recording.notes }}</textarea>
                           <button class="button small primary" type="submit">Save</button>
-                          <button class="button small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
+                          <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
                           <p class="row-hint">Only for the people of the study: no names or other personal data.</p>
                         </form>
                       </td>

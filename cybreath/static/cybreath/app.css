@@ -249,7 +249,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .empty { color: var(--muted); margin-top: 1.25rem; }
 .table-filters { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
 .table-filters input[type="search"] { font: inherit; padding: 0.35rem 0.6rem; border: 1px solid var(--field); border-radius: 6px; min-width: min(20rem, 100%); }
-.table-filters select { font: inherit; padding: 0.3rem 0.5rem; border: 1px solid var(--field); border-radius: 6px; background: var(--paper); }
+.table-filters select, .table-actions select { width: auto; padding: 0.3rem 0.5rem; }  /* not the 100% of the forms */
+.table-actions label { display: inline; margin: 0; font-weight: 400; }
 .table-head { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; min-height: 2.6rem; }
 .table-count { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .table-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-left: auto; padding: 0.35rem 0.6rem; background: #f5f9fe; border: 1px solid #cfe0f6; border-radius: 8px; }
