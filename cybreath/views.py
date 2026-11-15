@@ -71,8 +71,7 @@ def home(request):
     """
     recordings = Recording.objects.visible_to(request.user).select_related("patient", "study")
     ordered = recordings.prefetch_related("segments").order_by(F("study__name").asc(nulls_last=True), *TABLE_ORDER)
-    context = study_column(request.user) | {"all_recordings": True, "recordings": table_rows(ordered)}
-    return render(request, "cybreath/studies.html", context)
+    return table_page(request, ordered, {"all_recordings": True})
 
 
 def study(request, pk):
@@ -80,21 +79,41 @@ def study(request, pk):
     # visible_to first: the study of someone else is "not found" (404), even with its id in the address bar.
     selected = get_object_or_404(Study.objects.visible_to(request.user), pk=pk)
     recordings = selected.recordings.select_related("patient").prefetch_related("segments")
-    context = study_column(request.user) | {
-        "selected": selected,
-        "recordings": table_rows(recordings.order_by(*TABLE_ORDER)),
-    }
-    return render(request, "cybreath/studies.html", context)
+    return table_page(request, recordings.order_by(*TABLE_ORDER), {"selected": selected})
 
 
 def unassigned(request):
     """The files not assigned to a study: those the user uploaded (every one for the administrator)."""
     recordings = Recording.objects.visible_to(request.user).filter(study=None).prefetch_related("segments")
-    context = study_column(request.user) | {
-        "unassigned": True,
-        "recordings": table_rows(recordings.order_by(*TABLE_ORDER)),
+    return table_page(request, recordings.order_by(*TABLE_ORDER), {"unassigned": True})
+
+
+def table_page(request, recordings, context):
+    """A table of recordings, filtered by ?q= (patient, label, file name, notes) and ?state=. A request of HTMX (the
+    header HX-Request) gets only the rows: the piece "recordings" of the template (a partial, Django 6)."""
+    query = request.GET.get("q", "").strip()
+    state = request.GET.get("state", "")
+    if state not in Recording.Status.values:
+        state = ""  # a state that does not exist filters nothing
+    total = recordings.count()
+    if query:
+        recordings = recordings.filter(
+            Q(patient__code__icontains=query)
+            | Q(label__icontains=query)
+            | Q(filename__icontains=query)
+            | Q(notes__icontains=query)
+        )
+    if state:
+        recordings = recordings.filter(status=state)
+    context |= {
+        "recordings": table_rows(recordings),
+        "total": total,
+        "filters": {"q": query, "state": state},
+        "states": Recording.Status.choices,
     }
-    return render(request, "cybreath/studies.html", context)
+    if request.headers.get("HX-Request"):
+        return render(request, "cybreath/studies.html#recordings", context)
+    return render(request, "cybreath/studies.html", study_column(request.user) | context)
 
 
 def study_column(user):

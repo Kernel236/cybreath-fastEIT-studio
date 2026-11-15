@@ -1,4 +1,5 @@
 {% extends "cybreath/base.html" %}
+{% load static %}
 
 {% block title %}{% if selected %}{{ selected.name }}{% elif unassigned %}Unassigned files{% else %}Recordings{% endif %} - {{ block.super }}{% endblock %}
 
@@ -81,16 +82,38 @@
     {% endif %}
 
     {% if selected or unassigned or all_recordings %}
-      {% if recordings %}
-        <form method="post" action="{% url 'cybreath:delete_recordings' %}" id="table-form">
-          {% csrf_token %}
-          <input type="hidden" name="back" value="{{ request.get_full_path }}">
-          <div class="table-actions">
-            {# The same ticked recordings, to two views: formaction sends the form to the export summary. #}
-            <button class="button" type="submit" id="export-selected" formaction="{% url 'cybreath:export_summary' %}">Export selected</button>
-            <button class="button danger-quiet" type="submit" id="delete-selected">Delete selected</button>
-          </div>
-          <div class="table-scroll recordings-scroll">
+      {% if total %}
+        {# The filters: a form GET, which works without JavaScript too. HTMX sends it while you type and puts the #}
+        {# answer, only the rows, in place of #recordings; the filters go into the address (reload and Back keep them). #}
+        <form class="table-filters" method="get" hx-get="{{ request.path }}" hx-target="#recordings" hx-swap="outerHTML"
+              hx-trigger="input delay:300ms, change, submit" hx-push-url="true">
+          <input type="search" name="q" value="{{ filters.q }}" placeholder="Patient, label, file or notes" aria-label="Search the recordings">
+          <select name="state" aria-label="State">
+            <option value="">Every state</option>
+            {% for value, name in states %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <noscript><button class="button quiet" type="submit">Filter</button></noscript>
+          <a class="button quiet" href="{{ request.path }}">Clear</a>
+        </form>
+      {% endif %}
+      {% partialdef recordings inline %}
+        <div id="recordings">
+          {% if recordings %}
+            <form method="post" action="{% url 'cybreath:delete_recordings' %}" id="table-form">
+              {% csrf_token %}
+              {# The table of now, with its filters: where Delete, Export and Move come back to. #}
+              <input type="hidden" name="back" value="{{ request.get_full_path }}">
+              <div class="table-head">
+                <p class="table-count">{{ recordings|length }} of {{ total }} recording{{ total|pluralize }}</p>
+                {# Shown only while a recording is ticked (recordings_table.js); without JavaScript, always. #}
+                <div class="table-actions" id="table-actions">
+                  <span class="ticked-count" id="ticked-count"></span>
+                  {# The same ticked recordings, to other views: formaction sends the form elsewhere. #}
+                  <button class="button" type="submit" formaction="{% url 'cybreath:export_summary' %}">Export</button>
+                  <button class="button danger-quiet" type="submit">Delete</button>
+                </div>
+              </div>
+              <div class="table-scroll recordings-scroll">
             <table class="recordings-table">
               <thead>
                 <tr>
@@ -138,34 +161,20 @@
                 {% endfor %}
               </tbody>
             </table>
-          </div>
-        </form>
-        <script>
-          // Export and Delete count the ticked recordings and stay off while none is ticked; "select all"
-          // ticks every recording of the table (Delete then deletes only the user's, and says which are kept).
-          const boxes = [...document.querySelectorAll('#table-form input[name="recording"]')];
-          const buttons = { Export: document.getElementById("export-selected"), Delete: document.getElementById("delete-selected") };
-          function countTicked() {
-            const n = boxes.filter((box) => box.checked).length;
-            for (const [verb, button] of Object.entries(buttons)) {
-              button.disabled = n === 0;
-              button.textContent = n === 0 ? `${verb} selected` : `${verb} ${n} selected`;
-            }
-          }
-          document.getElementById("pick-all")?.addEventListener("change", (event) => {
-            for (const box of boxes) box.checked = event.target.checked;
-            countTicked();
-          });
-          for (const box of boxes) box.addEventListener("change", countTicked);
-          countTicked();
-        </script>
-      {% else %}
-        <p class="empty">
-          No recordings yet.
-          <a href="{% url 'cybreath:upload_page' %}{% if selected %}?study={{ selected.pk }}{% endif %}">Upload files</a>
-        </p>
-      {% endif %}
+              </div>
+            </form>
+          {% elif total %}
+            <p class="empty">No recording matches the filters. <a href="{{ request.path }}">Show them all</a></p>
+          {% else %}
+            <p class="empty">
+              No recordings yet.
+              <a href="{% url 'cybreath:upload_page' %}{% if selected %}?study={{ selected.pk }}{% endif %}">Upload files</a>
+            </p>
+          {% endif %}
+        </div>
+      {% endpartialdef %}
     {% endif %}
   </section>
 </div>
+<script type="module" src="{% static 'cybreath/recordings_table.js' %}"></script>
 {% endblock %}
