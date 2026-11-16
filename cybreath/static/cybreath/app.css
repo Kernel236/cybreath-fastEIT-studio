@@ -571,3 +571,9 @@ pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border:
 .export-download code { background: var(--wash); padding: 0.1rem 0.4rem; border-radius: 4px; }
 .export-download .spacer { flex: 1; }
 @media (max-width: 760px) { .export-grid { grid-template-columns: 1fr; } }
+
+/* Where fastEIT read PEEP and plateau, over the pressure of the Review timeline (fastEIT 0.7.0a5). */
+.readings-toggle { display: inline-flex; gap: 0.4rem; align-items: center; margin: 0 0 0.3rem; font-weight: 400; font-size: 0.9rem; }
+.readings-toggle[hidden] { display: none; }
+.key-peep { color: var(--used); font-weight: 600; }
+.key-plateau { color: var(--flag); font-weight: 600; }

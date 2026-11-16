@@ -21,6 +21,8 @@ import {
   pendingText,
   peepLevel,
   pressureSource,
+  readingLines,
+  readingText,
   rerunButton,
   resizeBlock,
   sameForEveryStep,
@@ -293,4 +295,25 @@ test("pressureSource: where fastEIT took the ΔP of a step", () => {
   assert.equal(pressureSource({ driving_pressure_source: null, n_driving_pressure: 0 }), "-");
   assert.equal(pressureSource({}), "-"); // processed before the app kept it
   assert.equal(pressureSource({ driving_pressure_source: "hold", n_driving_pressure: null }), "hold, 0 breaths");
+});
+
+const READ = [
+  { id: 1, peep: 5.08, peep_from: 1.0, peep_to: 1.2, plateau: 15.31, plateau_from: 2.0, plateau_to: 2.2 },
+  { id: 2, peep: 5.0, peep_from: 4.0, peep_to: 4.2, plateau: null, plateau_from: null, plateau_to: null }, // no pause
+  { id: 3, peep: null, peep_from: null, peep_to: null, plateau: null, plateau_from: null, plateau_to: null }, // no curve
+];
+
+test("readingLines: a stroke over the window where fastEIT read, at the value read, a gap after each breath", () => {
+  assert.deepEqual(readingLines([{ breaths: READ }], "peep"), {
+    x: [1.0, 1.2, null, 4.0, 4.2, null],
+    y: [5.08, 5.08, null, 5.0, 5.0, null],
+  });
+  assert.deepEqual(readingLines([{ breaths: READ }], "plateau"), { x: [2.0, 2.2, null], y: [15.31, 15.31, null] });
+  assert.deepEqual(readingLines([{ breaths: [] }], "plateau"), { x: [], y: [] });
+});
+
+test("readingText: the value and where it was read, for the card of a breath", () => {
+  assert.equal(readingText(READ[0], "plateau"), "15.3 cmH2O, read 00:02.0 - 00:02.2");
+  assert.equal(readingText(READ[1], "plateau"), "-"); // no plateau
+  assert.equal(readingText({ peep: 6.4, peep_from: null, peep_to: null }, "peep"), "6.4 cmH2O"); // from the ventilator
 });

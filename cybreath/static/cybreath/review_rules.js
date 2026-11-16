@@ -289,3 +289,33 @@ export function pressureSource(step) {
   if (step.driving_pressure_source === "hold") return `hold, ${plural(n, "breath")}`;
   return "-";
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Where fastEIT read the PEEP and the plateau of each breath on the pressure curve (fastEIT 0.7.0a5: the columns
+// peep_from, peep_to, plateau_from, plateau_to; the median of the samples in [from, to)).
+
+/** One line for every reading of a kind ("peep" or "plateau"): a stroke over its window at the value read, and a gap
+ * (null) after each, as fastEIT draws them in plot_pressure_readings. Breaths without the reading are left out. */
+export function readingLines(phases, kind) {
+  const x = [];
+  const y = [];
+  for (const phase of phases) {
+    for (const breath of phase.breaths) {
+      const [from, to, read] = [breath[`${kind}_from`], breath[`${kind}_to`], breath[kind]];
+      if (from == null || to == null || read == null) continue;
+      x.push(from, to, null);
+      y.push(read, read, null);
+    }
+  }
+  return { x, y };
+}
+
+/** A reading for the card of a breath: "15.3 cmH2O, read 00:02.0 - 00:02.2"; without a window (values of the
+ * ventilator) only the value; "-" if fastEIT read nothing. */
+export function readingText(breath, kind) {
+  const read = breath[kind];
+  if (read == null) return "-";
+  const [from, to] = [breath[`${kind}_from`], breath[`${kind}_to`]];
+  const value = `${read.toFixed(1)} cmH2O`;
+  return from == null || to == null ? value : `${value}, read ${formatTime(from)} - ${formatTime(to)}`;
+}

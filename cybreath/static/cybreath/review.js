@@ -26,6 +26,8 @@ import {
   pendingText,
   plural,
   pressureSource,
+  readingLines,
+  readingText,
   rerunButton,
   resizeBlock,
   sameForEveryStep,
@@ -50,7 +52,7 @@ import {
   timelineGeometry,
   waitingText,
 } from "./segment_rules.js";
-import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
+import { axisOf, BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
 
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("review-data").textContent);
@@ -180,6 +182,13 @@ function ring() {
   return { x: [breath.peak], y: [state.review.signal[nearestIndex(state.time, breath.peak)]] };
 }
 
+// The readings of fastEIT on the pressure curve: shown or hidden (their two traces).
+$("show-readings").addEventListener("change", (event) => {
+  if (timelineEl.layout && state.readingTraces?.length) {
+    Plotly.restyle(timelineEl, { visible: event.target.checked }, state.readingTraces);
+  }
+});
+
 async function drawSignals(signals) {
   const rows = [{ name: "analysed", unit: "a.u.", values: state.review.signal }, ...signals.signals.slice(1)];
   const traces = markTraces();
@@ -188,6 +197,21 @@ async function drawSignals(signals) {
     type: "scatter", mode: "markers", yaxis: "y", hoverinfo: "skip", ...ring(),
     marker: { symbol: "circle-open", size: 18, color: COLOURS.ink, line: { width: 2 } },
   });
+  // Where fastEIT read PEEP and plateau, on the row of the curve it read them on (none before fastEIT 0.7.0a5):
+  // a stroke over each window at the value read, as its figure plot_pressure_readings.
+  const pressureRow = rows.findIndex((row) => row.name === state.review.pressure_channel);
+  state.readingTraces = [];
+  const kinds = [["peep", COLOURS.tidal, "PEEP read"], ["plateau", COLOURS.peep_trial, "plateau read"]];
+  for (const [kind, colour, name] of pressureRow > 0 ? kinds : []) {
+    const { x, y } = readingLines(state.review.phases, kind);
+    if (!x.length) continue;
+    state.readingTraces.push(rows.length + traces.length);
+    traces.push({
+      type: "scattergl", mode: "lines", x, y, yaxis: axisOf(pressureRow), name, visible: $("show-readings").checked,
+      line: { color: colour, width: 3 }, hovertemplate: `${name} %{y:.1f} cmH2O<extra></extra>`,
+    });
+  }
+  $("readings-toggle").hidden = !state.readingTraces.length;
   state.geometry = timelineGeometry(rows.length);
   await drawTimeline(timelineEl, {
     time: state.time, rows, duration: data.duration, geometry: state.geometry, shapes: shapes(), traces,
@@ -386,7 +410,8 @@ function renderBreaths() {
   fact("fastEIT", markText(breath), `mark-${breath.mark}`);
   fact("start · peak · end", `${formatTime(breath.start)} · ${formatTime(breath.peak)} · ${formatTime(breath.end)}`);
   if (phase.type === "peep_trial") fact("step", stepText(phase, breath) || "between the steps");
-  fact("PEEP · plateau", `${value(breath.peep, "")} · ${value(breath.plateau, "cmH2O")}`);
+  fact("PEEP", readingText(breath, "peep"));
+  fact("plateau", readingText(breath, "plateau"));
   fact("ΔP", value(breath.driving_pressure, "cmH2O"));
   fact("Vt", vtText(breath));
   fact("ventral / dorsal", shareText(breath.share, ["ventral", "dorsal"]));

@@ -48,6 +48,9 @@ export function timeTicks([from, to]) {
  * page uses for its shapes) puts them. rows: [{name, unit, values}], the first at the top; traces: more traces drawn
  * with them (for example the marks of the breaths on the first signal, axis "y").
  */
+/** The y axis of the row i of drawTimeline ("y", "y2", ...): to draw a trace over that signal. */
+export const axisOf = (i) => (i === 0 ? "y" : `y${i + 1}`);
+
 export function drawTimeline(el, { time, rows, duration, shapes, geometry, traces = [] }) {
   // Plotly names the y axes of the signals y, y2, y3... and their layouts yaxis, yaxis2, yaxis3...
   const axisNumber = (i) => (i === 0 ? "" : String(i + 1));
