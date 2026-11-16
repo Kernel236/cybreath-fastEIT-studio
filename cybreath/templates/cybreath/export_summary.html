@@ -28,7 +28,7 @@
     <section class="panel">
       <h2>In the export <small>· {{ included|length }} recording{{ included|length|pluralize }}</small></h2>
       {% if included %}
-        <div class="table-scroll">
+        <div class="table-scroll export-list-scroll">{# many recordings: it scrolls, the page stays short #}
           <table class="export-list">
             <thead><tr><th>Patient</th><th>Label</th><th>Phases</th><th>Approved</th><th>fastEIT</th></tr></thead>
             <tbody>
