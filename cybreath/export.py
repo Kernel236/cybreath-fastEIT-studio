@@ -23,9 +23,11 @@ from django.utils.text import get_valid_filename
 
 from .fasteit_bridge import combine_csv, docs_url
 from .models import Recording
+from .review import READINGS
 
 EXPORTED = ["recordings", "breaths", "steps"]
-QUALITY = {"excluded", "exclusion_label", "is_valid", "used"}  # and every flag_* column
+QUALITY = ["excluded", "exclusion_label", "is_valid", "used"]  # and every flag_* column; and where PEEP and plateau
+# were read (review.READINGS): they check the method on the review page, the statistics does not need them
 KEYS = "The rows of the export are told apart by patient, label and phase."
 
 
@@ -62,7 +64,7 @@ def _used_breaths(text):
     reader = csv.reader(io.StringIO(text))
     header = next(reader)
     used = header.index("used")
-    keep = [i for i, name in enumerate(header) if name not in QUALITY and not name.startswith("flag_")]
+    keep = [i for i, name in enumerate(header) if name not in QUALITY + READINGS and not name.startswith("flag_")]
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow([header[i] for i in keep])

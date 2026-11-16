@@ -10,6 +10,9 @@ import io
 
 # The halves of the lung in the tables of fastEIT (columns share__ventral, ...).
 HALVES = ["ventral", "dorsal", "right", "left"]
+# Where fastEIT read the PEEP and the plateau of a breath (columns of its table breaths, fastEIT 0.7.0a5): shown on the
+# review page, never exported (cybreath.export).
+READINGS = ["peep_from", "peep_to", "plateau_from", "plateau_to"]
 # The results of a PEEP trial, in the row of its phase in the table recordings of fastEIT (the columns name__global).
 TRIAL_RESULTS = [
     "crossing_peep",
@@ -71,6 +74,8 @@ def review_data(analysis, signal=True):
     return {
         "fasteit_version": analysis.fasteit_version,
         "signal": analysis.review.get("signal") if signal else None,
+        # The curve fastEIT read PEEP and plateau on (fastEIT 0.7.0a5): the Review draws the readings on its row.
+        "pressure_channel": analysis.review.get("pressure_channel"),
         "image": analysis.review.get("image") if signal else None,
         "phases": phases,
     }
@@ -135,6 +140,8 @@ def _breath(row):
         "peep": _number(row.get("peep")),
         "plateau": _number(row.get("plateau")),
         "driving_pressure": _number(row.get("driving_pressure")),
+        # Where fastEIT read them on the pressure curve, in seconds (the median of the samples in [from, to)).
+        **{name: _time(row.get(name)) for name in READINGS},
         "tidal_volume": _number(row.get("tidal_volume")),
         # The Vt fastEIT used (typed, measured on a curve or by the ventilator) and where it comes from.
         "tidal_volume_used": _number(row.get("tidal_volume_used")),

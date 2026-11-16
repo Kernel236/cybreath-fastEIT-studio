@@ -43,6 +43,7 @@ def test_only_the_breaths_used_without_the_columns_of_quality(processed):
     assert {row["phase"] for row in breaths} == {"baseline", "trial"}
     columns = set(breaths[0])
     assert not columns & QUALITY and not [name for name in columns if name.startswith("flag_")]
+    assert not columns & {"peep_from", "peep_to", "plateau_from", "plateau_to"}  # where fastEIT read: for the method
 
 
 def test_the_steps_of_the_trial(processed):
