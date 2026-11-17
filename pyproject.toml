@@ -10,6 +10,9 @@ dependencies = [
     "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a5",
     # The database backend of django.tasks (Django has the API, not a backend for production): one worker.
     "django-tasks-db>=0.13,<0.14",
+    # The driver of PostgreSQL, the database of the deploy (development keeps SQLite): "binary" brings its own
+    # compiled library, nothing to install on the computer.
+    "psycopg[binary]>=3.2,<4",
 ]
 
 [dependency-groups]
