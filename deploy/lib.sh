@@ -203,10 +203,16 @@ env_set() {
 # --- Docker ------------------------------------------------------------------------------------------------------
 
 need_docker() {
+    local problem
     command -v docker >/dev/null ||
         fail "Docker is not installed on this computer. Install it (Docker Desktop on a Mac), then open CyBreath again."
-    docker info >/dev/null 2>&1 ||
-        fail "Docker is not running. Start it (Docker Desktop on a Mac; on Linux: sudo systemctl start docker), then open CyBreath again."
+    problem="$(docker info 2>&1 >/dev/null)" || case "$problem" in
+        *"permission denied"*)
+            # Linux, just after Docker was installed: this user is not yet in the group that may use it.
+            fail "This user may not use Docker yet. In a terminal, once: sudo usermod -aG docker $USER
+Then log out and in again (or restart), and open CyBreath again." ;;
+        *) fail "Docker is not running. Start it (Docker Desktop on a Mac; on Linux: sudo systemctl start docker), then open CyBreath again." ;;
+    esac
     docker compose version >/dev/null 2>&1 ||
         fail "Docker Compose is missing: install the Docker Compose plugin, then open CyBreath again."
 }
