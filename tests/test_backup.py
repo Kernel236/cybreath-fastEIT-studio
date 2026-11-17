@@ -171,3 +171,46 @@ def test_the_warning_of_the_app(backups):
     BackupRun.objects.filter(ok=True).update(started_at=timezone.now() - timedelta(days=3))
     text = backup.warning()
     assert "The last backup is 3 days old" in text and "is its disk connected" in text
+
+
+# --- What the app shows: only to the administrator, who can do something about it ---------------------------------
+
+
+@pytest.fixture
+def administrator(client, django_user_model):
+    admin = django_user_model.objects.create_superuser(username="admin", password="a-long-password-2026")
+    client.force_login(admin)
+    return admin
+
+
+def test_the_administrator_reads_the_last_backup_on_the_recordings_page(backups, administrator, client):
+    ran(hours_ago=1)
+
+    content = client.get("/recordings/").content.decode()
+
+    assert "Last backup:" in content and "to /run/media/riccardo/SSD/backups" in content
+    assert "No backup yet" not in content
+
+
+def test_when_the_backups_stopped_every_page_says_so(backups, administrator, client):
+    ran(hours_ago=80, ok=True)
+    ran(hours_ago=1, ok=False, message=backup.NOT_THERE)
+
+    for page in ["/recordings/", "/upload/"]:
+        content = client.get(page).content.decode()
+        assert "The last backup is 3 days old" in content and "is its disk connected" in content
+        assert 'href="/admin/cybreath/backuprun/"' in content  # the list of the attempts
+
+
+def test_who_is_not_the_administrator_reads_nothing_of_the_backups(backups, member, client):
+    content = client.get("/recordings/").content.decode()
+
+    assert "Last backup" not in content and "No backup yet" not in content
+
+
+def test_in_development_the_pages_say_nothing_of_backups(settings, administrator, client):
+    settings.BACKUPS = ""  # run.sh
+
+    content = client.get("/recordings/").content.decode()
+
+    assert "Last backup" not in content and "No backup yet" not in content

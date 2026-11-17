@@ -14,7 +14,7 @@
   --excluded: #9a9a9a;   /* excluded breath and excluded parts */
   --ok: #2f8a4f;         /* approved recording */
   --ok-ink: #1f6b3a;     /* approved, as text */
-  --warn: #e3b341;       /* missing data: the yellow warning, used only for it */
+  --warn: #e3b341;       /* missing data (and backups that stopped): the yellow warning, used only for them */
   --warn-ink: #7a5300;
   --warn-wash: #fff3cf;
   --danger: #b3261e;     /* deleting and errors */
@@ -201,6 +201,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .plain-list { padding-left: 1.2rem; }
 .plain-list li { margin: 0.2rem 0; }
 .warning { padding: 0.6rem 0.9rem; border-radius: 6px; background: var(--warn-wash); color: var(--warn-ink); }
+
+/* The backups (lesson 13), for the administrator: the yellow band when they stopped, a quiet line on Recordings */
+
+.backup-band { padding-top: 1.25rem; }
+.backup-band .warning { margin: 0; }
+.backup-line { margin: 1.5rem 0 0; color: var(--muted); font-size: 0.85rem; }
 
 /* Messages after an action: "saved", "deleted"; red for an error, yellow only for missing data */
 

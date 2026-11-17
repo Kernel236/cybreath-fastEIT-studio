@@ -239,6 +239,9 @@
       {% endpartialdef %}
     {% endif %}
   </section>
+  {% with last=last_backup %}{% if last %}
+    <p class="backup-line">Last backup: {{ last.started_at|date:"j M Y, H:i" }}, to {{ backup_place }}.</p>
+  {% endif %}{% endwith %}
 </div>
 <script type="module" src="{% static 'cybreath/recordings_table.js' %}"></script>
 {% endblock %}
