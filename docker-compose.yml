@@ -1,0 +1,82 @@
+# CyBreath - fastEIT Studio: the services of one installation. The settings come from the .env (see .env.example);
+# deploy/start.sh and deploy/stop.sh start and stop everything.
+#
+#   db      PostgreSQL 17, its files in CYBREATH_DATA/postgres
+#   app     the web server (gunicorn): the pages, the uploads
+#   worker  Process, one recording at a time, at most 4 GB of memory
+#   nginx   HTTPS on ports 443 (and 80, which sends to 443), the static files
+#
+# The recordings and the setup code live in CYBREATH_DATA/files (the app sees it as /data); the certificate in
+# CYBREATH_DATA/certs. Nothing is published on the network but ports 80 and 443 of nginx.
+name: cybreath
+
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: cybreath-app:local
+  # The user of this computer who owns the data folders (deploy/install.sh writes it), not root.
+  user: "${CYBREATH_UID:-1000}:${CYBREATH_GID:-1000}"
+  environment:
+    CYBREATH_DEBUG: "0"  # never on in an installation (the start of the container checks it too)
+    HOME: /tmp  # the user of the container has no home: gunicorn keeps its control socket here
+    CYBREATH_SECRET_KEY: ${CYBREATH_SECRET_KEY:?the .env has no CYBREATH_SECRET_KEY}
+    CYBREATH_HOSTS: ${CYBREATH_HOSTS:?the .env has no CYBREATH_HOSTS}
+    CYBREATH_MEDIA_ROOT: /data/media
+    POSTGRES_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-cybreath}
+    POSTGRES_USER: ${POSTGRES_USER:-cybreath}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?the .env has no POSTGRES_PASSWORD}
+  volumes:
+    - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files:/data
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cybreath}
+      POSTGRES_USER: ${POSTGRES_USER:-cybreath}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?the .env has no POSTGRES_PASSWORD}
+    volumes:
+      - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+
+  app:
+    <<: *app
+    command: ["web"]
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    mem_limit: 4g
+
+  nginx:
+    build:
+      context: .
+      target: nginx
+    image: cybreath-nginx:local
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/certs:/etc/nginx/certs:ro
+    depends_on:
+      - app
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}

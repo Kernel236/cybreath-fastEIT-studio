@@ -54,7 +54,7 @@ def test_the_deploy_reads_the_variables_of_the_env_file():
     assert s["ALLOWED_HOSTS"] == ["192.168.1.20", "cybreath.local"]
     assert s["CSRF_TRUSTED_ORIGINS"] == ["https://192.168.1.20", "https://cybreath.local"]
     assert s["MEDIA_ROOT"] == "/data/media" and s["SECURE"] is True
-    assert s["STATICFILES"] == "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"  # names with a hash
+    assert s["STATICFILES"] == "cybreath.storage.StaticFiles"  # names with a hash, also in the imports of modules
 
 
 def test_postgresql_when_the_env_file_names_its_server():

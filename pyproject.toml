@@ -16,6 +16,10 @@ dependencies = [
 ]
 
 [dependency-groups]
+# The web server of the deploy (the image installs it; development uses runserver).
+deploy = [
+    "gunicorn>=23",
+]
 dev = [
     "pytest>=8",
     "pytest-django>=4.9",

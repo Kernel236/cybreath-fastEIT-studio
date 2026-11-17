@@ -178,8 +178,7 @@ STORAGES = {
     # In the deploy every file name carries a hash of its content (app.3f2a1c.css): the browser keeps it for ever,
     # and a new version has a new name. Development as always: plain names (with no-cache, config/urls.py).
     "staticfiles": {
-        "BACKEND": "django.contrib.staticfiles.storage."
-        + ("StaticFilesStorage" if DEBUG else "ManifestStaticFilesStorage")
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage" if DEBUG else "cybreath.storage.StaticFiles"
     },
 }
 
