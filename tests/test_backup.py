@@ -24,20 +24,6 @@ from cybreath.models import BackupRun
 pytestmark = pytest.mark.django_db
 
 
-@pytest.fixture
-def backups(settings, tmp_path, monkeypatch):
-    """The folder of the backups with its mark (its disk is connected), and the stand-ins of pg_dump and age."""
-    folder = tmp_path / "backups"
-    folder.mkdir()
-    (folder / backup.MARK).touch()
-    settings.BACKUPS = "/run/media/riccardo/SSD/backups"  # where it is on the computer: only shown
-    settings.BACKUP_DIR = folder  # where the backup service sees it
-    settings.BACKUP_RECIPIENT = "age1padlock"
-    monkeypatch.setattr(backup, "dump_database", lambda path: path.write_bytes(b"the database"))
-    monkeypatch.setattr(backup, "encrypt_into", lambda path, recipient: ["sh", "-c", f'cat > "{path}"'])
-    return folder
-
-
 def archives(folder):
     """The daily archives of the database."""
     return sorted(path.name for path in (folder / "database").glob("cybreath-*.tar.age"))
@@ -93,6 +79,30 @@ def test_each_recording_is_copied_once(backups, member, file_recording, syntheti
     assert again.ok and again.files_added == 0 and copy.read_bytes() == b"the copy of the first backup"
     assert later.files_added == 1 and (backups / "files" / f"{second.file.name}.age").exists()
     assert all(run.ok and run.file in archives(backups) for run in (again, later))  # the database every time
+
+
+def test_the_first_backup_writes_its_padlock_in_the_mark(backups):
+    backup.run()
+
+    assert (backups / backup.MARK).read_text().strip() == "age1padlock"  # one folder, one key
+
+
+def test_the_folder_of_another_installation_is_never_written(backups):
+    (backups / backup.MARK).write_text("age1another\n")
+
+    run = backup.run()
+
+    assert not run.ok and "another installation" in run.message
+    assert archives(backups) == []
+
+
+def test_the_backup_being_made_is_not_in_its_own_database(backups, monkeypatch):
+    seen = []
+    monkeypatch.setattr(backup, "dump_database", lambda path: seen.append(BackupRun.objects.count()) or path.touch())
+
+    backup.run()
+
+    assert seen == [0] and BackupRun.objects.count() == 1  # saved once it is over
 
 
 def test_without_its_mark_the_folder_is_not_the_disk_of_the_backups(backups):

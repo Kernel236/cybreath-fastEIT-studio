@@ -1,0 +1,112 @@
+"""The restore (lesson 13): a backup put back into a NEW installation with the key that only its owner has; then the
+counts compared with the backup, and every recording compared with the one uploaded (its sha256).
+
+As in test_backup.py, age and pg_restore are stand-ins (conftest.py, the fixture backups): the "encryption" is a
+plain copy, and pg_restore only receives the dump. The real ones are tried in the container (Task 8 of piano_deploy).
+"""
+
+import io
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from cybreath import backup, restore
+from cybreath.models import Study
+
+pytestmark = pytest.mark.django_db
+
+KEY = "/restore/key.txt"
+
+
+@pytest.fixture
+def new_installation(backups, monkeypatch):
+    """The installation to restore into: its database is empty, and pg_restore (its stand-in) receives the dump.
+    The database of the tests stays as it is, so the counts after the "restore" are those of the backup."""
+    restored = []
+    monkeypatch.setattr(restore, "database_is_empty", lambda: True)
+    monkeypatch.setattr(restore, "restore_database", lambda dump: restored.append(dump.read_bytes()))
+    return restored
+
+
+def backed_up(member, file_recording, media_root):
+    """A recording uploaded and backed up, then its file gone (the new installation has none). Returns the recording,
+    its content, and the backup."""
+    recording = file_recording(member)
+    path = media_root / recording.file.name
+    content = path.read_bytes()
+    made = backup.run()
+    path.unlink()
+    return recording, content, made
+
+
+def test_a_restore_puts_back_the_database_and_every_recording(
+    backups, member, file_recording, media_root, new_installation
+):
+    recording, content, made = backed_up(member, file_recording, media_root)
+    out = io.StringIO()
+
+    call_command("restore", made.file, "--key", KEY, stdout=out)
+
+    assert new_installation == [b"the database"]  # pg_restore received the dump
+    assert (media_root / recording.file.name).read_bytes() == content
+    text = out.getvalue()
+    assert text.startswith("Restored the backup of ") and "1 user, 1 study" in text and "1 recording" in text
+    assert "Every recording is identical to the one uploaded." in text
+
+
+def test_the_summary_says_what_a_backup_holds_and_changes_nothing(backups, member, file_recording, media_root):
+    recording, _, made = backed_up(member, file_recording, media_root)
+    out = io.StringIO()
+
+    call_command("restore", made.file, "--key", KEY, "--summary", stdout=out)
+
+    text = out.getvalue()
+    assert text.startswith("The backup of ") and "1 user, 1 study, 0 patients, 1 recording" in text
+    assert "fastEIT" in text
+    assert not (media_root / recording.file.name).exists()  # nothing restored
+
+
+def test_a_key_that_does_not_open_the_backups(backups, monkeypatch):
+    made = backup.run()
+    no = ["sh", "-c", "echo 'age: error: no identity matched any of the recipients' >&2; exit 1"]
+    monkeypatch.setattr(restore, "decrypt_from", lambda path, key: no)
+
+    with pytest.raises(CommandError, match="This key does not open these backups"):
+        call_command("restore", made.file, "--key", KEY, "--summary")
+
+
+def test_a_recording_that_is_not_the_same_is_said(backups, member, file_recording, media_root, new_installation):
+    recording, _, made = backed_up(member, file_recording, media_root)
+    (backups / "files" / f"{recording.file.name}.age").write_bytes(b"something else")
+
+    with pytest.raises(CommandError, match="is not the same as the one uploaded"):
+        call_command("restore", made.file, "--key", KEY)
+
+
+def test_a_recording_missing_from_the_backups_is_said(backups, member, file_recording, media_root, new_installation):
+    recording, _, made = backed_up(member, file_recording, media_root)
+    (backups / "files" / f"{recording.file.name}.age").unlink()
+
+    with pytest.raises(CommandError, match="is missing from the backups"):
+        call_command("restore", made.file, "--key", KEY)
+
+
+def test_counts_that_differ_from_the_backup_are_said(backups, member, file_recording, media_root, new_installation):
+    _, _, made = backed_up(member, file_recording, media_root)
+    Study.objects.create(name="Not in the backup")
+
+    with pytest.raises(CommandError, match="studies: 1 in the backup, 2 now"):
+        call_command("restore", made.file, "--key", KEY)
+
+
+def test_an_installation_that_has_a_database_is_never_overwritten(backups):
+    made = backup.run()  # the database of the tests has its tables: like an installation already started
+
+    with pytest.raises(CommandError, match="already has a database"):
+        call_command("restore", made.file, "--key", KEY)
+
+
+def test_a_backup_that_is_not_there(backups):
+    with pytest.raises(CommandError, match="No backup cybreath-2020-01-01-000000.tar.age"):
+        call_command("restore", "cybreath-2020-01-01-000000.tar.age", "--key", KEY, "--summary")

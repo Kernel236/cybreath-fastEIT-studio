@@ -1,6 +1,6 @@
 """The backups of an installation (lesson 13), in the folder of the backups (an external disk):
 
-    .cybreath-backups                       the mark: install.sh writes it; without it the disk is not connected
+    .cybreath-backups                       the mark, with the padlock: without it the disk is not connected
     files/recordings/<uuid>.bin.age         each recording ONCE: they never change after the upload
     database/cybreath-<date>-<time>.tar.age the database every time (pg_dump + backup.json); the last 14 kept
 
@@ -9,7 +9,8 @@ Once a day (the backup service asks every hour: is one due?), and whenever deplo
   2. a dump of the database (pg_dump) and backup.json (versions, counts, the recordings it needs) in one tar, which
      goes straight through age: nothing unencrypted reaches the disk of the backups;
   3. the last 14 archives of the database kept (14 days to go back); the result recorded in BackupRun.
-Opening them needs the key that only its owner has (deploy/restore.sh).
+Opening them needs the key that only its owner has (cybreath/restore.py). One folder, one key: the mark holds the
+padlock, and an installation with another padlock never writes there.
 """
 
 import io
@@ -34,6 +35,7 @@ KEEP = 14
 DUE_AFTER = timedelta(hours=24)
 LATE_AFTER = timedelta(days=2)  # older than this, the app warns
 NOT_THERE = "The folder of the backups is not there: is its disk connected?"
+ANOTHER = "This folder holds the backups of another installation (another padlock): choose a new folder in the .env."
 
 
 class BackupError(Exception):
@@ -42,7 +44,7 @@ class BackupError(Exception):
 
 def run():
     """Make a backup now and record how it went. It never raises: a failure is a BackupRun with its message."""
-    record = BackupRun.objects.create()
+    record = BackupRun()  # saved when it is over: the backup being made is not inside its own database
     folder = Path(settings.BACKUP_DIR)
     partial = None
     try:
@@ -51,6 +53,7 @@ def run():
         recipient = settings.BACKUP_RECIPIENT
         if not recipient:
             raise BackupError("The .env has no CYBREATH_BACKUP_RECIPIENT: there is no padlock to close the backups.")
+        claim(folder, recipient)
         names, record.files_added = copy_new_files(folder / "files", recipient)
         name = f"cybreath-{timezone.localtime(record.started_at):%Y-%m-%d-%H%M%S}.tar.age"
         (folder / "database").mkdir(exist_ok=True)
@@ -75,6 +78,16 @@ def connected(folder):
         return (folder / MARK).is_file()
     except OSError:  # a disk pulled out while the app runs
         return False
+
+
+def claim(folder, recipient):
+    """The mark holds the padlock of the folder. An empty mark (an older installation) gets this one; another one
+    means the backups of another installation, which this one must never mix with its own."""
+    written = (folder / MARK).read_text().strip()
+    if not written:
+        (folder / MARK).write_text(f"{recipient}\n")
+    elif written != recipient:
+        raise BackupError(ANOTHER)
 
 
 def copy_new_files(files, recipient):
@@ -110,8 +123,9 @@ def write_database(path, recipient, names):
         try:
             try:
                 with tarfile.open(fileobj=age.stdin, mode="w|") as archive:
-                    archive.add(dump, arcname="database.dump")
+                    # backup.json first: the restore reads what an archive holds without opening the whole dump.
                     add_bytes(archive, "backup.json", json.dumps(summary(names), indent=2).encode())
+                    archive.add(dump, arcname="database.dump")
             except BrokenPipeError:
                 pass  # age stopped reading: what it says below is why
             _, error = age.communicate()
@@ -150,15 +164,20 @@ def media_files(root):
 def summary(names):
     """backup.json: when, which versions, how many of each thing, and the recordings this database needs from files/.
     After a restore the counts must be the same."""
-    counted = {"users": get_user_model(), "studies": Study, "patients": Patient, "recordings": Recording}
-    counted |= {"segments": Segment, "analyses": Analysis, "tables": ResultTable}
     return {
         "created": timezone.localtime().isoformat(timespec="seconds"),
         "app": settings.APP_VERSION,
         "fasteit": FASTEIT_VERSION,
-        "counts": {name: model.objects.count() for name, model in counted.items()},
+        "counts": counts(),
         "files": names,
     }
+
+
+def counts():
+    """How many of each thing the database holds (the restore compares them with backup.json)."""
+    counted = {"users": get_user_model(), "studies": Study, "patients": Patient, "recordings": Recording}
+    counted |= {"segments": Segment, "analyses": Analysis, "tables": ResultTable}
+    return {name: model.objects.count() for name, model in counted.items()}
 
 
 def add_bytes(archive, name, data):

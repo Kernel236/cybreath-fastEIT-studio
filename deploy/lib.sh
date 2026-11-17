@@ -77,25 +77,28 @@ ask() {
             2>/dev/null ;;
         *)
             printf '\n%s\n  1) %s\n  2) %s\nType 1 or 2 (Enter: 1): ' "$1" "$2" "$3"
-            read -r answer || true
+            read -r answer || return 1  # the input ended: as closing the window (the second)
             [ "${answer:-1}" = 1 ]  # Enter: the first, as the default button of the windows
             ;;
     esac
 }
 
-# A folder (folder) or a new file (file): its path; false when the window is closed.
+# A folder (folder), a new file (file) or a file that exists (existing): its path; false when the window is closed.
 choose_path() {
     local kind="$1" title="$2" default="$3" answer
     case "$UI:$kind" in
         mac:folder) answer="$(apple 'POSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))' "$title" "$default")" ;;
         mac:file) answer="$(apple 'POSIX path of (choose file name with prompt (item 1 of argv) default name (item 2 of argv) default location (POSIX file (item 3 of argv)))' "$title" "$(basename "$default")" "$(dirname "$default")")" ;;
+        mac:existing) answer="$(apple 'POSIX path of (choose file with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))' "$title" "$(dirname "$default")")" ;;
         kde:folder) answer="$(kdialog --title "$title" --getexistingdirectory "$default" 2>/dev/null)" ;;
         kde:file) answer="$(kdialog --title "$title" --getsavefilename "$default" 2>/dev/null)" ;;
+        kde:existing) answer="$(kdialog --title "$title" --getopenfilename "$default" 2>/dev/null)" ;;
         zenity:folder) answer="$(zenity --file-selection --directory --title "$title" --filename "$default/" 2>/dev/null)" ;;
         zenity:file) answer="$(zenity --file-selection --save --title "$title" --filename "$default" 2>/dev/null)" ;;
+        zenity:existing) answer="$(zenity --file-selection --title "$title" --filename "$default" 2>/dev/null)" ;;
         *)
             printf '\n%s\nPress Enter for %s, or type another path: ' "$title" "$default" >&2
-            read -r answer || true
+            read -r answer || return 1  # the input ended: as closing the window, never the default again and again
             answer="${answer:-$default}"
             ;;
     esac || return 1
@@ -104,6 +107,35 @@ choose_path() {
         "~/"*) answer="$HOME/${answer#"~/"}" ;;
     esac
     [ "$answer" = / ] || answer="${answer%/}"
+    [ -n "$answer" ] && printf '%s\n' "$answer"
+}
+
+# One of a list (the first is the default): the one chosen; false when the window is closed.
+choose_one() {
+    local title="$1" answer i
+    shift
+    case "$UI" in
+        mac)
+            answer="$(apple 'choose from list (items 2 thru -1 of argv) with prompt (item 1 of argv) default items {item 2 of argv}' "$title" "$@")" || return 1
+            [ "$answer" != false ] || return 1
+            ;;
+        kde) answer="$(kdialog --title CyBreath --combobox "$title" "$@" --default "$1" 2>/dev/null)" || return 1 ;;
+        zenity) answer="$(zenity --list --title CyBreath --text "$title" --column Backup --height 420 "$@" 2>/dev/null)" || return 1 ;;
+        *)
+            printf '\n%s\n' "$title" >&2
+            i=0
+            for answer in "$@"; do
+                i=$((i + 1))
+                printf '  %d) %s\n' "$i" "$answer" >&2
+            done
+            printf 'Type a number (Enter: 1): ' >&2
+            read -r i || return 1  # the input ended: as closing the window
+            i="${i:-1}"
+            case "$i" in "" | *[!0-9]* | 0) return 1 ;; esac
+            [ "$i" -le "$#" ] || return 1
+            eval "answer=\${$i}"  # i is a number from 1 to the number of items
+            ;;
+    esac
     [ -n "$answer" ] && printf '%s\n' "$answer"
 }
 

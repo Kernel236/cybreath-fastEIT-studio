@@ -12,7 +12,7 @@ backups_running || fail "The backups are not running: is their disk connected?
 Connect it, open CyBreath again, then try once more."
 
 echo "Backing up (the first time every recording is encrypted: with many it takes some minutes)..."
-if result="$(compose exec -T backup python manage.py backup 2>&1)"; then
+if result="$(compose exec -T backup python manage.py backup 2>&1 </dev/null)"; then
     say "$result"
 else
     fail "$result"
