@@ -264,6 +264,18 @@ current_hosts() {
     printf '%s' "${hosts}localhost,127.0.0.1"
 }
 
+# Where the other computers open CyBreath: its IP of the moment, or its name (name.local, which this computer announces
+# on the network: Bonjour on the Mac, Avahi on Linux). Nothing when only this computer opens it, or without a network.
+links_for_others() {
+    local ip name
+    shared || return 0
+    ip="$(local_ip)"
+    [ -n "$ip" ] || return 0
+    name="$(local_name)"
+    printf 'https://%s/' "$ip"
+    [ -z "$name" ] || printf ' or https://%s.local/' "$name"
+}
+
 # The certificate of nginx for these addresses (CYBREATH_DATA/certs), signed by the authority of this installation:
 # mkcert makes it in CYBREATH_DATA/ca the first time, then always uses the same one, so a browser that trusts it keeps
 # trusting it when the IP changes. nginx never sees the authority, only the certificate.

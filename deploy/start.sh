@@ -42,11 +42,9 @@ wait_until_up || fail "CyBreath does not answer at https://localhost/ after 3 mi
 What its services say: docker compose logs (in $REPO)."
 
 link="https://localhost/"
-others=""
-ip=""
-if shared; then ip="$(local_ip)"; fi
-[ -z "$ip" ] || others="
-From the other computers of this network: https://$ip/"
+others="$(links_for_others)"
+[ -z "$others" ] || others="
+From the other computers of this network: $others"
 certificate="The browser warns about the certificate, the first time on each computer: choose Advanced, then Proceed."
 code=""
 [ ! -f "$data/files/media/.setup_code" ] || code="$(setup_code)"

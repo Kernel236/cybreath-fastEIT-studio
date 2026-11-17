@@ -10,7 +10,12 @@ set -euo pipefail
 need_docker
 
 if is_running && [ "$(current_hosts)" = "$(env_get CYBREATH_HOSTS)" ]; then
-    if ask "CyBreath is running: https://localhost/ (on this computer). Stop it?" "Stop it" "Leave it running"; then
+    others="$(links_for_others)"
+    [ -z "$others" ] || others="
+From the other computers of this network: $others"
+    if ask "CyBreath is running: https://localhost/ (on this computer).$others
+
+Stop it?" "Stop it" "Leave it running"; then
         exec "$REPO/deploy/stop.sh"
     fi
     open_browser "https://localhost/"
