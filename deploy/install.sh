@@ -1,6 +1,7 @@
 #!/bin/bash
 # Install CyBreath on this computer, once (the launcher calls it while there is no .env):
-#   1. two questions: the folder of the backups, where to keep the key that opens them;
+#   1. three questions: who opens it (this computer alone, or the network too), the folder of the backups, where to
+#      keep the key that opens them;
 #   2. the images of the app and of nginx (Docker builds them here: some minutes the first time);
 #   3. the folders of the data, the secrets, the key of the backups, the .env;
 #   4. the first start (start.sh).
@@ -21,9 +22,23 @@ say "Welcome to CyBreath - fastEIT Studio. This installs it on this computer.
 The data (the database and the recordings) go in:
   $data
 
-You choose two things:
-  1. the folder of the backups, one a day, encrypted: better on another disk (an external SSD);
-  2. where to keep the key that opens the backups."
+You choose three things:
+  1. who opens it: only this computer, or also the other computers of the network;
+  2. the folder of the backups, one a day, encrypted: better on another disk (an external SSD);
+  3. where to keep the key that opens the backups."
+
+if ask "Who opens CyBreath?
+
+  Only this computer: you work on it alone (https://localhost/).
+  Also other computers: a demo, or a server for colleagues on the same network.
+
+You can change it later: CYBREATH_LISTEN, in the .env." "Only this computer" "Also other computers"; then
+    listen=127.0.0.1
+    who="only this computer"
+else
+    listen=0.0.0.0
+    who="this computer and the others of the network"
+fi
 
 while true; do
     backups="$(choose_path folder "CyBreath - the folder of the backups" "$HOME")" ||
@@ -56,6 +71,7 @@ ENV_FILE="$final_env.tmp"
 random() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null | head -c "$1" || true; }
 env_set CYBREATH_SECRET_KEY "$(random 60)"
 env_set POSTGRES_PASSWORD "$(random 40)"
+env_set CYBREATH_LISTEN "$listen"
 env_set CYBREATH_HOSTS "localhost,127.0.0.1"  # start.sh writes the addresses of the moment
 env_set CYBREATH_DATA "$data"
 env_set CYBREATH_BACKUPS "$backups"
@@ -91,6 +107,7 @@ ENV_FILE="$final_env"
 
 say "CyBreath is installed.
 
+  Who opens it: $who
   The data: $data
   The backups: $backups
   The key of the backups: $key

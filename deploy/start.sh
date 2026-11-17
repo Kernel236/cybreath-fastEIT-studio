@@ -43,7 +43,8 @@ What its services say: docker compose logs (in $REPO)."
 
 link="https://localhost/"
 others=""
-ip="$(local_ip)"
+ip=""
+if shared; then ip="$(local_ip)"; fi
 [ -z "$ip" ] || others="
 From the other computers of this network: https://$ip/"
 certificate="The browser warns about the certificate, the first time on each computer: choose Advanced, then Proceed."

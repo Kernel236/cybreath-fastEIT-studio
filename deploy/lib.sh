@@ -76,9 +76,9 @@ ask() {
         zenity) zenity --question --title CyBreath --no-markup --ok-label "$2" --cancel-label "$3" --text "$1" \
             2>/dev/null ;;
         *)
-            printf '\n%s\n  1) %s\n  2) %s\nType 1 or 2: ' "$1" "$2" "$3"
+            printf '\n%s\n  1) %s\n  2) %s\nType 1 or 2 (Enter: 1): ' "$1" "$2" "$3"
             read -r answer || true
-            [ "$answer" = 1 ]
+            [ "${answer:-1}" = 1 ]  # Enter: the first, as the default button of the windows
             ;;
     esac
 }
@@ -246,13 +246,21 @@ local_name() {
     case "$name" in "" | localhost | *[!a-z0-9-]*) ;; *) printf '%s' "$name" ;; esac
 }
 
-# The addresses CyBreath answers to (CYBREATH_HOSTS): the IP of the moment first, the name, this computer itself.
+# True when the other computers of the network open CyBreath too (CYBREATH_LISTEN is not 127.0.0.1).
+shared() {
+    case "$(env_get CYBREATH_LISTEN)" in "" | 127.0.0.1) return 1 ;; esac
+}
+
+# The addresses CyBreath answers to (CYBREATH_HOSTS): this computer itself; when shared, first the IP of the moment
+# and the name of this computer.
 current_hosts() {
     local ip name hosts=""
-    ip="$(local_ip)"
-    name="$(local_name)"
-    [ -z "$ip" ] || hosts="$ip,"
-    [ -z "$name" ] || hosts="$hosts$name,$name.local,"
+    if shared; then
+        ip="$(local_ip)"
+        name="$(local_name)"
+        [ -z "$ip" ] || hosts="$ip,"
+        [ -z "$name" ] || hosts="$hosts$name,$name.local,"
+    fi
     printf '%s' "${hosts}localhost,127.0.0.1"
 }
 
