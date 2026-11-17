@@ -409,15 +409,16 @@ class ResultTable(models.Model):
 
 
 class BackupRun(models.Model):
-    """One backup of the installation (lesson 13): when, which archive, how it went. The app warns when the last good
-    one is too old (backup.warning); the archives themselves are in the folder of the backups, never in the database.
-    """
+    """One backup of the installation (lesson 13): when, which archive of the database, how many new recordings, how
+    it went. The app warns when the last good one is too old (backup.warning). The backups themselves are in the folder
+    of the backups, never in the database."""
 
     started_at = models.DateTimeField(default=timezone.now)
     finished_at = models.DateTimeField(null=True, blank=True)
     ok = models.BooleanField(default=False)
-    file = models.CharField(max_length=100, blank=True)  # the name of the archive in the folder of the backups
-    size = models.BigIntegerField(null=True, blank=True)  # in bytes
+    file = models.CharField(max_length=100, blank=True)  # the archive of the database, in database/
+    size = models.BigIntegerField(null=True, blank=True)  # of that archive, in bytes
+    files_added = models.PositiveIntegerField(default=0)  # recordings copied for the first time, into files/
     message = models.TextField(blank=True)  # why it failed
 
     class Meta:

@@ -1,12 +1,15 @@
-"""The backups of an installation (lesson 13).
+"""The backups of an installation (lesson 13), in the folder of the backups (an external disk):
+
+    .cybreath-backups                       the mark: install.sh writes it; without it the disk is not connected
+    files/recordings/<uuid>.bin.age         each recording ONCE: they never change after the upload
+    database/cybreath-<date>-<time>.tar.age the database every time (pg_dump + backup.json); the last 14 kept
 
 Once a day (the backup service asks every hour: is one due?), and whenever deploy/backup.sh asks:
-  1. a dump of the database (pg_dump), in a temporary folder of the container;
-  2. one tar with the dump, the files of the app (the recordings) and backup.json (versions and counts);
-  3. the tar goes straight through age, closed with the padlock of the installation: on the disk of the backups only
-     the encrypted archive arrives, cybreath-<date>-<time>.tar.age;
-  4. the last 14 kept; the result recorded in BackupRun, which the app reads to warn when backups stop.
-Opening an archive needs the key that only its owner has (deploy/restore.sh).
+  1. the recordings not yet in files/, each encrypted with the padlock of the installation (an age public key);
+  2. a dump of the database (pg_dump) and backup.json (versions, counts, the recordings it needs) in one tar, which
+     goes straight through age: nothing unencrypted reaches the disk of the backups;
+  3. the last 14 archives of the database kept (14 days to go back); the result recorded in BackupRun.
+Opening them needs the key that only its owner has (deploy/restore.sh).
 """
 
 import io
@@ -26,7 +29,7 @@ from django.utils import timezone
 from .fasteit_bridge import FASTEIT_VERSION
 from .models import Analysis, BackupRun, Patient, Recording, ResultTable, Segment, Study
 
-MARK = ".cybreath-backups"  # install.sh writes it in the folder of the backups: without it, its disk is not connected
+MARK = ".cybreath-backups"
 KEEP = 14
 DUE_AFTER = timedelta(hours=24)
 LATE_AFTER = timedelta(days=2)  # older than this, the app warns
@@ -45,14 +48,17 @@ def run():
     try:
         if not connected(folder):
             raise BackupError(NOT_THERE)
-        if not settings.BACKUP_RECIPIENT:
+        recipient = settings.BACKUP_RECIPIENT
+        if not recipient:
             raise BackupError("The .env has no CYBREATH_BACKUP_RECIPIENT: there is no padlock to close the backups.")
+        names, record.files_added = copy_new_files(folder / "files", recipient)
         name = f"cybreath-{timezone.localtime(record.started_at):%Y-%m-%d-%H%M%S}.tar.age"
-        partial = folder / f"{name}.partial"  # the name of a finished archive only when it is whole
-        write_archive(partial, settings.BACKUP_RECIPIENT)
-        partial.rename(folder / name)
+        (folder / "database").mkdir(exist_ok=True)
+        partial = folder / "database" / f"{name}.partial"  # the real name only when the archive is whole
+        write_database(partial, recipient, names)
+        partial.rename(folder / "database" / name)
         partial = None
-        record.ok, record.file, record.size = True, name, (folder / name).stat().st_size
+        record.ok, record.file, record.size = True, name, (folder / "database" / name).stat().st_size
         remove_old(folder)
     except Exception as error:  # noqa: BLE001 - every failure is recorded and shown; none stops the next backups
         record.message = str(error) or type(error).__name__
@@ -71,8 +77,32 @@ def connected(folder):
         return False
 
 
-def write_archive(path, recipient):
-    """The tar of the backup, written straight into age: nothing unencrypted reaches the disk of the backups."""
+def copy_new_files(files, recipient):
+    """Encrypt into files/ the recordings that are not there yet. Returns the names of all of them, and how many new."""
+    root = Path(settings.MEDIA_ROOT)
+    names, added = [], 0
+    for source in media_files(root):
+        name = source.relative_to(root).as_posix()
+        names.append(name)
+        target = files / f"{name}.age"
+        if target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(f"{target.name}.partial")
+        try:
+            with open(source, "rb") as content:
+                done = subprocess.run(encrypt_into(partial, recipient), stdin=content, capture_output=True)
+            if done.returncode != 0:
+                raise BackupError(f"age could not encrypt {name} (exit {done.returncode}): {done.stderr.decode()}")
+            partial.rename(target)
+        finally:
+            partial.unlink(missing_ok=True)
+        added += 1
+    return names, added
+
+
+def write_database(path, recipient, names):
+    """The archive of the database (the dump and backup.json), written straight into age."""
     with tempfile.TemporaryDirectory() as tmp:
         dump = Path(tmp) / "database.dump"
         dump_database(dump)
@@ -81,10 +111,7 @@ def write_archive(path, recipient):
             try:
                 with tarfile.open(fileobj=age.stdin, mode="w|") as archive:
                     archive.add(dump, arcname="database.dump")
-                    add_bytes(archive, "backup.json", json.dumps(summary(), indent=2).encode())
-                    root = Path(settings.MEDIA_ROOT)
-                    for file in media_files(root):
-                        archive.add(file, arcname=f"media/{file.relative_to(root)}")
+                    add_bytes(archive, "backup.json", json.dumps(summary(names), indent=2).encode())
             except BrokenPipeError:
                 pass  # age stopped reading: what it says below is why
             _, error = age.communicate()
@@ -93,7 +120,7 @@ def write_archive(path, recipient):
                 age.kill()
                 age.wait()
         if age.returncode != 0:
-            raise BackupError(f"age could not encrypt the backup (exit {age.returncode}): {error.decode().strip()}")
+            raise BackupError(f"age could not encrypt the database (exit {age.returncode}): {error.decode().strip()}")
 
 
 def dump_database(path):
@@ -120,8 +147,9 @@ def media_files(root):
             yield file
 
 
-def summary():
-    """backup.json: when, which versions, how many of each thing. After a restore the counts must be the same."""
+def summary(names):
+    """backup.json: when, which versions, how many of each thing, and the recordings this database needs from files/.
+    After a restore the counts must be the same."""
     counted = {"users": get_user_model(), "studies": Study, "patients": Patient, "recordings": Recording}
     counted |= {"segments": Segment, "analyses": Analysis, "tables": ResultTable}
     return {
@@ -129,6 +157,7 @@ def summary():
         "app": settings.APP_VERSION,
         "fasteit": FASTEIT_VERSION,
         "counts": {name: model.objects.count() for name, model in counted.items()},
+        "files": names,
     }
 
 
@@ -139,10 +168,11 @@ def add_bytes(archive, name, data):
 
 
 def remove_old(folder):
-    """Keep the newest KEEP archives (their names sort by date). Only CyBreath's: other files on the disk stay."""
-    for old in sorted(folder.glob("cybreath-*.tar.age"))[:-KEEP]:
+    """Keep the newest KEEP archives of the database (their names sort by date); the recordings are never rotated.
+    Only CyBreath's archives: other files on the disk stay."""
+    for old in sorted((folder / "database").glob("cybreath-*.tar.age"))[:-KEEP]:
         old.unlink()
-    for stale in folder.glob("cybreath-*.partial"):  # a backup stopped halfway (a restart, the disk pulled out)
+    for stale in folder.rglob("*.partial"):  # a backup stopped halfway (a restart, the disk pulled out)
         if time.time() - stale.stat().st_mtime > DUE_AFTER.total_seconds():
             stale.unlink()
 

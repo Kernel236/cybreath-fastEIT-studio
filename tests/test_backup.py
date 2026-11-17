@@ -1,9 +1,11 @@
-"""The backups (lesson 13): the database and the files in one archive, encrypted with the padlock of the installation,
-in the folder of the backups (an external disk); one a day, the last 14 kept; the app warns when they stop.
+"""The backups (lesson 13), in the folder of the backups (an external disk), encrypted with the padlock of the
+installation: each recording once (they never change), the database every day (the last 14 kept); the app warns when
+they stop.
 
 pg_dump and age live in the image of the app, not on this computer: here the dump of the database is a stand-in file
 and the encryption a plain copy. What is tested is everything around them: what goes in the archive, the folder that
-is not there, the last 14, a failure that leaves nothing half written, when one is due, when the app warns. The real
+is not there, each recording once, the last 14, a failure that leaves nothing half written, when one is due, when
+the app warns. The real
 pg_dump and age are tried in the container (Task 8 of piano_deploy).
 """
 
@@ -36,14 +38,16 @@ def backups(settings, tmp_path, monkeypatch):
 
 
 def archives(folder):
-    return sorted(path.name for path in folder.glob("cybreath-*.tar.age"))
+    """The daily archives of the database."""
+    return sorted(path.name for path in (folder / "database").glob("cybreath-*.tar.age"))
 
 
 def old_backups(folder, n):
-    """n archives of earlier days, the oldest first."""
+    """n archives of the database of earlier days, the oldest first."""
+    (folder / "database").mkdir(exist_ok=True)
     names = [f"cybreath-2026-10-{day:02d}-020000.tar.age" for day in range(1, n + 1)]
     for name in names:
-        (folder / name).write_bytes(b"an old backup")
+        (folder / "database" / name).write_bytes(b"an old backup")
     return names
 
 
@@ -52,7 +56,7 @@ def ran(hours_ago, ok=True, message=""):
     return BackupRun.objects.create(started_at=started, finished_at=started, ok=ok, message=message)
 
 
-def test_a_backup_holds_the_database_the_files_and_a_summary(backups, member, file_recording, media_root):
+def test_a_backup_holds_the_database_the_recordings_and_a_summary(backups, member, file_recording, media_root):
     recording = file_recording(member)
     (media_root / "tmp").mkdir(exist_ok=True)
     (media_root / "tmp" / "upload-in-progress.part").write_bytes(b"half a file")  # never in a backup
@@ -60,16 +64,34 @@ def test_a_backup_holds_the_database_the_files_and_a_summary(backups, member, fi
 
     run = backup.run()
 
-    assert run.ok and run.finished_at and run.message == ""
-    assert archives(backups) == [run.file] and run.size == (backups / run.file).stat().st_size
-    with tarfile.open(backups / run.file) as archive:
-        names = archive.getnames()
+    assert run.ok and run.finished_at and run.message == "" and run.files_added == 1
+    database = backups / "database" / run.file
+    assert archives(backups) == [run.file] and run.size == database.stat().st_size
+    with tarfile.open(database) as archive:
+        assert sorted(archive.getnames()) == ["backup.json", "database.dump"]
         summary = json.load(archive.extractfile("backup.json"))
         assert archive.extractfile("database.dump").read() == b"the database"
-    assert f"media/{recording.file.name}" in names
-    assert not [name for name in names if "tmp/" in name or "setup_code" in name]
+    copy = backups / "files" / f"{recording.file.name}.age"
+    assert copy.read_bytes() == recording.file.read()  # "encrypted" by the stand-in: a plain copy
+    assert [path.name for path in (backups / "files").rglob("*") if path.is_file()] == [copy.name]
+    assert summary["files"] == [recording.file.name]  # what the restore must find in files/
     assert summary["counts"]["recordings"] == 1 and summary["counts"]["users"] == 1
     assert {"created", "app", "fasteit"} <= summary.keys()
+
+
+def test_each_recording_is_copied_once(backups, member, file_recording, synthetic_bin):
+    first = file_recording(member)
+    backup.run()
+    copy = backups / "files" / f"{first.file.name}.age"
+    copy.write_bytes(b"the copy of the first backup")  # if it were copied again, this would change
+
+    again = backup.run()
+    second = file_recording(member, source=synthetic_bin(name="other.bin", n_frames=600))  # another file
+    later = backup.run()
+
+    assert again.ok and again.files_added == 0 and copy.read_bytes() == b"the copy of the first backup"
+    assert later.files_added == 1 and (backups / "files" / f"{second.file.name}.age").exists()
+    assert all(run.ok and run.file in archives(backups) for run in (again, later))  # the database every time
 
 
 def test_without_its_mark_the_folder_is_not_the_disk_of_the_backups(backups):
@@ -81,27 +103,31 @@ def test_without_its_mark_the_folder_is_not_the_disk_of_the_backups(backups):
     assert archives(backups) == []
 
 
-def test_the_last_14_are_kept_and_nothing_else_is_touched(backups):
+def test_the_last_14_databases_are_kept_and_nothing_else_is_touched(backups, member, file_recording):
+    recording = file_recording(member)
     names = old_backups(backups, 15)
-    (backups / "notes.txt").write_text("a file of Riccardo on the same disk")
+    (backups / "database" / "notes.txt").write_text("a file of Riccardo")
 
     run = backup.run()
 
     kept = archives(backups)
     assert len(kept) == backup.KEEP == 14 and run.file in kept
     assert names[0] not in kept and names[1] not in kept  # the two oldest made room
-    assert (backups / "notes.txt").exists()
+    assert (backups / "database" / "notes.txt").exists()
+    assert (backups / "files" / f"{recording.file.name}.age").exists()  # the recordings are never rotated
 
 
-def test_a_failed_backup_leaves_nothing_half_written_and_keeps_the_old_ones(backups, monkeypatch):
+def test_a_failed_backup_leaves_nothing_half_written(backups, member, file_recording, monkeypatch):
+    file_recording(member)
     names = old_backups(backups, 15)
-    monkeypatch.setattr(backup, "encrypt_into", lambda path, recipient: ["sh", "-c", "cat > /dev/null; exit 1"])
+    monkeypatch.setattr(backup, "encrypt_into", lambda path, recipient: ["sh", "-c", f'cat > "{path}"; exit 1'])
 
     run = backup.run()
 
-    assert not run.ok and run.message
+    assert not run.ok and "could not encrypt" in run.message
     assert archives(backups) == names  # none deleted
-    assert not list(backups.glob("*.partial"))
+    left = [path.name for path in backups.rglob("*") if path.is_file() and path.parent.name != "database"]
+    assert left == [backup.MARK]  # no half-encrypted recording
 
 
 def test_one_is_due_a_day_after_the_last_good_one():
