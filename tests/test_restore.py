@@ -6,6 +6,8 @@ plain copy, and pg_restore only receives the dump. The real ones are tried in th
 """
 
 import io
+import json
+import tarfile
 
 import pytest
 from django.core.management import call_command
@@ -110,3 +112,22 @@ def test_an_installation_that_has_a_database_is_never_overwritten(backups):
 def test_a_backup_that_is_not_there(backups):
     with pytest.raises(CommandError, match="No backup cybreath-2020-01-01-000000.tar.age"):
         call_command("restore", "cybreath-2020-01-01-000000.tar.age", "--key", KEY, "--summary")
+
+
+def test_a_name_that_leads_out_of_the_data_is_never_written(backups, media_root, new_installation):
+    # backup.json comes from the disk of the backups: a name like ../x must never write outside the data.
+    (backups / "outside.bin.age").write_bytes(b"not a recording")  # files/../outside.bin.age
+    summary = {"created": "2026-11-18T00:00:00+01:00", "app": "0.1.0", "fasteit": "0.7.0a5"}
+    summary |= {"counts": backup.counts(), "files": ["../outside.bin"]}
+    (backups / "database").mkdir()
+    name = "cybreath-2026-11-18-000000.tar.age"
+    with tarfile.open(backups / "database" / name, "w") as archive:
+        for member, data in [("backup.json", json.dumps(summary).encode()), ("database.dump", b"the database")]:
+            info = tarfile.TarInfo(member)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+
+    with pytest.raises(CommandError, match="is not the name of a recording"):
+        call_command("restore", name, "--key", KEY)
+
+    assert not (media_root.parent / "outside.bin").exists()

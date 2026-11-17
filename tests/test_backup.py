@@ -81,14 +81,16 @@ def test_each_recording_is_copied_once(backups, member, file_recording, syntheti
     assert all(run.ok and run.file in archives(backups) for run in (again, later))  # the database every time
 
 
-def test_the_first_backup_writes_its_padlock_in_the_mark(backups):
+def test_the_first_backup_writes_the_fingerprint_of_its_padlock_in_the_mark(backups):
     backup.run()
 
-    assert (backups / backup.MARK).read_text().strip() == "age1padlock"  # one folder, one key
+    written = (backups / backup.MARK).read_text().strip()
+    assert written == backup.fingerprint("age1padlock")  # one folder, one key
+    assert "age1padlock" not in written  # the padlock itself never on the disk: nobody can forge a backup with it
 
 
 def test_the_folder_of_another_installation_is_never_written(backups):
-    (backups / backup.MARK).write_text("age1another\n")
+    (backups / backup.MARK).write_text(backup.fingerprint("age1another") + "\n")
 
     run = backup.run()
 

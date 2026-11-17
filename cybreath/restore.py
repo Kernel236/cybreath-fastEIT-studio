@@ -18,7 +18,7 @@ import subprocess
 import tarfile
 import tempfile
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from django.conf import settings
 from django.db import connection
@@ -120,6 +120,9 @@ def restore_files(names, key):
     root, files = Path(settings.MEDIA_ROOT), Path(settings.BACKUP_DIR) / "files"
     digests, problems = {}, []
     for name in names:
+        if not inside(name):
+            problems.append(f"{name} is not the name of a recording: nothing written.")
+            continue
         source = files / f"{name}.age"
         if not source.is_file():
             problems.append(f"{name} is missing from the backups.")
@@ -139,6 +142,13 @@ def restore_files(names, key):
             continue
         digests[name] = digest.hexdigest()
     return digests, problems
+
+
+def inside(name):
+    """A name of backup.json (it comes from the disk of the backups) leads only inside the data and inside files/:
+    a relative path, never ../ nor an absolute one."""
+    path = PurePosixPath(name)
+    return bool(path.parts) and not path.is_absolute() and ".." not in path.parts
 
 
 def check(summary, digests):

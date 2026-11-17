@@ -196,7 +196,7 @@ The backups are untouched. To try again: move the folder $data away, then open C
     fi
     rm -f "$errors"
 else
-    touch "$backups/$BACKUPS_MARK"  # without it the backups think their disk is not connected
+    touch "$backups/$BACKUPS_MARK"  # its disk is connected; the first backup writes in it its padlock (a fingerprint)
     echo "Making the key of the backups..."
     secret="$(docker run --rm --entrypoint age-keygen "$IMAGE" 2>/dev/null)"
     recipient="$(printf '%s\n' "$secret" | sed -n 's/^# public key: //p')"
@@ -209,7 +209,6 @@ else
             printf '%s\n' "$secret"
         } >"$key"
     )
-    printf '%s\n' "$recipient" >"$backups/$BACKUPS_MARK"  # the padlock of this folder: one folder, one key
     env_set CYBREATH_BACKUP_RECIPIENT "$recipient"  # the padlock: it closes the backups, it cannot open them
 fi
 

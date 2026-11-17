@@ -1,6 +1,7 @@
 """The backups of an installation (lesson 13), in the folder of the backups (an external disk):
 
-    .cybreath-backups                       the mark, with the padlock: without it the disk is not connected
+    .cybreath-backups                       the mark, with the fingerprint of the padlock: without it the disk
+                                            is not connected
     files/recordings/<uuid>.bin.age         each recording ONCE: they never change after the upload
     database/cybreath-<date>-<time>.tar.age the database every time (pg_dump + backup.json); the last 14 kept
 
@@ -10,9 +11,12 @@ Once a day (the backup service asks every hour: is one due?), and whenever deplo
      goes straight through age: nothing unencrypted reaches the disk of the backups;
   3. the last 14 archives of the database kept (14 days to go back); the result recorded in BackupRun.
 Opening them needs the key that only its owner has (cybreath/restore.py). One folder, one key: the mark holds the
-padlock, and an installation with another padlock never writes there.
+fingerprint of the padlock, and an installation with another padlock never writes there. Never the padlock itself:
+age does not write it in its files either, so whoever finds the disk cannot make a false backup that the key would
+open.
 """
 
+import hashlib
 import io
 import json
 import os
@@ -81,13 +85,18 @@ def connected(folder):
 
 
 def claim(folder, recipient):
-    """The mark holds the padlock of the folder. An empty mark (an older installation) gets this one; another one
-    means the backups of another installation, which this one must never mix with its own."""
+    """The mark holds the fingerprint of the padlock of the folder. An empty mark (a new folder) gets this one; another
+    one means the backups of another installation, which this one must never mix with its own."""
     written = (folder / MARK).read_text().strip()
     if not written:
-        (folder / MARK).write_text(f"{recipient}\n")
-    elif written != recipient:
+        (folder / MARK).write_text(f"{fingerprint(recipient)}\n")
+    elif written != fingerprint(recipient):
         raise BackupError(ANOTHER)
+
+
+def fingerprint(recipient):
+    """The sha256 of the padlock: it tells two padlocks apart, and nobody can encrypt with it."""
+    return "sha256:" + hashlib.sha256(recipient.encode()).hexdigest()
 
 
 def copy_new_files(files, recipient):
