@@ -1,0 +1,243 @@
+# The pieces shared by the scripts of an installation (cybreath.sh, install.sh, start.sh, stop.sh): the windows that
+# talk to the person, the .env, Docker, the address of this computer. Written for the bash of the Mac too (3.2).
+#
+# To try the scripts without touching the real installation (only for tests):
+#   CYBREATH_ENV=/somewhere/.env   another .env (and with it other data and backups)
+#   CYBREATH_DATA=/somewhere/data  the data folder of a new installation (install.sh; then it is in the .env)
+#   CYBREATH_UI=text               the questions in the terminal, no windows
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+ENV_FILE="${CYBREATH_ENV:-$REPO/.env}"
+IMAGE=cybreath-app:local
+
+# --- The windows -------------------------------------------------------------------------------------------------
+
+# mac (AppleScript), kde (kdialog), zenity (GNOME and the others), text (the terminal: no screen, or CYBREATH_UI).
+pick_ui() {
+    if [ -n "${CYBREATH_UI:-}" ]; then
+        echo "$CYBREATH_UI"
+    elif [ "$(uname -s)" = Darwin ]; then
+        echo mac
+    elif [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        echo text
+    elif command -v kdialog >/dev/null && [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]]; then
+        echo kde
+    elif command -v zenity >/dev/null; then
+        echo zenity
+    elif command -v kdialog >/dev/null; then
+        echo kde
+    else
+        echo text
+    fi
+}
+UI="$(pick_ui)"
+
+# AppleScript with the texts passed as arguments, never pasted into the script: a quote in a path cannot break it.
+apple() {
+    local script="$1"
+    shift
+    osascript -e 'on run argv' -e 'activate' -e "$script" -e 'end run' "$@"
+}
+
+# A message, with OK. Also written in the terminal, for the record.
+say() {
+    echo "$1"
+    case "$UI" in
+        mac) apple 'display dialog (item 1 of argv) buttons {"OK"} default button 1 with title "CyBreath"' "$1" \
+            >/dev/null || true ;;
+        kde) kdialog --title CyBreath --msgbox "$1" 2>/dev/null || true ;;
+        zenity) zenity --info --title CyBreath --no-markup --text "$1" 2>/dev/null || true ;;
+    esac
+}
+
+# An error: the message (in the terminal and in a window), then the end of the script.
+fail() {
+    FAILED=1
+    echo "CyBreath: $1" >&2
+    error_window "$1"
+    exit 1
+}
+
+error_window() {
+    case "$UI" in
+        mac) apple 'display dialog (item 1 of argv) buttons {"OK"} default button 1 with title "CyBreath" with icon stop' \
+            "$1" >/dev/null || true ;;
+        kde) kdialog --title CyBreath --error "$1" 2>/dev/null || true ;;
+        zenity) zenity --error --title CyBreath --no-markup --text "$1" 2>/dev/null || true ;;
+    esac
+}
+
+# A question with two answers: true for the first one. Closing the window answers the second one.
+ask() {
+    local answer
+    case "$UI" in
+        mac) [ "$(apple 'button returned of (display dialog (item 1 of argv) buttons {item 3 of argv, item 2 of argv} default button 2 with title "CyBreath")' "$1" "$2" "$3")" = "$2" ] ;;
+        kde) kdialog --title CyBreath --yes-label "$2" --no-label "$3" --yesno "$1" 2>/dev/null ;;
+        zenity) zenity --question --title CyBreath --no-markup --ok-label "$2" --cancel-label "$3" --text "$1" \
+            2>/dev/null ;;
+        *)
+            printf '\n%s\n  1) %s\n  2) %s\nType 1 or 2: ' "$1" "$2" "$3"
+            read -r answer || true
+            [ "$answer" = 1 ]
+            ;;
+    esac
+}
+
+# A folder (folder) or a new file (file): its path; false when the window is closed.
+choose_path() {
+    local kind="$1" title="$2" default="$3" answer
+    case "$UI:$kind" in
+        mac:folder) answer="$(apple 'POSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))' "$title" "$default")" ;;
+        mac:file) answer="$(apple 'POSIX path of (choose file name with prompt (item 1 of argv) default name (item 2 of argv) default location (POSIX file (item 3 of argv)))' "$title" "$(basename "$default")" "$(dirname "$default")")" ;;
+        kde:folder) answer="$(kdialog --title "$title" --getexistingdirectory "$default" 2>/dev/null)" ;;
+        kde:file) answer="$(kdialog --title "$title" --getsavefilename "$default" 2>/dev/null)" ;;
+        zenity:folder) answer="$(zenity --file-selection --directory --title "$title" --filename "$default/" 2>/dev/null)" ;;
+        zenity:file) answer="$(zenity --file-selection --save --title "$title" --filename "$default" 2>/dev/null)" ;;
+        *)
+            printf '\n%s\nPress Enter for %s, or type another path: ' "$title" "$default" >&2
+            read -r answer || true
+            answer="${answer:-$default}"
+            ;;
+    esac || return 1
+    case "$answer" in
+        "~") answer="$HOME" ;;
+        "~/"*) answer="$HOME/${answer#"~/"}" ;;
+    esac
+    [ "$answer" = / ] || answer="${answer%/}"
+    [ -n "$answer" ] && printf '%s\n' "$answer"
+}
+
+open_browser() {
+    case "$UI" in
+        text) ;;
+        mac) open "$1" ;;
+        *) setsid xdg-open "$1" >/dev/null 2>&1 & ;;  # setsid: the browser stays open when the terminal closes
+    esac
+}
+
+# A failure nobody foresaw (a command of Docker, a full disk): a window says so, and the terminal of the launcher
+# stays open with the messages until Enter.
+on_exit() {
+    local status=$?
+    [ "$status" != 0 ] || return 0
+    if [ -z "${FAILED:-}" ]; then
+        echo "CyBreath: something went wrong; the messages above say what." >&2
+        error_window "Something went wrong. The messages are in the terminal window: keep it open."
+    fi
+    if [ "$UI" != text ] && [ -t 0 ]; then
+        read -r -p "Press Enter to close this window. " _ || true
+    fi
+}
+trap on_exit EXIT
+
+# --- The .env ----------------------------------------------------------------------------------------------------
+
+# The value of a setting, without the quotes around it.
+env_get() {
+    local value=""
+    [ -f "$ENV_FILE" ] && value="$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1)"
+    case "$value" in \'*\') value="${value#\'}" && value="${value%\'}" ;; esac
+    printf '%s' "$value"
+}
+
+# Write a setting in place of its line (or at the end), between quotes when it has spaces. Only this user reads it.
+env_set() {
+    local value="$2"
+    case "$value" in *"'"* | *"
+"*) fail "A setting cannot contain a quote or a new line: $value" ;; esac
+    case "$value" in *[!A-Za-z0-9_./,:@+-]*) value="'$value'" ;; esac
+    (
+        umask 077
+        NAME="$1" VALUE="$value" awk '
+            index($0, ENVIRON["NAME"] "=") == 1 { print ENVIRON["NAME"] "=" ENVIRON["VALUE"]; found = 1; next }
+            { print }
+            END { if (!found) print ENVIRON["NAME"] "=" ENVIRON["VALUE"] }
+        ' "$ENV_FILE" >"$ENV_FILE.new"
+    )
+    mv "$ENV_FILE.new" "$ENV_FILE"
+}
+
+# --- Docker ------------------------------------------------------------------------------------------------------
+
+need_docker() {
+    command -v docker >/dev/null ||
+        fail "Docker is not installed on this computer. Install it (Docker Desktop on a Mac), then open CyBreath again."
+    docker info >/dev/null 2>&1 ||
+        fail "Docker is not running. Start it (Docker Desktop on a Mac; on Linux: sudo systemctl start docker), then open CyBreath again."
+    docker compose version >/dev/null 2>&1 ||
+        fail "Docker Compose is missing: install the Docker Compose plugin, then open CyBreath again."
+}
+
+# docker compose for this installation, from any folder.
+compose() {
+    docker compose --project-directory "$REPO" -f "$REPO/docker-compose.yml" --env-file "$ENV_FILE" "$@"
+}
+
+is_running() {
+    [ -n "$(compose ps --status running --quiet app 2>/dev/null)" ]
+}
+
+# --- The address of this computer --------------------------------------------------------------------------------
+
+# Its IP in the network of the moment; nothing without a network.
+local_ip() {
+    local iface=""
+    if [ "$(uname -s)" = Darwin ]; then
+        iface="$(route -n get default 2>/dev/null | awk '/interface:/ { print $2 }')" || true
+        [ -z "$iface" ] || ipconfig getifaddr "$iface" 2>/dev/null || true
+    else
+        { ip route get 1.1.1.1 2>/dev/null || true; } | sed -n 's/.* src \([0-9.]*\).*/\1/p'
+    fi
+}
+
+# Its name, as the other computers may call it (name and name.local); nothing when it is not a plain name.
+local_name() {
+    local name
+    if [ "$(uname -s)" = Darwin ]; then
+        name="$(scutil --get LocalHostName 2>/dev/null)" || name=""
+    else
+        name="$(uname -n)"
+        name="${name%%.*}"
+    fi
+    name="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+    case "$name" in "" | localhost | *[!a-z0-9-]*) ;; *) printf '%s' "$name" ;; esac
+}
+
+# The addresses CyBreath answers to (CYBREATH_HOSTS): the IP of the moment first, the name, this computer itself.
+current_hosts() {
+    local ip name hosts=""
+    ip="$(local_ip)"
+    name="$(local_name)"
+    [ -z "$ip" ] || hosts="$ip,"
+    [ -z "$name" ] || hosts="$hosts$name,$name.local,"
+    printf '%s' "${hosts}localhost,127.0.0.1"
+}
+
+# The certificate of nginx for these addresses (CYBREATH_DATA/certs), signed by the authority of this installation:
+# mkcert makes it in CYBREATH_DATA/ca the first time, then always uses the same one, so a browser that trusts it keeps
+# trusting it when the IP changes. nginx never sees the authority, only the certificate.
+make_certificate() {
+    local data="$1" hosts="$2" list
+    IFS=, read -r -a list <<<"$hosts"
+    mkdir -p "$data/ca" "$data/certs"
+    docker run --rm --user "$(id -u):$(id -g)" -e CAROOT=/ca -v "$data/ca:/ca" -v "$data/certs:/certs" \
+        --entrypoint mkcert "$IMAGE" -cert-file /certs/cert.pem -key-file /certs/key.pem "${list[@]}"
+}
+
+# Until nginx and gunicorn answer: the first start creates the database, up to a minute or two.
+wait_until_up() {
+    local i
+    for i in $(seq 1 90); do
+        if curl -skf -o /dev/null --max-time 5 https://localhost/; then
+            return 0
+        fi
+        sleep 2
+    done
+    return 1
+}
+
+# The setup code of a new installation, the last one printed in the log of the web server.
+setup_code() {
+    compose logs --no-log-prefix app 2>/dev/null |
+        sed -n 's/^ *\([A-Z0-9]\{4\}-[A-Z0-9]\{4\}-[A-Z0-9]\{4\}\) *$/\1/p' | tail -n 1
+}

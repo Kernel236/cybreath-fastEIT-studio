@@ -7,7 +7,8 @@
 #   nginx   HTTPS on ports 443 (and 80, which sends to 443), the static files
 #
 # The recordings and the setup code live in CYBREATH_DATA/files (the app sees it as /data); the certificate in
-# CYBREATH_DATA/certs. Nothing is published on the network but ports 80 and 443 of nginx.
+# CYBREATH_DATA/certs (its authority in CYBREATH_DATA/ca, which no container sees). Nothing is published on the
+# network but ports 80 and 443 of nginx.
 name: cybreath
 
 x-app: &app

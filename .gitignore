@@ -13,6 +13,11 @@ db.sqlite3-journal
 /media/
 /staticfiles/
 .env
+.env.tmp
+
+# An installation (deploy/install.sh): its data and backups, when kept next to the app. Never in git.
+/data/
+/backups/
 
 # Claude Code files (context, notes, settings): local only, never in git
 .claude/

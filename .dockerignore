@@ -1,5 +1,9 @@
 # Never in an image: the data, the secrets, the local environment, the notes.
 .env
+.env.tmp
+# The data and backups of an installation, when kept next to the app: never in an image.
+data
+backups
 .git
 .venv
 .claude
