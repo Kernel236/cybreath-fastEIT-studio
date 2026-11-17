@@ -193,6 +193,12 @@ MEDIA_ROOT = Path(os.environ.get("CYBREATH_MEDIA_ROOT", BASE_DIR / "media"))
 # A large upload is written to a temporary file while it arrives: on disk, not in /tmp (in RAM on this laptop).
 FILE_UPLOAD_TEMP_DIR = MEDIA_ROOT / "tmp"
 
+# The backups of an installation (lesson 13; none in development): where they go on the computer (only shown in the
+# app), the same folder as the backup service sees it, and the padlock that closes them (an age public key).
+BACKUPS = os.environ.get("CYBREATH_BACKUPS", "")
+BACKUP_DIR = Path(os.environ.get("CYBREATH_BACKUP_DIR", "/backups"))
+BACKUP_RECIPIENT = os.environ.get("CYBREATH_BACKUP_RECIPIENT", "")
+
 
 # Login
 # https://docs.djangoproject.com/en/6.1/topics/auth/default/#module-django.contrib.auth.views

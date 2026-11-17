@@ -406,3 +406,22 @@ class ResultTable(models.Model):
 
     def __str__(self):
         return f"{self.phase} {self.name}".strip()
+
+
+class BackupRun(models.Model):
+    """One backup of the installation (lesson 13): when, which archive, how it went. The app warns when the last good
+    one is too old (backup.warning); the archives themselves are in the folder of the backups, never in the database.
+    """
+
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    ok = models.BooleanField(default=False)
+    file = models.CharField(max_length=100, blank=True)  # the name of the archive in the folder of the backups
+    size = models.BigIntegerField(null=True, blank=True)  # in bytes
+    message = models.TextField(blank=True)  # why it failed
+
+    class Meta:
+        ordering = ["-started_at"]  # the last one first
+
+    def __str__(self):
+        return self.file or f"Failed backup of {self.started_at:%Y-%m-%d %H:%M}"
