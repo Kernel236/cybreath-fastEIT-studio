@@ -87,20 +87,7 @@ env_set CYBREATH_BACKUP_RECIPIENT "$recipient"  # the padlock: it closes the bac
 mv "$ENV_FILE" "$final_env"
 ENV_FILE="$final_env"
 
-# On Linux, CyBreath in the menu of the applications (on the Mac: CyBreath.command, which can go in the Dock).
-if [ "$(uname -s)" = Linux ] && [ "$ENV_FILE" = "$REPO/.env" ]; then
-    mkdir -p "$HOME/.local/share/applications"
-    cat >"$HOME/.local/share/applications/cybreath.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=CyBreath
-Comment=Start or stop CyBreath - fastEIT Studio
-Exec="$REPO/deploy/cybreath.sh"
-Icon=$REPO/cybreath/static/cybreath/logo.svg
-Terminal=true
-Categories=Science;
-EOF
-fi
+[ "$ENV_FILE" != "$REPO/.env" ] || add_to_applications  # not for an installation only to try the scripts
 
 say "CyBreath is installed.
 
@@ -110,6 +97,6 @@ say "CyBreath is installed.
 
 Keep a copy of the key elsewhere (a USB stick, a password manager): without it the backups cannot be opened.
 
-The settings are in $ENV_FILE. Next time, open CyBreath from the menu of the applications (or CyBreath.command, in the folder of the app). Now it starts."
+The settings are in $ENV_FILE. Next time, open CyBreath among your applications (or CyBreath.command, in the folder of the app). Now it starts."
 
 exec "$REPO/deploy/start.sh"

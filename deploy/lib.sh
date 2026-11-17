@@ -130,6 +130,49 @@ on_exit() {
 }
 trap on_exit EXIT
 
+# CyBreath among the applications of this computer, with its icon; both open the launcher in a terminal.
+#   Linux: an entry of the menu (~/.local/share/applications/cybreath.desktop).
+#   Mac: a small app (~/Applications/CyBreath.app, it can go in the Dock) that opens CyBreath.command in the Terminal.
+# The icon of the Mac (deploy/CyBreath.icns) is logo.svg on a white tile, at the sizes Finder and the Dock use.
+add_to_applications() {
+    local app="$HOME/Applications/CyBreath.app/Contents"
+    case "$(uname -s)" in
+        Linux)
+            mkdir -p "$HOME/.local/share/applications"
+            cat >"$HOME/.local/share/applications/cybreath.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=CyBreath
+Comment=Start or stop CyBreath - fastEIT Studio
+Exec="$REPO/deploy/cybreath.sh"
+Icon=$REPO/cybreath/static/cybreath/logo.svg
+Terminal=true
+Categories=Science;
+EOF
+            ;;
+        Darwin)
+            mkdir -p "$app/MacOS" "$app/Resources"
+            cp "$REPO/deploy/CyBreath.icns" "$app/Resources/CyBreath.icns"
+            printf '#!/bin/bash\nexec open -a Terminal %q\n' "$REPO/CyBreath.command" >"$app/MacOS/CyBreath"
+            chmod +x "$app/MacOS/CyBreath"
+            cat >"$app/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key><string>CyBreath</string>
+    <key>CFBundleIdentifier</key><string>local.cybreath.launcher</string>
+    <key>CFBundleExecutable</key><string>CyBreath</string>
+    <key>CFBundleIconFile</key><string>CyBreath</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+</dict>
+</plist>
+EOF
+            ;;
+    esac
+}
+
 # --- The .env ----------------------------------------------------------------------------------------------------
 
 # The value of a setting, without the quotes around it.
