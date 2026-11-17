@@ -37,7 +37,10 @@ def flag(name, default):
 
 # Off in the deploy: an error shows a plain page, never the code or the settings. The checklist of the deploy:
 # https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
-DEBUG = flag("CYBREATH_DEBUG", default=True)
+# Any sign of a deploy in the environment (its addresses, its key, its database) turns it off unless CYBREATH_DEBUG
+# says otherwise: a deploy that forgot the variable never shows the debug pages or uses the key of development.
+DEPLOY = any(os.environ.get(name) for name in ("CYBREATH_HOSTS", "CYBREATH_SECRET_KEY", "POSTGRES_HOST"))
+DEBUG = flag("CYBREATH_DEBUG", default=not DEPLOY)
 
 # The key that signs sessions and forms: the one of development only while DEBUG is on.
 SECRET_KEY = os.environ.get("CYBREATH_SECRET_KEY") or (

@@ -82,3 +82,12 @@ def test_check_deploy_finds_nothing_to_fix(tmp_path):
     )
 
     assert result.returncode == 0, result.stderr
+
+
+def test_any_sign_of_a_deploy_turns_debug_off_without_its_variable():
+    # A .env of the deploy without CYBREATH_DEBUG: never the debug pages, never the key of development.
+    for sign in ({"CYBREATH_HOSTS": "192.168.1.20"}, {"POSTGRES_HOST": "db"}):
+        result = run("import config.settings", sign)
+        assert result.returncode != 0 and "CYBREATH_SECRET_KEY is missing" in result.stderr, sign
+    without_debug = {k: v for k, v in DEPLOY.items() if k != "CYBREATH_DEBUG"}
+    assert settings_with(without_debug)["DEBUG"] is False
