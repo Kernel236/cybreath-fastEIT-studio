@@ -9,6 +9,7 @@ the app warns. The real
 pg_dump and age are tried in the container (Task 8 of piano_deploy).
 """
 
+import io
 import json
 import tarfile
 from datetime import timedelta
@@ -145,8 +146,11 @@ def test_the_command_makes_one_now_or_only_when_due(backups):
     call_command("backup", "--if-due")  # the second: the first one is an hour old at most
     assert BackupRun.objects.count() == 1
 
-    call_command("backup")  # by hand: always
+    out = io.StringIO()
+    call_command("backup", stdout=out)  # by hand: always
     assert BackupRun.objects.filter(ok=True).count() == 2
+    message = "Backup done: the database (10 KB) and no new recordings, in /run/media/riccardo/SSD/backups."
+    assert out.getvalue().strip() == message  # 10 KB: tar writes in blocks of 10 KB
 
 
 def test_in_development_there_is_no_warning(settings):

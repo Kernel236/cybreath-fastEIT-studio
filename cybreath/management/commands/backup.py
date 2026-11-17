@@ -20,4 +20,15 @@ class Command(BaseCommand):
         run = backup.run()
         if not run.ok:
             raise CommandError(f"No backup: {run.message}")
-        self.stdout.write(f"Backup {run.file} ({run.size / 1e6:.0f} MB) in {settings.BACKUPS or settings.BACKUP_DIR}")
+        new = {0: "no new recordings", 1: "1 new recording"}.get(run.files_added, f"{run.files_added} new recordings")
+        where = settings.BACKUPS or settings.BACKUP_DIR
+        self.stdout.write(f"Backup done: the database ({readable(run.size)}) and {new}, in {where}.")
+
+
+def readable(size):
+    """A size as a person reads it: 54 KB, 3 MB, 2 GB."""
+    for unit in ("bytes", "KB", "MB"):
+        if size < 1000:
+            return f"{size:.0f} {unit}"
+        size /= 1000
+    return f"{size:.1f} GB"

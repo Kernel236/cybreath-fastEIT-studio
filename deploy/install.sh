@@ -45,6 +45,9 @@ while true; do
         fail "Installation cancelled: nothing was changed."
     problem=""
     case "$backups/" in "$data/"*) problem="The backups inside the data folder would be lost with it." ;; esac
+    # An empty folder made for them (or one with backups of CyBreath already): the backups add folders of their own.
+    [ -z "$(ls -A "$backups" 2>/dev/null)" ] || [ -f "$backups/$BACKUPS_MARK" ] ||
+        problem="This folder is not empty: create a new folder for the backups (for example CyBreath backups)."
     [ -d "$backups" ] && [ -w "$backups" ] || problem="This folder does not exist or cannot be written: $backups"
     [ -n "$problem" ] || break
     say "$problem Choose another folder."
@@ -85,6 +88,7 @@ compose build
 # Only this user opens the data folder: it will hold the recordings of patients.
 (umask 077 && mkdir -p "$data/files" "$data/postgres" "$data/certs" "$data/ca")
 touch "$data/files/.cybreath"
+touch "$backups/$BACKUPS_MARK"  # without it the backups think their disk is not connected
 
 echo "Making the key of the backups..."
 secret="$(docker run --rm --entrypoint age-keygen "$IMAGE" 2>/dev/null)"

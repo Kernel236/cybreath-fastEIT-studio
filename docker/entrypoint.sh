@@ -2,6 +2,7 @@
 # The start of a container of the app: the checks, then its job.
 #   web     the migrations, the setup code of a new installation, gunicorn
 #   worker  the worker of Process, once the migrations are there
+#   backup  every hour: is a backup due? (a day after the last good one: a laptop off at night still gets it)
 #   other   any command (for example: python manage.py shell)
 set -eu
 
@@ -18,10 +19,17 @@ if [ ! -f /data/.cybreath ]; then
     echo "Is its disk connected? Check CYBREATH_DATA in the .env." >&2
     exit 1
 fi
-mkdir -p /data/media
+
+wait_for_migrations() {
+    until python manage.py migrate --check >/dev/null 2>&1; do
+        echo "Waiting for the migrations of the web container..."
+        sleep 3
+    done
+}
 
 case "${1:-web}" in
     web)
+        mkdir -p /data/media
         python manage.py migrate --noinput
         python manage.py first_run
         # --preload: Django and fastEIT loaded once, before the 3 processes: no slow first page for each of them.
@@ -29,11 +37,17 @@ case "${1:-web}" in
             --access-logfile -
         ;;
     worker)
-        until python manage.py migrate --check >/dev/null 2>&1; do
-            echo "Waiting for the migrations of the web container..."
-            sleep 3
-        done
+        wait_for_migrations
         exec python manage.py db_worker --no-reload
+        ;;
+    backup)
+        wait_for_migrations
+        trap 'exit 0' TERM INT  # docker compose down: stop at once, not after the hour of sleep
+        while true; do
+            python manage.py backup --if-due || true  # a failure is in BackupRun, and the app shows it
+            sleep 3600 &
+            wait $!
+        done
         ;;
     *)
         exec "$@"

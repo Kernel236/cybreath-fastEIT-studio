@@ -16,9 +16,14 @@ data="$(env_get CYBREATH_DATA)"
   $data
 Is its disk connected? If the folder moved, write its new place in CYBREATH_DATA, in $ENV_FILE."
 backups="$(env_get CYBREATH_BACKUPS)"
-[ -d "$backups" ] || say "The folder of the backups is not there:
+without_backups=""
+if ! backups_ready; then
+    # Docker would put an empty folder in place of the disk: CyBreath starts without the backups, and the app warns.
+    without_backups="--scale backup=0"
+    say "The folder of the backups is not there:
   $backups
-Is its disk connected? CyBreath starts anyway; the backups wait for the folder."
+Is its disk connected? CyBreath starts anyway, without backups. Connect the disk, then open CyBreath again."
+fi
 
 # After an update of the app (git pull) its images are built again here; without internet, the ones already built.
 echo "Building what changed..."
@@ -34,7 +39,8 @@ if [ "$hosts" != "$(env_get CYBREATH_HOSTS)" ] || [ ! -f "$data/certs/cert.pem" 
 fi
 
 echo "Starting CyBreath..."
-compose up -d --remove-orphans
+# shellcheck disable=SC2086 # without_backups is empty or two words
+compose up -d --remove-orphans $without_backups
 [ -z "$new_certificate" ] || compose restart nginx  # a running nginx reads the new certificate only when restarted
 
 echo "Waiting for CyBreath to answer..."

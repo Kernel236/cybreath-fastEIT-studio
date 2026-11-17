@@ -226,6 +226,19 @@ is_running() {
     [ -n "$(compose ps --status running --quiet app 2>/dev/null)" ]
 }
 
+# --- The backups (cybreath/backup.py) ----------------------------------------------------------------------------
+
+BACKUPS_MARK=.cybreath-backups  # in the folder of the backups: its disk is connected
+
+# The folder of the backups is there, with its mark (an external disk not connected: no).
+backups_ready() {
+    [ -f "$(env_get CYBREATH_BACKUPS)/$BACKUPS_MARK" ]
+}
+
+backups_running() {
+    [ -n "$(compose ps --status running --quiet backup 2>/dev/null)" ]
+}
+
 # --- The address of this computer --------------------------------------------------------------------------------
 
 # Its IP in the network of the moment; nothing without a network.
