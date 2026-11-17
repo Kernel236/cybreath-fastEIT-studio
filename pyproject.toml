@@ -28,6 +28,9 @@ dev = [
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "config.settings"
+# Only tests/: the data of an installation next to the app (data/, its database folder owned by PostgreSQL) is not
+# for pytest to look into.
+testpaths = ["tests"]
 # /tmp is in RAM on this laptop and the breathing files of the Process tests weigh 16 MB each: keep the temporary
 # folders of the failed tests only, and of the last run only.
 tmp_path_retention_policy = "failed"
