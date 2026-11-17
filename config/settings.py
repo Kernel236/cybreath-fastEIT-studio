@@ -10,8 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 import tomllib
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -20,17 +23,37 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 with open(BASE_DIR / "pyproject.toml", "rb") as pyproject:
     APP_VERSION = tomllib.load(pyproject)["project"]["version"]
 
+# ---------------------------------------------------------------------------------------------------------------
+# Development or deploy (lessons 12 and 13). Without a .env file nothing changes: development as always (run.sh,
+# SQLite, media/). The deploy (docker-compose.yml) gives the variables of the .env file: every CYBREATH_* and
+# POSTGRES_* below. To change a setting of an installation, change its .env and restart; never this file.
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-2kjmh31e&z-&acq^elckvhrn0*a-iqzqf6yu(j+g(kv&=f35d^"
+def flag(name, default):
+    """A yes / no variable: 1, true, yes, on mean yes."""
+    value = os.environ.get(name)
+    return default if value is None else value.strip().lower() in ("1", "true", "yes", "on")
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
-ALLOWED_HOSTS = []
+# Off in the deploy: an error shows a plain page, never the code or the settings. The checklist of the deploy:
+# https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+DEBUG = flag("CYBREATH_DEBUG", default=True)
+
+# The key that signs sessions and forms: the one of development only while DEBUG is on.
+SECRET_KEY = os.environ.get("CYBREATH_SECRET_KEY") or (
+    "django-insecure-2kjmh31e&z-&acq^elckvhrn0*a-iqzqf6yu(j+g(kv&=f35d^" if DEBUG else ""
+)
+if not SECRET_KEY:
+    raise ImproperlyConfigured("CYBREATH_SECRET_KEY is missing in the .env file (deploy/install.sh writes one).")
+
+# The addresses of the server (its IP, its name), comma separated: the only ones Django answers to, and the origins
+# of the forms it accepts (always in HTTPS in the deploy). In development, empty: localhost only.
+ALLOWED_HOSTS = [host.strip() for host in os.environ.get("CYBREATH_HOSTS", "").split(",") if host.strip()]
+if not DEBUG and not ALLOWED_HOSTS:
+    raise ImproperlyConfigured(
+        "CYBREATH_HOSTS is missing in the .env file: the address of the server (deploy/start.sh)."
+    )
+CSRF_TRUSTED_ORIGINS = [f"https://{host}" for host in ALLOWED_HOSTS]
 
 
 # Application definition
@@ -82,12 +105,26 @@ WSGI_APPLICATION = "config.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+# PostgreSQL when the .env names its server (the deploy: the container "db"); SQLite in development.
+if os.environ.get("POSTGRES_HOST"):
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "HOST": os.environ["POSTGRES_HOST"],
+            "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+            "NAME": os.environ.get("POSTGRES_DB", "cybreath"),
+            "USER": os.environ.get("POSTGRES_USER", "cybreath"),
+            "PASSWORD": os.environ.get("POSTGRES_PASSWORD", ""),
+            "CONN_MAX_AGE": 60,  # a connection kept a minute, not opened again for every request
+        }
     }
-}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 
 # Password validation
@@ -131,14 +168,26 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = "static/"
+# Where collectstatic copies the static files for nginx (the deploy); development serves them from the apps.
+STATIC_ROOT = Path(os.environ.get("CYBREATH_STATIC_ROOT", BASE_DIR / "staticfiles"))
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # In the deploy every file name carries a hash of its content (app.3f2a1c.css): the browser keeps it for ever,
+    # and a new version has a new name. Development as always: plain names (with no-cache, config/urls.py).
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage."
+        + ("StaticFilesStorage" if DEBUG else "ManifestStaticFilesStorage")
+    },
+}
 
 
 # Uploaded recordings
 # https://docs.djangoproject.com/en/6.1/topics/files/
 
 # The recordings are saved here with a generated name. Never in git (/media/ is in .gitignore), and never served by
-# a URL: only the views of the app read them, after checking who is asking.
-MEDIA_ROOT = BASE_DIR / "media"
+# a URL: only the views of the app read them, after checking who is asking. media/ in development; in the deploy the
+# folder of the .env (CYBREATH_MEDIA_ROOT, inside the container).
+MEDIA_ROOT = Path(os.environ.get("CYBREATH_MEDIA_ROOT", BASE_DIR / "media"))
 # A large upload is written to a temporary file while it arrives: on disk, not in /tmp (in RAM on this laptop).
 FILE_UPLOAD_TEMP_DIR = MEDIA_ROOT / "tmp"
 
@@ -159,3 +208,23 @@ MAILERS = {
         "BACKEND": "django.core.mail.backends.console.EmailBackend",
     },
 }
+
+
+# The deploy only: behind nginx, which speaks HTTPS with the browsers and HTTP with the app.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#secure-proxy-ssl-header
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # nginx says the request came in HTTPS
+    SECURE_SSL_REDIRECT = True  # an HTTP request is sent to HTTPS
+    SESSION_COOKIE_SECURE = True  # the login cookie only over HTTPS
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365  # the browser remembers for a year: this server only in HTTPS
+    # A server of a local network, by its IP or name: no subdomains, not in the preload list of the browsers. And the
+    # app sends no email (passwords are reset by the administrator): the backend of the console is enough.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021", "mail.E001"]
+    # Errors and warnings in the log of the container (docker compose logs app), not by email.
+    LOGGING = {
+        "version": 1,
+        "disable_existing_loggers": False,
+        "handlers": {"console": {"class": "logging.StreamHandler"}},
+        "root": {"handlers": ["console"], "level": "WARNING"},
+    }

@@ -1,0 +1,84 @@
+"""The settings of the two environments (lesson 12): development without a .env, as always; the deploy from the
+variables of the .env (CYBREATH_*, POSTGRES_*). Each case runs in its own Python, with only those variables."""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEPLOY = {
+    "CYBREATH_DEBUG": "0",
+    "CYBREATH_SECRET_KEY": "a-long-random-key-for-the-tests-only-0123456789-abcdefghijklmnop",
+    "CYBREATH_HOSTS": "192.168.1.20, cybreath.local",
+    "CYBREATH_MEDIA_ROOT": "/data/media",
+}
+
+
+def run(code, variables):
+    """Run Python in the project with only these variables of ours (the others of the system stay)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CYBREATH_", "POSTGRES_", "DJANGO_"))}
+    return subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env | variables, capture_output=True, text=True)
+
+
+def settings_with(variables):
+    """The settings module read with these variables: the values the app would use."""
+    code = """
+import json
+import config.settings as s
+print(json.dumps({
+    "DEBUG": s.DEBUG, "SECRET_KEY": s.SECRET_KEY, "ALLOWED_HOSTS": s.ALLOWED_HOSTS,
+    "CSRF_TRUSTED_ORIGINS": s.CSRF_TRUSTED_ORIGINS, "ENGINE": s.DATABASES["default"]["ENGINE"],
+    "DATABASE": {k: str(v) for k, v in s.DATABASES["default"].items()}, "MEDIA_ROOT": str(s.MEDIA_ROOT),
+    "STATICFILES": s.STORAGES["staticfiles"]["BACKEND"], "SECURE": getattr(s, "SESSION_COOKIE_SECURE", False),
+}))
+"""
+    result = run(code, variables)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_without_a_env_file_development_is_as_always():
+    s = settings_with({})
+
+    assert s["DEBUG"] is True and s["SECRET_KEY"].startswith("django-insecure-")
+    assert s["ENGINE"] == "django.db.backends.sqlite3" and s["MEDIA_ROOT"] == str(ROOT / "media")
+    assert s["STATICFILES"] == "django.contrib.staticfiles.storage.StaticFilesStorage" and s["SECURE"] is False
+
+
+def test_the_deploy_reads_the_variables_of_the_env_file():
+    s = settings_with(DEPLOY)
+
+    assert s["DEBUG"] is False and s["SECRET_KEY"] == DEPLOY["CYBREATH_SECRET_KEY"]
+    assert s["ALLOWED_HOSTS"] == ["192.168.1.20", "cybreath.local"]
+    assert s["CSRF_TRUSTED_ORIGINS"] == ["https://192.168.1.20", "https://cybreath.local"]
+    assert s["MEDIA_ROOT"] == "/data/media" and s["SECURE"] is True
+    assert s["STATICFILES"] == "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"  # names with a hash
+
+
+def test_postgresql_when_the_env_file_names_its_server():
+    database = settings_with(
+        DEPLOY | {"POSTGRES_HOST": "db", "POSTGRES_DB": "cybreath", "POSTGRES_USER": "cy", "POSTGRES_PASSWORD": "pw"}
+    )["DATABASE"]
+
+    assert database["ENGINE"] == "django.db.backends.postgresql"
+    names = (database["HOST"], database["NAME"], database["USER"], database["PASSWORD"])
+    assert names == ("db", "cybreath", "cy", "pw")
+
+
+def test_the_deploy_never_starts_with_the_key_of_development_or_without_its_addresses():
+    for missing in ("CYBREATH_SECRET_KEY", "CYBREATH_HOSTS"):
+        result = run("import config.settings", {k: v for k, v in DEPLOY.items() if k != missing})
+        assert result.returncode != 0 and missing in result.stderr, missing
+
+
+def test_check_deploy_finds_nothing_to_fix(tmp_path):
+    folder = {"CYBREATH_MEDIA_ROOT": str(tmp_path / "media")}  # a folder that exists, as the one of the container
+    result = run(
+        "from django.core.management import execute_from_command_line; "
+        "execute_from_command_line(['manage.py', 'check', '--deploy', '--fail-level', 'WARNING'])",
+        DEPLOY | folder | {"DJANGO_SETTINGS_MODULE": "config.settings"},
+    )
+
+    assert result.returncode == 0, result.stderr
