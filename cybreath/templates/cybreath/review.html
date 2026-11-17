@@ -52,6 +52,12 @@
     <h2 id="timeline-title" class="panel-title">
       Timeline <span class="muted">· wheel to zoom · ● used · ○ valid, not used · ▲ flagged · ✕ excluded</span>
     </h2>
+    {# Shown when fastEIT read PEEP and plateau on a pressure curve (review.js). #}
+    <label class="readings-toggle" id="readings-toggle" hidden>
+      <input type="checkbox" id="show-readings" checked>
+      Where fastEIT read the pressures: <span class="key-peep">▬ PEEP</span> <span class="key-plateau">▬ plateau</span>
+      <span class="muted">(zoom in to see each breath)</span>
+    </label>
     <div id="timeline" class="timeline"></div>
     <div id="overview" class="overview" aria-label="The whole file: drag to move the window"></div>
   </section>

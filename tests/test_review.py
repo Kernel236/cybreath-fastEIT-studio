@@ -136,3 +136,20 @@ def test_an_analysis_made_before_the_results_page_has_no_summary(processed):
         phase.pop("summary")  # as Process saved it before lesson 10b
 
     assert review_data(analysis)["phases"][0]["summary"] is None
+
+
+def test_the_breaths_say_where_fastEIT_read_peep_and_plateau(processed):
+    data = review_data(processed().analysis)
+
+    assert data["pressure_channel"] == "airway_pressure"  # the curve fastEIT read them on (the synthetic Medibus one)
+    breaths = data["phases"][1]["breaths"]
+    read = [b for b in breaths if b["plateau_from"] is not None]
+    assert read and all(b["peep_from"] < b["peep_to"] and b["plateau_from"] < b["plateau_to"] for b in read)
+    assert all(b["peep_to"] <= b["plateau_from"] for b in read)  # the PEEP before the inspiration, the plateau after
+
+
+def test_without_pressure_nothing_was_read(processed):
+    data = review_data(processed(pressure=False).analysis)
+
+    assert data["pressure_channel"] is None
+    assert all(b["peep_from"] is None and b["plateau_from"] is None for b in data["phases"][0]["breaths"])

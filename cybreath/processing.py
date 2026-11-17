@@ -111,6 +111,7 @@ def run(recording_id, claimed_at):
                     "review": {
                         "phases": result["phases"],
                         "signal": result["signal"],
+                        "pressure_channel": result["pressure_channel"],
                         "image": result["image"],
                         "breath_maps": result["breath_maps"],
                     },

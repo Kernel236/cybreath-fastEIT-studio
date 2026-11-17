@@ -313,6 +313,7 @@ def process_recording(
         "phases": results,
         "tables": tables,
         "signal": json_values(recording.detection_signal),
+        "pressure_channel": recording.pressure_channel,  # the curve fastEIT read PEEP and plateau on, or None
         "image": image,
         "breath_maps": _breath_maps(recording, [p for p in results if p["status"] in ("done", "needs_steps")]),
     }
