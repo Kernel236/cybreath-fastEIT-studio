@@ -1,0 +1,22 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+
+{% block title %}First opening - {{ block.super }}{% endblock %}
+
+{% block content %}
+{# A new installation, without any user: the setup code (in the log of the server) creates the administrator. #}
+<div class="login-page">
+  <div class="login-card">
+    <img src="{% static 'cybreath/logo.svg' %}" alt="" width="56" height="56">
+    <h1>Create the administrator</h1>
+    <p class="login-sub">The first opening of this installation</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button class="button" type="submit">Create the administrator</button>
+    </form>
+    <p class="note-small">The administrator creates the accounts of the colleagues in Admin, and the studies they share.
+      This page disappears once the administrator exists.</p>
+  </div>
+</div>
+{% endblock %}

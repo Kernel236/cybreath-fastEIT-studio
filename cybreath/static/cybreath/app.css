@@ -578,3 +578,6 @@ pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border:
 .readings-toggle[hidden] { display: none; }
 .key-peep { color: var(--used); font-weight: 600; }
 .key-plateau { color: var(--flag); font-weight: 600; }
+
+/* A new installation: the first step, on the landing (lesson 12). */
+.first-run { margin: 1rem 0 0; }
