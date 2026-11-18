@@ -4,8 +4,10 @@ The administrator manages the accounts and the studies in **Admin** (in the top 
 
 ## Accounts
 
-*Users*, *Add user*: a name and a password, which the colleague can change later. An account marked *superuser* is an
-administrator: it sees every study and every recording, and manages the others.
+*Users*, *Add user*: a name and a password. A colleague cannot change the password alone yet: the administrator sets a
+new one here. An account with *Staff status* and *Superuser status* is an administrator (both are needed): it opens
+Admin, sees every study and every recording, reads the state of the backups, and manages the others. The first
+administrator, made at the first opening, has both.
 
 ## Studies
 

@@ -14,4 +14,7 @@ Each study has its settings of the analysis, in *Admin*, *Studies*, *Analysis se
 A study of tidal recordings only needs no settings: `{}`.
 
 After a change, process the recordings again (tick them in the table, then *Process*): an analysis keeps the settings
-it was made with, and the export writes them.
+it was made with, and the export writes the two levels of the R/I as columns of `recordings.csv`.
+
+The names must be written exactly: a name written wrong (for example `ri_level`) is ignored without a warning, and the
+trials have no R/I.

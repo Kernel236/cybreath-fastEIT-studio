@@ -7,7 +7,9 @@ except Docker, its images, the key of the backups and the entry *CyBreath* among
 ## What you need
 
 - **Docker**:
-  - on Linux, Docker Engine: [the guide of Docker](https://docs.docker.com/engine/install/);
+  - on Linux, Docker Engine 28 or newer: [the guide of Docker](https://docs.docker.com/engine/install/) (on Ubuntu,
+    "Install using the apt repository"). Then, once, in a terminal: `sudo usermod -aG docker $USER`, and log out and in
+    again;
   - on a Mac, Docker Desktop: [the guide of Docker](https://docs.docker.com/desktop/setup/install/mac-install/).
     Docker Desktop is free for personal use, education and small organisations; a large organisation (more than 250
     employees or 10 million dollars of revenue) needs a subscription.
@@ -29,7 +31,10 @@ Double-click **`Install or open CyBreath.command`** in the folder of the app.
 
 - On a **Mac** it opens in the Terminal. If macOS refuses to open a file downloaded from the internet, right-click it,
   choose *Open*, and confirm.
-- On **Linux** the file manager asks whether to run it: choose *Run* (or *Execute*).
+- On **Linux** it depends on the file manager: on KDE (Dolphin) choose *Execute*; on GNOME (Files) a double click
+  opens it as text, so right-click it and choose *Run as a Program*. If no terminal window appears, open a terminal in
+  the folder of the app and type `./"Install or open CyBreath.command"`: you will see what it is doing. After the
+  installation CyBreath is among your applications, and opens its own terminal.
 
 A terminal window stays open behind the questions: it shows what CyBreath is doing. Leave it open until the browser
 opens.
@@ -54,7 +59,8 @@ Then Docker builds the app: some minutes the first time.
 The browser opens on the page *Create the administrator*.
 
 1. **The warning of the browser** ("Your connection is not private", or similar). CyBreath makes its own certificate,
-   which your browser does not know yet: choose *Advanced*, then *Proceed*. Once per computer and browser.
+   which your browser does not know yet: choose *Advanced*, then *Proceed*. Again with every new certificate (see
+   [The installation](../admin/installation.md#the-certificate)).
 2. **The setup code.** The window of CyBreath shows a code like `94KG-VWV4-P9DD`. Type it in the page (small letters
    and spaces are fine). If you closed that window, open CyBreath again: it shows the code again, until the
    administrator exists.

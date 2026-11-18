@@ -23,14 +23,16 @@ reach it at the address its window gives.
 ## Moving the data
 
 Stop CyBreath, move the folder of `CYBREATH_DATA` (on Linux, its subfolder `postgres` belongs to the database:
-`sudo mv`), write its new place in the `.env`, and open CyBreath again. The folder carries a mark, `.cybreath`: when
-it is not there (a disk not connected) CyBreath does not start, rather than start empty.
+`sudo mv`), write its new place in the `.env`, and open CyBreath again. Keep it outside the folder of the app. The
+folder carries a mark, `.cybreath`: when it is not there (a disk not connected) CyBreath does not start, rather than
+start empty.
 
 ## The certificate
 
 HTTPS needs a certificate. The installation makes a small certificate authority of its own (in the folder of the data,
-`ca/`, made once and always reused) and, at every start, a certificate for the addresses of the moment. Browsers do
-not know this authority, hence their warning.
+`ca/`, made once and always reused) and a certificate for the addresses of the moment: a new one when the addresses
+change (CyBreath open to the network, on another network), and every two years. Browsers do not know this authority,
+hence their warning, again with every new certificate.
 
 To remove the warning on a computer you trust, add the file `ca/rootCA.pem` of the folder of the data to the trusted
 authorities of its browser. Only on computers you trust: whoever had the private key of the authority (`ca/rootCA-key.pem`,

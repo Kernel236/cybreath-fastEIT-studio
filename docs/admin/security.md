@@ -25,7 +25,11 @@ clinical decision.
 ## The backups
 
 The installation keeps only the padlock of the backups (the public key of [age](https://age-encryption.org)): it can
-close a backup, never open one, so a stolen computer does not open its backups. The folder of the backups holds only a
+close a backup, never open one, so a disk of backups found by someone cannot be opened without the key.
+
+The computer is another matter: its folder of the data is not encrypted, and the first copy of the key is a file on
+it. Encrypt the disk of the computer (FileVault on the Mac, LUKS on Linux), and keep the other copies of the key
+elsewhere. The folder of the backups holds only a
 fingerprint of the padlock, never the padlock itself: whoever finds the disk cannot slip a false backup in.
 
 A risk accepted: someone who knows the padlock (it is in the `.env` of the computer, which holds the data anyway) and

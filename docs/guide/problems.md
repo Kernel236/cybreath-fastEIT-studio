@@ -1,8 +1,9 @@
 # Problems and questions
 
 **The browser says the connection is not private.**
-CyBreath makes its own certificate, unknown to the browser. Choose *Advanced*, then *Proceed*: once per computer and
-browser. To never see the warning on a computer you trust, see [The installation](../admin/installation.md#the-certificate).
+CyBreath makes its own certificate, unknown to the browser. Choose *Advanced*, then *Proceed*: again with every new
+certificate (a new network, when CyBreath is open to it). To never see the warning on a computer you trust, see
+[The installation](../admin/installation.md#the-certificate).
 
 **I closed the window with the setup code.**
 Open CyBreath again: until the administrator exists, it shows the code again.
@@ -29,6 +30,22 @@ the window of CyBreath gives (the IP changes from one network to the next).
 **"Bad Request (400)".**
 The address typed is not one of those CyBreath answers to. Use `https://localhost/` on its computer, or the address
 its window gives.
+
+**On Linux, a double click opens the file as text.**
+Right-click it and choose *Run as a Program* (GNOME), or open a terminal in the folder of the app and type
+`./"Install or open CyBreath.command"`.
+
+**"CyBreath does not answer at https://localhost/ after 3 minutes".**
+The services started but the app did not answer. In a terminal, in the folder of the app, `docker compose logs app`
+shows why; often a first start that needed more time: open CyBreath again.
+
+**The ports 80 or 443 are taken.**
+Another program serves web pages on this computer (another web server, another CyBreath): stop it, then open CyBreath
+again.
+
+**A colleague gets "Bad Request (400)" with the IP.**
+With a VPN on, or without a router, the IP CyBreath found may not be the one of your network: give the name instead,
+`https://<name>.local/`.
 
 **A colleague forgot the password.**
 The administrator sets a new one in *Admin*, *Users*. If the administrator forgot theirs: in a terminal, in the folder

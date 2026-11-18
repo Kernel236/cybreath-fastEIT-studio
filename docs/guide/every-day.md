@@ -9,7 +9,9 @@ Open **CyBreath** among your applications (the menu on Linux, Applications or th
 - **When it is running**, it asks whether to stop it. *Leave it running* opens the browser.
 
 Stopping CyBreath stops nothing else, and never touches the data: they stay in the folder of the data until the next
-start. When Docker starts with the computer, CyBreath comes back by itself after a restart.
+start. When Docker starts with the computer, CyBreath comes back by itself after a restart, but with the addresses of
+before (a new network needs new ones) and without the backups if their disk was not connected yet: open CyBreath once
+after a restart, and it sets both right.
 
 ## The address
 
