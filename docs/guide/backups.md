@@ -26,8 +26,8 @@ three copies (see [Install](install.md#keep-three-copies-of-the-key)).
 To bring the data of an installation to a new computer, or to start again on the same one:
 
 1. On the new computer, or on the same one after stopping CyBreath and moving the folder `data` and the file `.env` of
-   the old installation out of the folder of the app, double-click `Install or open CyBreath.command` and choose
-   **Restore from backups**.
+   the old installation out of the folder of the app (on Linux `sudo mv`, because the database inside belongs to
+   PostgreSQL), double-click `Install or open CyBreath.command` and choose **Restore from backups**.
 2. Choose who opens CyBreath, the folder of the backups, the day to restore (the last one first), and the key. A
    summary says what that backup holds: confirm.
 3. CyBreath puts back the database and the recordings, and checks that every recording is identical to the one

@@ -22,8 +22,9 @@ except Docker, its images, the key of the backups and the entry *CyBreath* among
 
 ## Get the app
 
-Download the folder of the app: `git clone` of its repository, or the zip of a release, unpacked where you like (for
-example in your home folder). Keep the folder: CyBreath runs from it.
+Download the folder of the app with `git clone` of its repository, where you like (for example in your home folder):
+the updates will come with `git pull` (see [Update](update.md)). On a Mac, the first `git` asks to install the
+developer tools of Apple: accept. Keep the folder: CyBreath runs from it.
 
 ## Run the installation
 

@@ -57,8 +57,8 @@ who="$(choose_one "Who opens CyBreath? (You can change it later: CYBREATH_LISTEN
     "Only this computer: you work on it alone" "Also other computers: a demo, or colleagues on the network")" ||
     fail "$cancelled"
 case "$who" in
-    Only*) listen=127.0.0.1 && who="only this computer" ;;
-    *) listen=0.0.0.0 && who="this computer and the others of the network" ;;
+    Also*) listen=0.0.0.0 && who="this computer and the others of the network" ;;
+    *) listen=127.0.0.1 && who="only this computer" ;;  # anything unexpected: never the network
 esac
 
 if [ -n "$restoring" ]; then
@@ -192,8 +192,8 @@ It becomes the database and the recordings of this installation." "Restore" "Can
         fail "The restore did not finish:
 $(sed -n '/^CommandError: /,$p' "$errors" | sed 's/^CommandError: //')
 
-The backups are untouched. To try again: move the folder $data out of the folder of the app, then open CyBreath
-again (or choose an earlier day of the backups)."
+The backups are untouched. To try again: move the folder $data out of the folder of the app, open CyBreath again
+and, if a recording was missing from the backups, choose an earlier day."
     fi
     rm -f "$errors"
 else

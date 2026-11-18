@@ -23,9 +23,10 @@ reach it at the address its window gives.
 ## Moving the data
 
 Stop CyBreath, move the folder of `CYBREATH_DATA` (on Linux, its subfolder `postgres` belongs to the database:
-`sudo mv`), write its new place in the `.env`, and open CyBreath again. Keep it outside the folder of the app. The
-folder carries a mark, `.cybreath`: when it is not there (a disk not connected) CyBreath does not start, rather than
-start empty.
+`sudo mv`), write its new place in the `.env`, and open CyBreath again. By default the data are in the folder of the
+app (`data/`), simple for one computer; once moved, keep them outside the folder of the app, where an update never
+reaches them. The folder carries a mark, `.cybreath`: when it is not there (a disk not connected) CyBreath does not
+start, rather than start empty.
 
 ## The certificate
 

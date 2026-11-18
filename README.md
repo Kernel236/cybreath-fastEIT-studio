@@ -35,7 +35,7 @@ results.
 You need Docker (Docker Engine on Linux, Docker Desktop on a Mac), Linux or macOS, and an empty folder for the backups,
 better on another disk.
 
-1. Download this folder (`git clone`, or the zip of a release).
+1. Download this folder with `git clone` (the updates come with `git pull`).
 2. Double-click **`Install or open CyBreath.command`**.
 3. Choose *New installation*, who opens CyBreath (only this computer, or the network too), the folder of the backups,
    and where to keep the key that opens them.

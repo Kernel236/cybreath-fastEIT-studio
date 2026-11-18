@@ -120,7 +120,16 @@ choose_one() {
             [ "$answer" != false ] || return 1
             ;;
         kde) answer="$(kdialog --title CyBreath --combobox "$title" "$@" --default "$1" 2>/dev/null)" || return 1 ;;
-        zenity) answer="$(zenity --list --title CyBreath --text "$title" --column Backup --height 420 "$@" 2>/dev/null)" || return 1 ;;
+        zenity)
+            # A list with the first row already chosen: OK without touching it takes the first, as the other windows.
+            local rows=() first=TRUE item
+            for item in "$@"; do
+                rows+=("$first" "$item")
+                first=FALSE
+            done
+            answer="$(zenity --list --radiolist --hide-header --title CyBreath --text "$title" --column "" \
+                --column "" --print-column=2 --height 420 "${rows[@]}" 2>/dev/null)" || return 1
+            ;;
         *)
             printf '\n%s\n' "$title" >&2
             i=0

@@ -35,7 +35,7 @@
         <dt>Uploaded</dt><dd>{{ recording.created_at|date:"j M Y, H:i" }} by {{ recording.uploaded_by }}</dd>
       </dl>
       {% if recording.status == "to_review" or recording.status == "approved" %}
-        <p class="note-small">Changing the patient, the label, the volume or the heart rate brings the recording back to "To review".</p>
+        <p class="note-small">Changing the patient, the label, the volume or the heart rate sends the recording back to "To process": its results no longer hold, and an approval is withdrawn.</p>
       {% endif %}
       {% if can_delete %}
         <div class="danger-zone">
