@@ -61,6 +61,12 @@ nav:
       - Study settings: admin/study-settings.md
       - The installation: admin/installation.md
       - Security and privacy: admin/security.md
+  - How it works:
+      - Architecture: how/architecture.md
+      - The Django app: how/django-app.md
+      - Data model: how/data-model.md
+      - From a file to the results: how/processing.md
+      - Development: how/development.md
   - Reference:
       - reference/index.md
       - cybreath.models: reference/models.md
