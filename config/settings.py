@@ -126,7 +126,8 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            # CYBREATH_SQLITE: another file, for example a copy (deploy/import_development.sh tried on a copy).
+            "NAME": Path(os.environ.get("CYBREATH_SQLITE", BASE_DIR / "db.sqlite3")),
         }
     }
 

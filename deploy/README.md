@@ -11,6 +11,7 @@ applications). You do not run these files by hand:
 | `start.sh`, `stop.sh` | start and stop (the launcher calls them) |
 | `backup.sh` | a backup now, besides the one of every day |
 | `restore.sh` | the installation with "Restore from backups" already chosen |
+| `import_development.sh` | once: the data of development (`run.sh`) into a new installation |
 | `lib.sh` | what the others share: the windows, the `.env`, Docker, the address of the computer |
 | `test_postgres.sh` | for development: the tests of the app on PostgreSQL |
 
