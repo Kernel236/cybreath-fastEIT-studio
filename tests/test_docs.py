@@ -86,3 +86,10 @@ def test_the_guide_shows_the_app():
     unused = [path.name for path in (ROOT / "docs" / "assets" / "screens").glob("*.webp") if path.name not in pages_text]
 
     assert unused == []
+
+
+def test_the_readme_speaks_as_the_landing():
+    # The exports are "ready for statistical analysis", as the landing says: never tied to one program.
+    readme = (ROOT / "README.md").read_text()
+
+    assert "statistical analysis" in readme and "SPSS" not in readme

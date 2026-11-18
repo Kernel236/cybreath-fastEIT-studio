@@ -37,4 +37,5 @@ installation (`pg_dump`, `pg_restore`, `age`) have stand-ins in the tests, and a
 - **One small commit per concept**; `dev` for the work, `main` for the releases, features on a branch.
 - **Short hyphens** in texts and code (`-`, never the long dashes).
 - **Nothing from the internet** in the pages of the app and of this documentation.
-- **The documentation**: `.venv/bin/mkdocs serve` to read it while writing; the reference comes from the docstrings.
+- **The documentation**: `.venv/bin/mkdocs serve` (http://127.0.0.1:8001) to read it while writing; the reference
+  comes from the docstrings.

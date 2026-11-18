@@ -6,6 +6,8 @@ site_description: A web app to analyse EIT studies with fastEIT, from the record
 copyright: Research use only - not a medical device
 # Pages as files (guide/install.html, not guide/install/): the links work when site/index.html is opened directly.
 use_directory_urls: false
+# mkdocs serve on 8001: ./run.sh has 8000.
+dev_addr: 127.0.0.1:8001
 # The hooks build the site; they are not part of it.
 exclude_docs: |
   hooks.py
@@ -67,6 +69,7 @@ nav:
       - Data model: how/data-model.md
       - From a file to the results: how/processing.md
       - Development: how/development.md
+  - About: about.md
   - Reference:
       - reference/index.md
       - cybreath.models: reference/models.md
