@@ -21,7 +21,7 @@ EXTERNAL = ("fonts.googleapis", "fonts.gstatic", "unpkg.com", "jsdelivr", "cdnjs
 @pytest.fixture(scope="module")
 def site(tmp_path_factory):
     """The site built once, as `mkdocs build --strict` builds it, in an environment that looks like an installation:
-    the documentation always uses the settings of development (never a .env, never PostgreSQL)."""
+    the documentation never depends on one (no .env, no PostgreSQL: the reference reads the code without running it)."""
     folder = tmp_path_factory.mktemp("site")
     env = {**os.environ, "CYBREATH_HOSTS": "cybreath.example", "POSTGRES_HOST": "db"}
     done = subprocess.run(
@@ -69,3 +69,12 @@ def test_the_links_work_from_the_files(site):
 
 def test_the_site_holds_the_documentation_not_its_machinery(site):
     assert pages(site, ".py", ".pyc") == []  # docs/hooks.py builds the site, it is not part of it
+
+
+def test_the_reference_comes_from_the_code(site):
+    # A function renamed or removed in the code stops the build (--strict), it never leaves a page empty.
+    models = (site / "reference" / "models.html").read_text()
+    bridge = (site / "reference" / "fasteit_bridge.html").read_text()
+
+    assert "visible_to" in models and "deletable_by" in models
+    assert "process_recording" in bridge

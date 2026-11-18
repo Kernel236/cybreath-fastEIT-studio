@@ -49,6 +49,18 @@ hooks:
 
 nav:
   - Home: index.md
+  - Reference:
+      - reference/index.md
+      - cybreath.models: reference/models.md
+      - cybreath.fasteit_bridge: reference/fasteit_bridge.md
+      - cybreath.processing: reference/processing.md
+      - cybreath.review: reference/review.md
+      - cybreath.export: reference/export.md
+      - cybreath.backup: reference/backup.md
+      - cybreath.restore: reference/restore.md
+      - cybreath.importing: reference/importing.md
+      - cybreath.forms: reference/forms.md
+      - cybreath.views: reference/views.md
 
 plugins:
   - search
@@ -58,6 +70,11 @@ plugins:
           paths: [.]
           options:
             docstring_style: google
+            # The code of the app has no type annotations, and some docstrings name a few parameters on one line:
+            # the reference shows them as they are, without a warning for each.
+            docstring_options:
+              warn_missing_types: false
+              warn_unknown_params: false
             members_order: source
             filters: ["!^_"]
             show_source: false
