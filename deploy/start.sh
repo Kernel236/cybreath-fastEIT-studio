@@ -31,7 +31,9 @@ compose build || echo "CyBreath: the images could not be built again (no interne
 
 hosts="$(current_hosts)"
 new_certificate=""
-if [ "$hosts" != "$(env_get CYBREATH_HOSTS)" ] || [ ! -f "$data/certs/cert.pem" ]; then
+# A new certificate when the addresses change, and every two years (a certificate of mkcert lasts about 27 months).
+if [ "$hosts" != "$(env_get CYBREATH_HOSTS)" ] || [ ! -f "$data/certs/cert.pem" ] ||
+    [ -n "$(find "$data/certs/cert.pem" -mtime +700 2>/dev/null)" ]; then
     echo "A certificate for: $hosts"
     make_certificate "$data" "$hosts"
     env_set CYBREATH_HOSTS "$hosts"

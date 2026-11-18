@@ -338,11 +338,24 @@ make_certificate() {
         --entrypoint mkcert "$IMAGE" -cert-file /certs/cert.pem -key-file /certs/key.pem "${list[@]}"
 }
 
-# Until nginx and gunicorn answer: the first start creates the database, up to a minute or two.
+# nginx and gunicorn answer: asked from inside the container of the app, which has Python (the computer may have no
+# curl). Any answer below 500 is an answer; a 502 is nginx up, gunicorn not yet.
+answers() {
+    compose exec -T app python -c '
+import ssl, sys, urllib.error, urllib.request
+request = urllib.request.Request("https://nginx/", headers={"Host": "localhost"})
+try:
+    urllib.request.urlopen(request, context=ssl._create_unverified_context(), timeout=5)
+except urllib.error.HTTPError as error:
+    sys.exit(error.code >= 500)
+' </dev/null >/dev/null 2>&1
+}
+
+# Until it answers: the first start creates the database, up to a minute or two.
 wait_until_up() {
     local i
     for i in $(seq 1 90); do
-        if curl -skf -o /dev/null --max-time 5 https://localhost/; then
+        if answers; then
             return 0
         fi
         sleep 2
