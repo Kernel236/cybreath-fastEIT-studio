@@ -164,7 +164,7 @@ trap on_exit EXIT
 
 # CyBreath among the applications of this computer, with its icon; both open the launcher in a terminal.
 #   Linux: an entry of the menu (~/.local/share/applications/cybreath.desktop).
-#   Mac: a small app (~/Applications/CyBreath.app, it can go in the Dock) that opens CyBreath.command in the Terminal.
+#   Mac: a small app (~/Applications/CyBreath.app, it can go in the Dock) that opens the launcher in the Terminal.
 # The icon of the Mac (deploy/CyBreath.icns) is logo.svg on a white tile, at the sizes Finder and the Dock use.
 add_to_applications() {
     local app="$HOME/Applications/CyBreath.app/Contents"
@@ -185,7 +185,7 @@ EOF
         Darwin)
             mkdir -p "$app/MacOS" "$app/Resources"
             cp "$REPO/deploy/CyBreath.icns" "$app/Resources/CyBreath.icns"
-            printf '#!/bin/bash\nexec open -a Terminal %q\n' "$REPO/CyBreath.command" >"$app/MacOS/CyBreath"
+            printf '#!/bin/bash\nexec open -a Terminal %q\n' "$REPO/Install or open CyBreath.command" >"$app/MacOS/CyBreath"
             chmod +x "$app/MacOS/CyBreath"
             cat >"$app/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

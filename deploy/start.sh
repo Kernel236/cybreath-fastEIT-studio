@@ -9,7 +9,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 need_docker
-[ -f "$ENV_FILE" ] || fail "CyBreath is not installed here yet: open the launcher (CyBreath.command) to install it."
+[ -f "$ENV_FILE" ] || fail "CyBreath is not installed here yet: double-click 'Install or open CyBreath', in the folder of the app."
 
 data="$(env_get CYBREATH_DATA)"
 [ -f "$data/files/.cybreath" ] || fail "The data folder of CyBreath is not there:
