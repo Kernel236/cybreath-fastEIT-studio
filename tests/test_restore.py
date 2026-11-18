@@ -114,11 +114,16 @@ def test_a_backup_that_is_not_there(backups):
         call_command("restore", "cybreath-2020-01-01-000000.tar.age", "--key", KEY, "--summary")
 
 
-def test_a_name_that_leads_out_of_the_data_is_never_written(backups, media_root, new_installation):
-    # backup.json comes from the disk of the backups: a name like ../x must never write outside the data.
+def test_a_name_that_leads_out_of_the_data_is_never_written(
+    backups, member, make_recording, media_root, new_installation
+):
+    # The database restored comes from the disk of the backups: a recording named ../x must never write outside the
+    # data (here the "restored" database is the one of the tests, as the stand-in of pg_restore leaves it).
+    recording = make_recording(member)
+    type(recording).objects.filter(pk=recording.pk).update(file="../outside.bin")
     (backups / "outside.bin.age").write_bytes(b"not a recording")  # files/../outside.bin.age
-    summary = {"created": "2026-11-18T00:00:00+01:00", "app": "0.1.0", "fasteit": "0.7.0a5"}
-    summary |= {"counts": backup.counts(), "files": ["../outside.bin"]}
+    summary = {"created": "2026-11-18T00:00:00+01:00", "app": "0.1.0", "fasteit": "0.7.0a6"}
+    summary |= {"counts": backup.counts(), "files": []}
     (backups / "database").mkdir()
     name = "cybreath-2026-11-18-000000.tar.age"
     with tarfile.open(backups / "database" / name, "w") as archive:
@@ -131,3 +136,22 @@ def test_a_name_that_leads_out_of_the_data_is_never_written(backups, media_root,
         call_command("restore", name, "--key", KEY)
 
     assert not (media_root.parent / "outside.bin").exists()
+
+
+def test_the_recordings_restored_are_those_of_the_database(
+    backups, member, file_recording, media_root, new_installation
+):
+    # backup.json lists the files of its moment; the database restored decides which recordings must come back.
+    recording, content, _ = backed_up(member, file_recording, media_root)
+    summary = {"created": "2026-11-18T00:00:00+01:00", "app": "0.1.0", "fasteit": "0.7.0a6"}
+    summary |= {"counts": backup.counts(), "files": []}
+    name = "cybreath-2026-11-18-000000.tar.age"
+    with tarfile.open(backups / "database" / name, "w") as archive:
+        for member_name, data in [("backup.json", json.dumps(summary).encode()), ("database.dump", b"the database")]:
+            info = tarfile.TarInfo(member_name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+
+    call_command("restore", name, "--key", KEY, stdout=io.StringIO())
+
+    assert (media_root / recording.file.name).read_bytes() == content

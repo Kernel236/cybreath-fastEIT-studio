@@ -55,7 +55,9 @@ def run(name, key):
         dump = Path(tmp) / "database.dump"
         summary = read_archive(path, key, dump_to=dump)
         restore_database(dump)
-    digests, problems = restore_files(summary["files"], key)
+    # The recordings to bring back are those of the database restored (backup.json lists the files of its moment).
+    names = [recording.file.name for recording in Recording.objects.exclude(file="")]
+    digests, problems = restore_files(names, key)
     problems += check(summary, digests)
     if problems:
         raise RestoreError("The restore is not complete:\n- " + "\n- ".join(problems))
@@ -158,11 +160,9 @@ def check(summary, digests):
     for name, expected in summary["counts"].items():
         if now.get(name) != expected:
             problems.append(f"{name}: {expected} in the backup, {now.get(name)} now.")
-    for recording in Recording.objects.exclude(file=""):
+    for recording in Recording.objects.exclude(file=""):  # a recording not restored was already said by restore_files
         got = digests.get(recording.file.name)
-        if got is None and recording.file.name not in summary["files"]:
-            problems.append(f"{recording.file.name} (recording {recording.pk}) is not in the backup.")
-        elif got and recording.sha256 and got != recording.sha256:
+        if got and recording.sha256 and got != recording.sha256:
             problems.append(f"{recording.file.name} is not the same as the one uploaded.")
     return problems
 

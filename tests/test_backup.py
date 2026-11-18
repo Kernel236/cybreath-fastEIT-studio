@@ -19,7 +19,7 @@ from django.core.management import call_command
 from django.utils import timezone
 
 from cybreath import backup
-from cybreath.models import BackupRun
+from cybreath.models import BackupRun, Study
 
 pytestmark = pytest.mark.django_db
 
@@ -70,15 +70,69 @@ def test_each_recording_is_copied_once(backups, member, file_recording, syntheti
     first = file_recording(member)
     backup.run()
     copy = backups / "files" / f"{first.file.name}.age"
-    copy.write_bytes(b"the copy of the first backup")  # if it were copied again, this would change
+    marker = b"x" * copy.stat().st_size  # as long as the copy: if it were copied again, this would change
+    copy.write_bytes(marker)
 
     again = backup.run()
     second = file_recording(member, source=synthetic_bin(name="other.bin", n_frames=600))  # another file
     later = backup.run()
 
-    assert again.ok and again.files_added == 0 and copy.read_bytes() == b"the copy of the first backup"
+    assert again.ok and again.files_added == 0 and copy.read_bytes() == marker
     assert later.files_added == 1 and (backups / "files" / f"{second.file.name}.age").exists()
     assert all(run.ok and run.file in archives(backups) for run in (again, later))  # the database every time
+
+
+def test_two_backups_never_run_together(backups):
+    with backup.running():  # another backup holds the lock (the one of the hour, while deploy/backup.sh is asked)
+        run = backup.run()
+
+    assert not run.ok and "already running" in run.message
+    assert archives(backups) == []
+
+
+def test_a_change_during_the_dump_makes_the_dump_again(backups, monkeypatch):
+    dumps = []
+
+    def dump(path):
+        dumps.append(path)
+        if len(dumps) == 1:
+            Study.objects.create(name="Created while pg_dump runs")
+        path.write_bytes(b"the database")
+
+    monkeypatch.setattr(backup, "dump_database", dump)
+
+    run = backup.run()
+
+    with tarfile.open(backups / "database" / run.file) as archive:
+        summary = json.load(archive.extractfile("backup.json"))
+    assert run.ok and len(dumps) == 2
+    assert summary["counts"]["studies"] == Study.objects.count()  # the counts of the dump that is in the archive
+
+
+def test_a_recording_uploaded_during_the_dump_has_its_file_in_the_backups(backups, member, file_recording, monkeypatch):
+    uploaded = []
+
+    def dump(path):
+        if not uploaded:
+            uploaded.append(file_recording(member))  # in the database of the dump
+        path.write_bytes(b"the database")
+
+    monkeypatch.setattr(backup, "dump_database", dump)
+
+    assert backup.run().ok
+    assert (backups / "files" / f"{uploaded[0].file.name}.age").exists()  # so the restore finds it
+
+
+def test_a_copy_smaller_than_its_recording_is_made_again(backups, member, file_recording, media_root):
+    recording = file_recording(member)
+    backup.run()
+    copy = backups / "files" / f"{recording.file.name}.age"
+    copy.write_bytes(copy.read_bytes()[:100])  # the disk pulled out before the system had written it
+
+    run = backup.run()
+
+    assert run.files_added == 1
+    assert copy.read_bytes() == (media_root / recording.file.name).read_bytes()
 
 
 def test_the_first_backup_writes_the_fingerprint_of_its_padlock_in_the_mark(backups):

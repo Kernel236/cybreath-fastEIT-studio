@@ -16,6 +16,7 @@ age does not write it in its files either, so whoever finds the disk cannot make
 open.
 """
 
+import fcntl
 import hashlib
 import io
 import json
@@ -24,6 +25,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -40,6 +42,9 @@ DUE_AFTER = timedelta(hours=24)
 LATE_AFTER = timedelta(days=2)  # older than this, the app warns
 NOT_THERE = "The folder of the backups is not there: is its disk connected?"
 ANOTHER = "This folder holds the backups of another installation (another padlock): choose a new folder in the .env."
+BUSY = "A backup is already running: try again in a few minutes."
+# The backup of the hour and deploy/backup.sh run in the same container: this lock lets one at a time.
+LOCK = Path(tempfile.gettempdir()) / "cybreath-backup.lock"
 
 
 class BackupError(Exception):
@@ -52,21 +57,25 @@ def run():
     folder = Path(settings.BACKUP_DIR)
     partial = None
     try:
-        if not connected(folder):
-            raise BackupError(NOT_THERE)
-        recipient = settings.BACKUP_RECIPIENT
-        if not recipient:
-            raise BackupError("The .env has no CYBREATH_BACKUP_RECIPIENT: there is no padlock to close the backups.")
-        claim(folder, recipient)
-        names, record.files_added = copy_new_files(folder / "files", recipient)
-        name = f"cybreath-{timezone.localtime(record.started_at):%Y-%m-%d-%H%M%S}.tar.age"
-        (folder / "database").mkdir(exist_ok=True)
-        partial = folder / "database" / f"{name}.partial"  # the real name only when the archive is whole
-        write_database(partial, recipient, names)
-        partial.rename(folder / "database" / name)
-        partial = None
-        record.ok, record.file, record.size = True, name, (folder / "database" / name).stat().st_size
-        remove_old(folder)
+        with running():
+            if not connected(folder):
+                raise BackupError(NOT_THERE)
+            recipient = settings.BACKUP_RECIPIENT
+            if not recipient:
+                raise BackupError("The .env has no CYBREATH_BACKUP_RECIPIENT: no padlock to close the backups.")
+            claim(folder, recipient)
+            name = f"cybreath-{timezone.localtime(record.started_at):%Y-%m-%d-%H%M%S}.tar.age"
+            (folder / "database").mkdir(exist_ok=True)
+            partial = folder / "database" / f"{name}.partial"  # the real name only when the archive is whole
+            # The database first, then the files: every recording of the dump has its file in files/ (a file newer
+            # than the dump is only a copy more), so the restore finds them all.
+            write_database(partial, recipient)
+            durable(partial)
+            partial.rename(folder / "database" / name)
+            partial = None
+            record.files_added = copy_new_files(folder / "files", recipient)
+            record.ok, record.file, record.size = True, name, (folder / "database" / name).stat().st_size
+            remove_old(folder)
     except Exception as error:  # noqa: BLE001 - every failure is recorded and shown; none stops the next backups
         record.message = str(error) or type(error).__name__
         if partial is not None:
@@ -82,6 +91,23 @@ def connected(folder):
         return (folder / MARK).is_file()
     except OSError:  # a disk pulled out while the app runs
         return False
+
+
+@contextmanager
+def running():
+    """One backup at a time: a second one raises BackupError (BUSY) instead of writing the same files."""
+    with open(LOCK, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise BackupError(BUSY) from None
+        yield  # the lock goes with the file, when the backup ends
+
+
+def durable(path):
+    """Written on the disk, not only in the memory of the system: a disk unplugged after "Backup done" keeps it."""
+    with open(path, "rb") as written:
+        os.fsync(written.fileno())
 
 
 def claim(folder, recipient):
@@ -100,14 +126,14 @@ def fingerprint(recipient):
 
 
 def copy_new_files(files, recipient):
-    """Encrypt into files/ the recordings that are not there yet. Returns the names of all of them, and how many new."""
+    """Encrypt into files/ the recordings that are not there yet (or whose copy is shorter than them: an encrypted copy
+    is always longer, so a shorter one was cut by a disk unplugged too early). Returns how many were copied."""
     root = Path(settings.MEDIA_ROOT)
-    names, added = [], 0
+    added = 0
     for source in media_files(root):
         name = source.relative_to(root).as_posix()
-        names.append(name)
         target = files / f"{name}.age"
-        if target.exists():
+        if target.exists() and target.stat().st_size >= source.stat().st_size:
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         partial = target.with_name(f"{target.name}.partial")
@@ -116,24 +142,27 @@ def copy_new_files(files, recipient):
                 done = subprocess.run(encrypt_into(partial, recipient), stdin=content, capture_output=True)
             if done.returncode != 0:
                 raise BackupError(f"age could not encrypt {name} (exit {done.returncode}): {done.stderr.decode()}")
+            durable(partial)
             partial.rename(target)
         finally:
             partial.unlink(missing_ok=True)
         added += 1
-    return names, added
+    return added
 
 
-def write_database(path, recipient, names):
+def write_database(path, recipient):
     """The archive of the database (the dump and backup.json), written straight into age."""
     with tempfile.TemporaryDirectory() as tmp:
         dump = Path(tmp) / "database.dump"
-        dump_database(dump)
+        counted = consistent_dump(dump)
+        root = Path(settings.MEDIA_ROOT)
+        names = [source.relative_to(root).as_posix() for source in media_files(root)]
         age = subprocess.Popen(encrypt_into(path, recipient), stdin=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             try:
                 with tarfile.open(fileobj=age.stdin, mode="w|") as archive:
                     # backup.json first: the restore reads what an archive holds without opening the whole dump.
-                    add_bytes(archive, "backup.json", json.dumps(summary(names), indent=2).encode())
+                    add_bytes(archive, "backup.json", json.dumps(summary(names, counted), indent=2).encode())
                     archive.add(dump, arcname="database.dump")
             except BrokenPipeError:
                 pass  # age stopped reading: what it says below is why
@@ -144,6 +173,17 @@ def write_database(path, recipient, names):
                 age.wait()
         if age.returncode != 0:
             raise BackupError(f"age could not encrypt the database (exit {age.returncode}): {error.decode().strip()}")
+
+
+def consistent_dump(dump):
+    """pg_dump while people may be working: the counts before and after it the same, or the dump again (three times at
+    most). Returns the counts of the dump, which the restore compares."""
+    for _ in range(3):
+        before = counts()
+        dump_database(dump)
+        if counts() == before:
+            return before
+    raise BackupError("The database kept changing during the backup: the next one is in an hour.")
 
 
 def dump_database(path):
@@ -170,14 +210,14 @@ def media_files(root):
             yield file
 
 
-def summary(names):
-    """backup.json: when, which versions, how many of each thing, and the recordings this database needs from files/.
-    After a restore the counts must be the same."""
+def summary(names, counted):
+    """backup.json: when, which versions, how many of each thing (after a restore the counts must be the same), and the
+    recordings of the moment."""
     return {
         "created": timezone.localtime().isoformat(timespec="seconds"),
         "app": settings.APP_VERSION,
         "fasteit": FASTEIT_VERSION,
-        "counts": counts(),
+        "counts": counted,
         "files": names,
     }
 
