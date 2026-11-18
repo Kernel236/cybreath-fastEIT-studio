@@ -24,7 +24,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from django.conf import settings
@@ -35,7 +35,7 @@ from .fasteit_bridge import FASTEIT_VERSION
 from .models import Analysis, BackupRun, Patient, Recording, ResultTable, Segment, Study
 
 MARK = ".cybreath-backups"
-KEEP = 14
+KEEP = 14  # days to go back (see remove_old)
 DUE_AFTER = timedelta(hours=24)
 LATE_AFTER = timedelta(days=2)  # older than this, the app warns
 NOT_THERE = "The folder of the backups is not there: is its disk connected?"
@@ -196,13 +196,31 @@ def add_bytes(archive, name, data):
 
 
 def remove_old(folder):
-    """Keep the newest KEEP archives of the database (their names sort by date); the recordings are never rotated.
-    Only CyBreath's archives: other files on the disk stay."""
-    for old in sorted((folder / "database").glob("cybreath-*.tar.age"))[:-KEEP]:
-        old.unlink()
+    """Of the archives of the database keep every one of the last 24 hours (a backup before a mistake and one after:
+    both stay), and of the older ones the last of each day, for the last KEEP days that have one: 14 days to go back,
+    however many backups a day (and a laptop off for a month keeps the backups from before). The recordings are never
+    rotated. Only CyBreath's archives: other files on the disk stay."""
+    recent = timezone.localtime() - DUE_AFTER
+    days = []
+    for archive in sorted((folder / "database").glob("cybreath-*.tar.age"), reverse=True):  # the newest first
+        made = made_at(archive)
+        if made is None:
+            continue  # not a name of ours: left alone
+        if made.date() not in days and len(days) < KEEP:
+            days.append(made.date())  # the newest backup of a day: kept
+        elif made < recent:
+            archive.unlink()
     for stale in folder.rglob("*.partial"):  # a backup stopped halfway (a restart, the disk pulled out)
         if time.time() - stale.stat().st_mtime > DUE_AFTER.total_seconds():
             stale.unlink()
+
+
+def made_at(archive):
+    """When an archive was made, from its name (cybreath-2026-11-18-001616.tar.age), in the local time of its name."""
+    try:
+        return timezone.make_aware(datetime.strptime(archive.name[9:26], "%Y-%m-%d-%H%M%S"))
+    except ValueError:
+        return None
 
 
 def is_due():

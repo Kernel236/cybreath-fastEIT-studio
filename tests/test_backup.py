@@ -130,6 +130,25 @@ def test_the_last_14_databases_are_kept_and_nothing_else_is_touched(backups, mem
     assert (backups / "files" / f"{recording.file.name}.age").exists()  # the recordings are never rotated
 
 
+def test_several_backups_a_day_never_shorten_the_14_days(backups):
+    (backups / "database").mkdir()
+    for day in range(1, 16):  # 15 days of October, three backups each
+        for hour in ("020000", "100000", "180000"):
+            (backups / "database" / f"cybreath-2026-10-{day:02d}-{hour}.tar.age").write_bytes(b"old")
+    now = timezone.localtime()
+    recent = [f"cybreath-{now - timedelta(hours=hours):%Y-%m-%d-%H%M%S}.tar.age" for hours in (3, 2, 1)]
+    for name in recent:
+        (backups / "database" / name).write_bytes(b"a backup by hand")
+
+    run = backup.run()
+
+    kept = archives(backups)
+    assert set(recent) | {run.file} <= set(kept)  # every backup of the last 24 hours stays
+    older = [name for name in kept if name.startswith("cybreath-2026-10-")]
+    assert all(name.endswith("-180000.tar.age") for name in older)  # of an older day, its last backup
+    assert len({name[9:19] for name in kept}) == backup.KEEP  # 14 days to go back, however many backups a day
+
+
 def test_a_failed_backup_leaves_nothing_half_written(backups, member, file_recording, monkeypatch):
     file_recording(member)
     names = old_backups(backups, 15)
