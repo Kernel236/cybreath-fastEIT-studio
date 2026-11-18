@@ -32,7 +32,13 @@ x-app: &app
     CYBREATH_BACKUPS: ${CYBREATH_BACKUPS:-}  # where the backups go on this computer: the app shows it
     CYBREATH_BACKUP_RECIPIENT: ${CYBREATH_BACKUP_RECIPIENT:-}  # the padlock: it closes the backups, never opens them
   volumes:
-    - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files:/data
+    # A folder that is not there (its disk not connected after a restart): an error, never an empty folder made in its
+    # place. The same for every folder of the data below.
+    - type: bind
+      source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files
+      target: /data
+      bind:
+        create_host_path: false
   depends_on:
     db:
       condition: service_healthy
@@ -49,7 +55,11 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-cybreath}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?the .env has no POSTGRES_PASSWORD}
     volumes:
-      - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/postgres:/var/lib/postgresql/data
+      - type: bind
+        source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -72,7 +82,12 @@ services:
     <<: *app
     command: ["backup"]
     volumes:
-      - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files:/data:ro  # it only reads the recordings
+      - type: bind  # it only reads the recordings
+        source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
       - type: bind
         source: ${CYBREATH_BACKUPS:?the .env has no CYBREATH_BACKUPS}
         target: /backups
@@ -91,7 +106,12 @@ services:
       - "${CYBREATH_LISTEN:-127.0.0.1}:80:80"
       - "${CYBREATH_LISTEN:-127.0.0.1}:443:443"
     volumes:
-      - ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/certs:/etc/nginx/certs:ro
+      - type: bind
+        source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/certs
+        target: /etc/nginx/certs
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       - app
     restart: unless-stopped
