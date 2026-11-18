@@ -83,7 +83,8 @@ def test_the_reference_comes_from_the_code(site):
 def test_the_guide_shows_the_app():
     # Every screenshot is in a page: none forgotten in docs/assets/screens (they weigh in the repository).
     pages_text = "".join(path.read_text() for path in (ROOT / "docs").rglob("*.md"))
-    unused = [path.name for path in (ROOT / "docs" / "assets" / "screens").glob("*.webp") if path.name not in pages_text]
+    screens = (ROOT / "docs" / "assets" / "screens").glob("*.webp")
+    unused = [path.name for path in screens if path.name not in pages_text]
 
     assert unused == []
 
