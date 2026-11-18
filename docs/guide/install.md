@@ -1,0 +1,74 @@
+# Install
+
+CyBreath runs on one computer, with Docker. You install it with a double click: windows of the system ask a few
+questions, then the browser opens on the app. Nothing is installed on the computer outside the folder of the app,
+except Docker, its images, the key of the backups and the entry *CyBreath* among your applications.
+
+## What you need
+
+- **Docker**:
+  - on Linux, Docker Engine: [the guide of Docker](https://docs.docker.com/engine/install/);
+  - on a Mac, Docker Desktop: [the guide of Docker](https://docs.docker.com/desktop/setup/install/mac-install/).
+    Docker Desktop is free for personal use, education and small organisations; a large organisation (more than 250
+    employees or 10 million dollars of revenue) needs a subscription.
+- **Disk**: about 2 GB for the app, plus the space of your recordings twice (the app and its backups).
+- **An empty folder for the backups**, better on another disk (for example an external SSD): create it before you
+  start.
+- **Linux or macOS.** Windows is not supported yet.
+- **Internet during the installation** (Docker builds the app on your computer). Afterwards CyBreath works without a
+  network.
+
+## Get the app
+
+Download the folder of the app: `git clone` of its repository, or the zip of a release, unpacked where you like (for
+example in your home folder). Keep the folder: CyBreath runs from it.
+
+## Run the installation
+
+Double-click **`Install or open CyBreath.command`** in the folder of the app.
+
+- On a **Mac** it opens in the Terminal. If macOS refuses to open a file downloaded from the internet, right-click it,
+  choose *Open*, and confirm.
+- On **Linux** the file manager asks whether to run it: choose *Run* (or *Execute*).
+
+A terminal window stays open behind the questions: it shows what CyBreath is doing. Leave it open until the browser
+opens.
+
+The windows ask, one after the other:
+
+1. **New installation, or Restore from backups.** Choose *New installation*. (To bring here the data of another
+   installation, see [Backups and restore](backups.md#restore).)
+2. **Who opens CyBreath.**
+   - *Only this computer*: you work on it alone, at `https://localhost/`.
+   - *Also other computers*: a demo, or a server for colleagues on the same network.
+
+   You can change it later (see [The installation](../admin/installation.md)).
+3. **The folder of the backups**: the empty folder you created.
+4. **Where to keep the key that opens the backups**: a file, `cybreath-backup-key.txt`, for example in your home
+   folder. Never next to the backups: whoever found the disk would have both.
+
+Then Docker builds the app: some minutes the first time.
+
+## The first opening
+
+The browser opens on the page *Create the administrator*.
+
+1. **The warning of the browser** ("Your connection is not private", or similar). CyBreath makes its own certificate,
+   which your browser does not know yet: choose *Advanced*, then *Proceed*. Once per computer and browser.
+2. **The setup code.** The window of CyBreath shows a code like `94KG-VWV4-P9DD`. Type it in the page (small letters
+   and spaces are fine). If you closed that window, open CyBreath again: it shows the code again, until the
+   administrator exists.
+3. **Your name and password.** You become the administrator: you will create the accounts of your colleagues and the
+   studies (see [Accounts and studies](../admin/accounts.md)).
+
+After that the page of the setup no longer exists, and the app opens on *Recordings*.
+
+## Keep three copies of the key
+
+The file `cybreath-backup-key.txt` is the only thing that opens the backups. Keep three copies, in three places:
+
+- the file on the computer;
+- your password manager (the key is one line of text, `AGE-SECRET-KEY-1...`);
+- a printed sheet, at home.
+
+Without the key the backups cannot be opened; whoever has it can open them.

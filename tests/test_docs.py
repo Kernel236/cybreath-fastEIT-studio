@@ -78,3 +78,11 @@ def test_the_reference_comes_from_the_code(site):
 
     assert "visible_to" in models and "deletable_by" in models
     assert "process_recording" in bridge
+
+
+def test_the_guide_shows_the_app():
+    # Every screenshot is in a page: none forgotten in docs/assets/screens (they weigh in the repository).
+    pages_text = "".join(path.read_text() for path in (ROOT / "docs").rglob("*.md"))
+    unused = [path.name for path in (ROOT / "docs" / "assets" / "screens").glob("*.webp") if path.name not in pages_text]
+
+    assert unused == []

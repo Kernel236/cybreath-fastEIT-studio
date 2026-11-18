@@ -49,6 +49,18 @@ hooks:
 
 nav:
   - Home: index.md
+  - User guide:
+      - Install: guide/install.md
+      - Every day: guide/every-day.md
+      - Analyse a study: guide/analyse.md
+      - Backups and restore: guide/backups.md
+      - Update: guide/update.md
+      - Problems and questions: guide/problems.md
+  - Administration:
+      - Accounts and studies: admin/accounts.md
+      - Study settings: admin/study-settings.md
+      - The installation: admin/installation.md
+      - Security and privacy: admin/security.md
   - Reference:
       - reference/index.md
       - cybreath.models: reference/models.md

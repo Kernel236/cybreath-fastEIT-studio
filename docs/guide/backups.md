@@ -1,0 +1,37 @@
+# Backups and restore
+
+## The backups
+
+Once a day CyBreath saves the database and the recordings, encrypted, in the folder of the backups you chose (better
+on another disk). It checks every hour whether a backup is due, so a laptop that is off at night still gets one.
+
+```text
+.cybreath-backups            the mark of the folder
+files/recordings/*.bin.age   each recording, encrypted once (a recording never changes)
+database/cybreath-*.tar.age  the database: all of the last 24 hours, then the last of each day, for 14 days
+```
+
+- **A backup now**: in a terminal, in the folder of the app, `deploy/backup.sh`. It answers, for example, "Backup
+  done: the database (72 KB) and 1 new recording".
+- **When the disk is not connected**, CyBreath starts without backups. Connect the disk, then open CyBreath again.
+- **The administrator** reads the last backup at the bottom of *Recordings*, and a yellow band on every page when
+  there has been no good backup for two days.
+
+The backups are closed with a padlock that CyBreath keeps; only the key, which stays with you, opens them. Keep its
+three copies (see [Install](install.md#keep-three-copies-of-the-key)).
+
+## Restore
+
+To bring the data of an installation to a new computer, or to start again on the same one:
+
+1. On the new computer, or after moving away the folder `data` and the file `.env` of the old installation (in the
+   folder of the app), double-click `Install or open CyBreath.command` and choose **Restore from backups**.
+2. Choose who opens CyBreath, the folder of the backups, the day to restore (the last one first), and the key. A
+   summary says what that backup holds: confirm.
+3. CyBreath puts back the database and the recordings, and checks that every recording is identical to the one
+   uploaded, and every count the same as in the backup.
+4. Log in with the accounts you had.
+
+The new installation goes on with the same folder of backups and the same key.
+
+A restore goes only into a new installation: an installation that already has a database is never overwritten.
