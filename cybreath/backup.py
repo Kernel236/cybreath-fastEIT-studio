@@ -5,11 +5,13 @@
     files/recordings/<uuid>.bin.age         each recording ONCE: they never change after the upload
     database/cybreath-<date>-<time>.tar.age the database every time (pg_dump + backup.json); the last 14 kept
 
-Once a day (the backup service asks every hour: is one due?), and whenever deploy/backup.sh asks:
-  1. the recordings not yet in files/, each encrypted with the padlock of the installation (an age public key);
-  2. a dump of the database (pg_dump) and backup.json (versions, counts, the recordings it needs) in one tar, which
-     goes straight through age: nothing unencrypted reaches the disk of the backups;
-  3. the last 14 archives of the database kept (14 days to go back); the result recorded in BackupRun.
+Once a day (the backup service asks every hour: is one due?), and whenever deploy/backup.sh asks, one at a time:
+  1. a dump of the database (pg_dump, again if the counts changed meanwhile) and backup.json (versions, counts, the
+     recordings of the moment) in one tar, which goes straight through age (the padlock, an age public key):
+     nothing unencrypted reaches the disk of the backups;
+  2. the recordings not yet in files/, each encrypted with the same padlock;
+  3. only then the archive gets its name; every one of the last 24 hours kept, then the last of each day for 14 days;
+     the result recorded in BackupRun.
 Opening them needs the key that only its owner has (cybreath/restore.py). One folder, one key: the mark holds the
 fingerprint of the padlock, and an installation with another padlock never writes there. Never the padlock itself:
 age does not write it in its files either, so whoever finds the disk cannot make a false backup that the key would
@@ -68,12 +70,13 @@ def run():
             (folder / "database").mkdir(exist_ok=True)
             partial = folder / "database" / f"{name}.partial"  # the real name only when the archive is whole
             # The database first, then the files: every recording of the dump has its file in files/ (a file newer
-            # than the dump is only a copy more), so the restore finds them all.
+            # than the dump is only a copy more). The archive gets its name only at the end: a backup stopped while
+            # copying the files leaves no archive that would name files not there.
             write_database(partial, recipient)
+            record.files_added = copy_new_files(folder / "files", recipient)
             durable(partial)
             partial.rename(folder / "database" / name)
             partial = None
-            record.files_added = copy_new_files(folder / "files", recipient)
             record.ok, record.file, record.size = True, name, (folder / "database" / name).stat().st_size
             remove_old(folder)
     except Exception as error:  # noqa: BLE001 - every failure is recorded and shown; none stops the next backups

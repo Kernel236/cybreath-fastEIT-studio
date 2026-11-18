@@ -2,8 +2,9 @@
 
 It runs in a container of the app, with the folder of the backups and the key mounted read-only:
   1. the archive of the chosen day is opened with the key: backup.json (what it holds) and the dump of the database;
-  2. pg_restore puts the database into the empty PostgreSQL of the new installation;
-  3. each recording that database needs is decrypted from files/ into the folder of the data, its fingerprint (sha256)
+  2. pg_restore puts the database into the empty PostgreSQL of the new installation, then its migrations bring it to
+     the version of this app (a backup of an older version has older tables);
+  3. each recording of that database is decrypted from files/ into the folder of the data, its fingerprint (sha256)
      computed on the way;
   4. the check: the counts as in backup.json, and every recording identical to the one uploaded (Recording.sha256).
 The key is only read, never copied. Afterwards the installation keeps the same folder and the same padlock: one folder
@@ -21,6 +22,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from django.conf import settings
+from django.core.management import call_command
 from django.db import connection
 
 from . import backup
@@ -55,6 +57,7 @@ def run(name, key):
         dump = Path(tmp) / "database.dump"
         summary = read_archive(path, key, dump_to=dump)
         restore_database(dump)
+    bring_up_to_date()
     # The recordings to bring back are those of the database restored (backup.json lists the files of its moment).
     names = [recording.file.name for recording in Recording.objects.exclude(file="")]
     digests, problems = restore_files(names, key)
@@ -116,6 +119,12 @@ def restore_database(dump):
         raise RestoreError(f"pg_restore could not put the database back: {done.stderr.strip()}")
 
 
+def bring_up_to_date():
+    """The migrations of this app on the database just restored, before anything reads it: a backup made by an older
+    version has older tables. A migration neither makes nor removes recordings, so the counts stay comparable."""
+    call_command("migrate", interactive=False, verbosity=0)
+
+
 def restore_files(names, key):
     """Decrypt each recording from files/ into the folder of the data, computing its sha256 on the way.
     Returns the fingerprints, and what could not be restored."""
@@ -147,8 +156,8 @@ def restore_files(names, key):
 
 
 def inside(name):
-    """A name of backup.json (it comes from the disk of the backups) leads only inside the data and inside files/:
-    a relative path, never ../ nor an absolute one."""
+    """The name of a recording of the database restored (it comes from the disk of the backups) leads only inside the
+    data and inside files/: a relative path, never ../ nor an absolute one."""
     path = PurePosixPath(name)
     return bool(path.parts) and not path.is_absolute() and ".." not in path.parts
 

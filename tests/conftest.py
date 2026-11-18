@@ -31,6 +31,7 @@ def backups(settings, tmp_path, monkeypatch):
     monkeypatch.setattr(backup, "dump_database", lambda path: path.write_bytes(b"the database"))
     monkeypatch.setattr(backup, "encrypt_into", lambda path, recipient: ["sh", "-c", f'cat > "{path}"'])
     monkeypatch.setattr(restore, "decrypt_from", lambda path, key: ["cat", str(path)])
+    monkeypatch.setattr(backup, "LOCK", tmp_path / "backup.lock")  # never the lock of a real backup in /tmp
     return folder
 
 

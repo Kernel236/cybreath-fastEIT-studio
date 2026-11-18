@@ -123,6 +123,24 @@ def test_a_recording_uploaded_during_the_dump_has_its_file_in_the_backups(backup
     assert (backups / "files" / f"{uploaded[0].file.name}.age").exists()  # so the restore finds it
 
 
+def test_a_backup_stopped_while_copying_the_files_leaves_no_archive_with_a_good_name(
+    backups, member, file_recording, monkeypatch
+):
+    file_recording(member)
+
+    def encrypt(
+        path, recipient
+    ):  # the database closes; the copy of the files fails (a disk pulled out, CyBreath stopped)
+        return ["sh", "-c", "cat > /dev/null; exit 1"] if "files" in str(path) else ["sh", "-c", f'cat > "{path}"']
+
+    monkeypatch.setattr(backup, "encrypt_into", encrypt)
+
+    run = backup.run()
+
+    assert not run.ok
+    assert archives(backups) == []  # an archive that names files not in files/ would not restore
+
+
 def test_a_copy_smaller_than_its_recording_is_made_again(backups, member, file_recording, media_root):
     recording = file_recording(member)
     backup.run()

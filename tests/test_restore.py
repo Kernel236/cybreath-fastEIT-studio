@@ -155,3 +155,19 @@ def test_the_recordings_restored_are_those_of_the_database(
     call_command("restore", name, "--key", KEY, stdout=io.StringIO())
 
     assert (media_root / recording.file.name).read_bytes() == content
+
+
+def test_the_database_restored_is_brought_to_the_version_of_the_app_before_it_is_read(
+    backups, member, file_recording, media_root, monkeypatch
+):
+    # A backup made by an older version: its tables must get the migrations of this one before the app reads them.
+    recording, content, made = backed_up(member, file_recording, media_root)
+    steps = []
+    monkeypatch.setattr(restore, "database_is_empty", lambda: True)
+    monkeypatch.setattr(restore, "restore_database", lambda dump: steps.append("restored"))
+    monkeypatch.setattr(restore, "bring_up_to_date", lambda: steps.append("migrated"))
+
+    call_command("restore", made.file, "--key", KEY, stdout=io.StringIO())
+
+    assert steps == ["restored", "migrated"]
+    assert (media_root / recording.file.name).read_bytes() == content
