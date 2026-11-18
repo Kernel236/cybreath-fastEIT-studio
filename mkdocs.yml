@@ -1,0 +1,79 @@
+# The documentation of CyBreath - fastEIT Studio, built as fastEIT's (MkDocs + Material) so the two carry the same
+# signature. Read it locally: `.venv/bin/mkdocs serve` (with the search), or `.venv/bin/mkdocs build` and open
+# site/index.html (everything but the search). Nothing is taken from the internet: no Google Fonts, no CDN.
+site_name: CyBreath - fastEIT Studio
+site_description: A web app to analyse EIT studies with fastEIT, from the recordings to tables ready for statistical analysis
+copyright: Research use only - not a medical device
+# Pages as files (guide/install.html, not guide/install/): the links work when site/index.html is opened directly.
+use_directory_urls: false
+# The hooks build the site; they are not part of it.
+exclude_docs: |
+  hooks.py
+  __pycache__/
+
+theme:
+  name: material
+  font: false  # the fonts of the system: nothing from Google
+  logo: assets/logo.svg  # the logo of the app, brought by docs/hooks.py (one file in the whole project)
+  favicon: assets/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom  # the blue of the app (docs/assets/cybreath.css)
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+extra_css:
+  - assets/cybreath.css
+
+hooks:
+  - docs/hooks.py
+
+nav:
+  - Home: index.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: google
+            members_order: source
+            filters: ["!^_"]
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+      # Anchors as on GitHub (accented letters kept), so links work in both places.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      default_lang: python

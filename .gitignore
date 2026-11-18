@@ -32,3 +32,6 @@ CLAUDE.md
 # Editors
 .vscode/
 .idea/
+
+# The documentation built by `mkdocs build` (docs/, mkdocs.yml): never in git.
+/site/

@@ -20,3 +20,7 @@ tests
 *.bin
 *.eit
 *.asc
+# The documentation: not part of the app.
+docs
+site
+mkdocs.yml

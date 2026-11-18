@@ -1,0 +1,16 @@
+/* The colours of the app (cybreath/static/cybreath/app.css) instead of the indigo of fastEIT: the same signature, its
+   own blue. mkdocs.yml, theme palette "custom". */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #2a6fc2;
+  --md-primary-fg-color--light: #4f8bd6;
+  --md-primary-fg-color--dark: #1f5aa3;
+  --md-accent-fg-color: #1f5aa3;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #2a6fc2;
+  --md-primary-fg-color--light: #4f8bd6;
+  --md-primary-fg-color--dark: #1f5aa3;
+  --md-accent-fg-color: #79aef0;
+}
