@@ -350,6 +350,11 @@ wait_until_up() {
     return 1
 }
 
+# The setup code while the administrator is not created yet (its file exists until then); nothing afterwards.
+pending_setup_code() {
+    [ ! -f "$(env_get CYBREATH_DATA)/files/media/.setup_code" ] || setup_code
+}
+
 # The setup code of a new installation, the last one printed in the log of the web server.
 setup_code() {
     compose logs --no-log-prefix app 2>/dev/null |

@@ -13,12 +13,19 @@ if is_running && [ "$(current_hosts)" = "$(env_get CYBREATH_HOSTS)" ] && { backu
     others="$(links_for_others)"
     [ -z "$others" ] || others="
 From the other computers of this network: $others"
+    # The window of the setup code closed too early: the code is still valid until the administrator exists.
+    code="$(pending_setup_code)"
+    [ -z "$code" ] || others="$others
+
+The administrator is not created yet. The page https://localhost/setup/ asks for this setup code:
+
+    $code"
     if ask "CyBreath is running: https://localhost/ (on this computer).$others
 
 Stop it?" "Stop it" "Leave it running"; then
         exec "$REPO/deploy/stop.sh"
     fi
-    open_browser "https://localhost/"
+    open_browser "https://localhost/${code:+setup/}"
 else
     exec "$REPO/deploy/start.sh"
 fi

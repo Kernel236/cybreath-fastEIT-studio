@@ -52,8 +52,7 @@ others="$(links_for_others)"
 [ -z "$others" ] || others="
 From the other computers of this network: $others"
 certificate="The browser warns about the certificate, the first time on each computer: choose Advanced, then Proceed."
-code=""
-[ ! -f "$data/files/media/.setup_code" ] || code="$(setup_code)"
+code="$(pending_setup_code)"
 
 if [ -n "$code" ]; then
     open_browser "${link}setup/"
