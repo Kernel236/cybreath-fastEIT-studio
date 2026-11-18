@@ -5,7 +5,7 @@ The pieces of the launcher of an installation. **To install, start or stop CyBre
 applications). You do not run these files by hand:
 
 | File | What it does |
-|---|---|
+| --- | --- |
 | `cybreath.sh` | the launcher: installs the first time, then starts CyBreath, or offers to stop it |
 | `install.sh` | the installation: a new one, or "Restore from backups" |
 | `start.sh`, `stop.sh` | start and stop (the launcher calls them) |
