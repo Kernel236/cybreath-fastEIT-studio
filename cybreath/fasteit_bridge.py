@@ -12,7 +12,7 @@ import tempfile
 import fasteit
 import numpy as np
 import pandas as pd
-from fasteit.config import PreprocessingConfig, SegmentationConfig
+from fasteit.config import AnalysisConfig, PreprocessingConfig, SegmentationConfig
 from fasteit.export import combine_tables, recording_tables, write_csv
 from fasteit.export.tables import BREATH_COLUMNS_LEFT_OUT
 from fasteit.features import peep_trial_features, tidal_features
@@ -228,7 +228,7 @@ STEP_PARAMETERS = ("peep", "plateau", "driving_pressure", "tidal_volume")
 
 
 def process_recording(
-    path, *, phases, exclusions, steps, patient_id, label, tidal_volume_ml, heart_rate_bpm, peep_levels
+    path, *, phases, exclusions, steps, patient_id, label, tidal_volume_ml, heart_rate_bpm, peep_levels, ri_levels
 ):
     """Analyse a recording with fastEIT: the preprocessing of the whole file once, then each phase on its own.
 
@@ -246,6 +246,7 @@ def process_recording(
         patient_id, label, tidal_volume_ml: The information of the recording (fastEIT RecordingContext).
         heart_rate_bpm: For the cardiac filter; None if not known.
         peep_levels: The PEEP levels of the protocol of the study, or None.
+        ri_levels: The two PEEP levels of the protocol between which fastEIT computes the R/I, or None (no R/I).
 
     Returns:
         {"fasteit_version", "phases": [{"name", "type", "start", "end", "status" ("done", "needs_steps" or "failed"),
@@ -290,7 +291,10 @@ def process_recording(
                 continue
             features = None
         try:  # a phase fastEIT cannot analyse (e.g. without breaths) fails alone, with the words of fastEIT
-            features = tidal_features(recording, phase=segment) if features else peep_trial_features(trial)
+            if features:
+                features = tidal_features(recording, phase=segment)
+            else:
+                features = peep_trial_features(trial, _ri_config(ri_levels))
             phase_tables = recording_tables(features, phase=phase["name"])
         except ValueError as error:
             results.append(result | {"status": "failed", "message": str(error)})
@@ -379,6 +383,17 @@ def _shares(features, kind):
     for step, region, share in zip(rows.step, rows.region, json_values(rows.share), strict=True):
         shares.setdefault(str(int(step)), {})[region] = share
     return shares
+
+
+def _ri_config(ri_levels):
+    """The two levels of the R/I for fastEIT (0.7.0a6: they are the study's, fastEIT no longer chooses them), the
+    higher one first whatever the order typed in the settings of the study. Without them, no R/I."""
+    if not ri_levels:
+        return AnalysisConfig()
+    if len(ri_levels) != 2:
+        raise ValueError('The R/I needs two PEEP levels in the settings of the study: "ri_levels": [14, 4].')
+    high, low = sorted(ri_levels, reverse=True)
+    return AnalysisConfig(ri_peep_high=high, ri_peep_low=low)
 
 
 def _step(step):

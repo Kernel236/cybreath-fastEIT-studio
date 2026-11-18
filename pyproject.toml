@@ -7,7 +7,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.1,<6.2",
-    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a5",
+    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a6",
     # The database backend of django.tasks (Django has the API, not a backend for production): one worker.
     "django-tasks-db>=0.13,<0.14",
     # The driver of PostgreSQL, the database of the deploy (development keeps SQLite): "binary" brings its own

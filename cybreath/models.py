@@ -33,7 +33,8 @@ class Study(models.Model):
     name = models.CharField(max_length=200, unique=True)
     description = models.TextField(blank=True)
     # Default analysis settings, with the names of the fastEIT config fields,
-    # e.g. {"peep_levels": [16, 14, 12, 10, 8, 6, 4, 2, 0]}.
+    # e.g. {"peep_levels": [16, 14, 12, 10, 8, 6, 4, 2, 0], "ri_levels": [14, 4]}: the levels of the protocol, and
+    # the two between which fastEIT computes the R/I (without them, no R/I).
     analysis_settings = models.JSONField(default=dict, blank=True)
     members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="StudyMembership", related_name="studies")
     created_at = models.DateTimeField(auto_now_add=True)
