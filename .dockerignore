@@ -1,26 +1,11 @@
-# Never in an image: the data, the secrets, the local environment, the notes.
-.env
-.env.tmp
-# The data and backups of an installation, when kept next to the app: never in an image.
-data
-backups
-.git
-.venv
-.claude
-CLAUDE.md
-.superpowers
-media
-db.sqlite3*
-test_files
-staticfiles
-tests
+# Only what the image needs enters it: everything else in the folder of the app (its data, the .env, a key of the
+# backups, a folder moved aside, the notes, the tests, the documentation) never does, whatever its name.
+*
+!config/
+!cybreath/
+!docker/
+!manage.py
+!pyproject.toml
+# Never, even inside the folders allowed:
 **/__pycache__
-.pytest_cache
-.ruff_cache
-*.bin
-*.eit
-*.asc
-# The documentation: not part of the app.
-docs
-site
-mkdocs.yml
+**/*.pyc

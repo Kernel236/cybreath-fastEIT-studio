@@ -20,7 +20,7 @@ need_docker
 data="${CYBREATH_DATA:-$REPO/data}"
 [ ! -e "$data/files/.cybreath" ] || fail "There is already a data folder of CyBreath here, from an earlier installation:
   $data
-To use it again, put back its .env. To start from zero, move that folder somewhere else first."
+To use it again, put back its .env. To start from zero, move that folder out of the folder of the app first."
 cancelled="Installation cancelled: nothing was changed."
 
 restoring=""
@@ -52,18 +52,14 @@ You choose three things:
   3. where to keep the key that opens the backups."
 fi
 
-if ask "Who opens CyBreath?
-
-  Only this computer: you work on it alone (https://localhost/).
-  Also other computers: a demo, or a server for colleagues on the same network.
-
-You can change it later: CYBREATH_LISTEN, in the .env." "Only this computer" "Also other computers"; then
-    listen=127.0.0.1
-    who="only this computer"
-else
-    listen=0.0.0.0
-    who="this computer and the others of the network"
-fi
+# A list, not a question with two buttons: closing it cancels the installation, never opens CyBreath to the network.
+who="$(choose_one "Who opens CyBreath? (You can change it later: CYBREATH_LISTEN, in the .env.)" \
+    "Only this computer: you work on it alone" "Also other computers: a demo, or colleagues on the network")" ||
+    fail "$cancelled"
+case "$who" in
+    Only*) listen=127.0.0.1 && who="only this computer" ;;
+    *) listen=0.0.0.0 && who="this computer and the others of the network" ;;
+esac
 
 if [ -n "$restoring" ]; then
     while true; do
@@ -104,7 +100,10 @@ else
     while true; do
         backups="$(choose_path folder "CyBreath - the folder of the backups" "$HOME")" || fail "$cancelled"
         problem=""
-        case "$backups/" in "$data/"*) problem="The backups inside the data folder would be lost with it." ;; esac
+        case "$backups/" in
+            "$data/"*) problem="The backups inside the data folder would be lost with it." ;;
+            "$REPO/"*) problem="The backups inside the folder of the app: an update could take them away." ;;
+        esac
         if [ -f "$backups/$BACKUPS_MARK" ]; then
             # One folder, one key: the backups of another installation are never mixed with new ones.
             problem="This folder holds the backups of another installation of CyBreath: choose a new folder (or, to bring those data here, install again and choose Restore from backups)."
@@ -123,6 +122,7 @@ else
         case "$key" in
             "$backups"/*) problem="The key next to the backups: whoever finds the disk would have both." ;;
             "$data"/*) problem="The key inside the data folder would be lost with it." ;;
+            "$REPO"/*) problem="The key inside the folder of the app: it could end up in git, or in an image." ;;
         esac
         [ -d "$(dirname "$key")" ] || problem="This folder does not exist: $(dirname "$key")"
         [ ! -e "$key" ] || problem="$key already exists: it may be the key of older backups."
@@ -192,7 +192,8 @@ It becomes the database and the recordings of this installation." "Restore" "Can
         fail "The restore did not finish:
 $(sed -n '/^CommandError: /,$p' "$errors" | sed 's/^CommandError: //')
 
-The backups are untouched. To try again: move the folder $data away, then open CyBreath again."
+The backups are untouched. To try again: move the folder $data out of the folder of the app, then open CyBreath
+again (or choose an earlier day of the backups)."
     fi
     rm -f "$errors"
 else

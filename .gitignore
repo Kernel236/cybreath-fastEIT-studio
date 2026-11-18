@@ -35,3 +35,6 @@ CLAUDE.md
 
 # The documentation built by `mkdocs build` (docs/, mkdocs.yml): never in git.
 /site/
+
+# The key of the backups, if someone keeps it in the folder of the app: never in git.
+cybreath-backup-key*.txt
