@@ -153,7 +153,8 @@ def _inputs(recording):
     steps = [
         {"start": s.start, "end": s.end, **s.parameters} for s in segments if s.category == Segment.Category.PEEP_STEP
     ]
-    peep_levels = recording.study.analysis_settings.get("peep_levels") if recording.study else None
+    settings = recording.study.analysis_settings if recording.study else {}
+    peep_levels, ri_levels = settings.get("peep_levels"), settings.get("ri_levels")
     return {
         "phases": phases,
         "exclusions": [list(exclusion) for exclusion in drawn + outside],
@@ -163,4 +164,5 @@ def _inputs(recording):
         "tidal_volume_ml": recording.tidal_volume_ml,
         "heart_rate_bpm": recording.heart_rate_bpm,
         "peep_levels": peep_levels,
+        "ri_levels": ri_levels,
     }

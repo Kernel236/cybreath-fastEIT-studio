@@ -78,10 +78,12 @@ def test_processing_saves_the_analysis_and_its_tables(processable):
 
 def test_the_inputs_used_are_saved(processable):
     recording = processable()
+    recording.study.analysis_settings |= {"ri_levels": [12, 6]}
+    recording.study.save()
     process(recording)
 
     used = recording.analysis.settings_used
-    assert used["peep_levels"] == [12, 10, 8, 6]
+    assert used["peep_levels"] == [12, 10, 8, 6] and used["ri_levels"] == [12, 6]
     assert [p["name"] for p in used["phases"]] == ["baseline", "trial"]
     assert ["outside_phases"] * 3 == [label for *_, label in used["exclusions"]]  # before, between, after
     assert used["heart_rate_bpm"] is None

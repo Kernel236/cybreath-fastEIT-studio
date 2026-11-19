@@ -1,0 +1,120 @@
+# CyBreath - fastEIT Studio: the services of one installation. The settings come from the .env (see .env.example);
+# deploy/start.sh and deploy/stop.sh start and stop everything.
+#
+#   db      PostgreSQL 17, its files in CYBREATH_DATA/postgres
+#   app     the web server (gunicorn): the pages, the uploads
+#   worker  Process, one recording at a time, at most 4 GB of memory
+#   backup  the backups, encrypted, in CYBREATH_BACKUPS (an external disk): see cybreath/backup.py
+#   nginx   HTTPS on ports 443 (and 80, which sends to 443), the static files
+#
+# The recordings and the setup code live in CYBREATH_DATA/files (the app sees it as /data); the certificate in
+# CYBREATH_DATA/certs (its authority in CYBREATH_DATA/ca, which no container sees). Nothing is published but ports
+# 80 and 443 of nginx, and only on the address of CYBREATH_LISTEN (this computer alone, or the network too).
+name: cybreath
+
+x-app: &app
+  build:
+    context: .
+    target: app
+  image: cybreath-app:local
+  # The user of this computer who owns the data folders (deploy/install.sh writes it), not root.
+  user: "${CYBREATH_UID:-1000}:${CYBREATH_GID:-1000}"
+  environment:
+    CYBREATH_DEBUG: "0"  # never on in an installation (the start of the container checks it too)
+    HOME: /tmp  # the user of the container has no home: gunicorn keeps its control socket here
+    CYBREATH_SECRET_KEY: ${CYBREATH_SECRET_KEY:?the .env has no CYBREATH_SECRET_KEY}
+    CYBREATH_HOSTS: ${CYBREATH_HOSTS:?the .env has no CYBREATH_HOSTS}
+    CYBREATH_MEDIA_ROOT: /data/media
+    POSTGRES_HOST: db
+    POSTGRES_DB: ${POSTGRES_DB:-cybreath}
+    POSTGRES_USER: ${POSTGRES_USER:-cybreath}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?the .env has no POSTGRES_PASSWORD}
+    CYBREATH_BACKUPS: ${CYBREATH_BACKUPS:-}  # where the backups go on this computer: the app shows it
+    CYBREATH_BACKUP_RECIPIENT: ${CYBREATH_BACKUP_RECIPIENT:-}  # the padlock: it closes the backups, never opens them
+  volumes:
+    # A folder that is not there (its disk not connected after a restart): an error, never an empty folder made in its
+    # place. The same for every folder of the data below.
+    - type: bind
+      source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files
+      target: /data
+      bind:
+        create_host_path: false
+  depends_on:
+    db:
+      condition: service_healthy
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cybreath}
+      POSTGRES_USER: ${POSTGRES_USER:-cybreath}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?the .env has no POSTGRES_PASSWORD}
+    volumes:
+      - type: bind
+        source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/postgres
+        target: /var/lib/postgresql/data
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+
+  app:
+    <<: *app
+    command: ["web"]
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    mem_limit: 4g
+
+  backup:
+    <<: *app
+    command: ["backup"]
+    volumes:
+      - type: bind  # it only reads the recordings
+        source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/files
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${CYBREATH_BACKUPS:?the .env has no CYBREATH_BACKUPS}
+        target: /backups
+        bind:
+          # A disk that is not connected: an error, never an empty folder made in its place (start.sh then starts
+          # CyBreath without this service, and the app warns).
+          create_host_path: false
+
+  nginx:
+    build:
+      context: .
+      target: nginx
+    image: cybreath-nginx:local
+    ports:
+      # Only on the address of CYBREATH_LISTEN: 127.0.0.1 = this computer alone, 0.0.0.0 = the network too.
+      - "${CYBREATH_LISTEN:-127.0.0.1}:80:80"
+      - "${CYBREATH_LISTEN:-127.0.0.1}:443:443"
+    volumes:
+      - type: bind
+        source: ${CYBREATH_DATA:?the .env has no CYBREATH_DATA}/certs
+        target: /etc/nginx/certs
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      - app
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}

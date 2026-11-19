@@ -1,0 +1,17 @@
+{% extends "cybreath/base.html" %}
+{# With DEBUG off (the deploy) Django shows this page for every 404: an address that does not exist, or a recording #}
+{# or a study of someone else (every view starts from visible_to: what is not yours is not found). #}
+
+{% block title %}Page not found - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap page narrow-page">
+  <h1>Page not found</h1>
+  <p>This page does not exist, or it is not yours to see.</p>
+  {% if user.is_authenticated %}
+    <p><a class="button" href="{% url 'cybreath:home' %}">Back to your recordings</a></p>
+  {% else %}
+    <p><a class="button" href="{% url 'login' %}">Log in</a></p>
+  {% endif %}
+</div>
+{% endblock %}

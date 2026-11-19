@@ -6,7 +6,7 @@ the upload (lesson 6) and results only by fastEIT, so here they can be looked at
 
 from django.contrib import admin
 
-from .models import Analysis, Patient, Recording, ResultTable, Segment, Study, StudyMembership
+from .models import Analysis, BackupRun, Patient, Recording, ResultTable, Segment, Study, StudyMembership
 
 admin.site.site_header = "CyBreath - fastEIT Studio"
 
@@ -82,6 +82,20 @@ class AnalysisAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False  # results come only from fastEIT
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(BackupRun)
+class BackupRunAdmin(admin.ModelAdmin):
+    """The backups as the backup service recorded them (lesson 13): to look at, never to change by hand."""
+
+    list_display = ["started_at", "ok", "file", "size", "message"]
+    list_filter = ["ok"]
+
+    def has_add_permission(self, request):
+        return False
 
     def has_change_permission(self, request, obj=None):
         return False

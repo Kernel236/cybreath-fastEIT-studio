@@ -33,7 +33,8 @@ class Study(models.Model):
     name = models.CharField(max_length=200, unique=True)
     description = models.TextField(blank=True)
     # Default analysis settings, with the names of the fastEIT config fields,
-    # e.g. {"peep_levels": [16, 14, 12, 10, 8, 6, 4, 2, 0]}.
+    # e.g. {"peep_levels": [16, 14, 12, 10, 8, 6, 4, 2, 0], "ri_levels": [14, 4]}: the levels of the protocol, and
+    # the two between which fastEIT computes the R/I (without them, no R/I).
     analysis_settings = models.JSONField(default=dict, blank=True)
     members = models.ManyToManyField(settings.AUTH_USER_MODEL, through="StudyMembership", related_name="studies")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -406,3 +407,23 @@ class ResultTable(models.Model):
 
     def __str__(self):
         return f"{self.phase} {self.name}".strip()
+
+
+class BackupRun(models.Model):
+    """One backup of the installation (lesson 13): when, which archive of the database, how many new recordings, how
+    it went. The app warns when the last good one is too old (backup.warning). The backups themselves are in the folder
+    of the backups, never in the database."""
+
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    ok = models.BooleanField(default=False)
+    file = models.CharField(max_length=100, blank=True)  # the archive of the database, in database/
+    size = models.BigIntegerField(null=True, blank=True)  # of that archive, in bytes
+    files_added = models.PositiveIntegerField(default=0)  # recordings copied for the first time, into files/
+    message = models.TextField(blank=True)  # why it failed
+
+    class Meta:
+        ordering = ["-started_at"]  # the last one first
+
+    def __str__(self):
+        return self.file or f"Failed backup of {self.started_at:%Y-%m-%d %H:%M}"

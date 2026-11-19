@@ -1,11 +1,13 @@
 """What the app asks fastEIT: the header of an uploaded file, the missing inputs of a recording, and the signals and
 images of a recording for the browser."""
 
+import io
 import json
 from pathlib import Path
 
 import fasteit
 import numpy as np
+import pandas as pd
 import pytest
 from fasteit.parsers.draeger.bin.draeger_dtypes import FRAME_BASE_DTYPE
 
@@ -243,8 +245,14 @@ def run(path, **changes):
         "tidal_volume_ml": None,
         "heart_rate_bpm": None,
         "peep_levels": (12, 10, 8, 6),
+        "ri_levels": None,
     }
     return process_recording(path, **(inputs | changes))
+
+
+def trial_summary(result):
+    """The row of the trial in the table recordings of fastEIT, as the export writes it."""
+    return pd.read_csv(io.StringIO(result["tables"]["trial"]["recordings"])).iloc[0]
 
 
 def test_both_phases_are_analysed(breathing_bin):
@@ -257,6 +265,21 @@ def test_both_phases_are_analysed(breathing_bin):
     assert result["phases"][1]["n_breaths"] >= result["phases"][1]["n_used"]
     assert result["fasteit_version"] == fasteit.__version__
     json.dumps(result, allow_nan=False)  # plain data, ready for the database
+
+
+def test_the_r_i_is_between_the_two_levels_of_the_study(breathing_bin):
+    # fastEIT 0.7.0a6: the two steps of the R/I are the ones at two levels of the protocol, given by the study.
+    summary = trial_summary(run(breathing_bin(), ri_levels=[6, 12]))  # in any order: the higher is the high one
+
+    assert (summary["ri_peep_high__global"], summary["ri_peep_low__global"]) == (12, 6)
+    assert summary["ri__global"] > 0
+
+
+def test_without_the_two_levels_there_is_no_r_i(breathing_bin):
+    result = run(breathing_bin())
+
+    assert result["phases"][1]["status"] == "done"  # the rest of the trial is analysed
+    assert pd.isna(trial_summary(result).get("ri__global"))  # no column, or an empty one
 
 
 def test_a_trial_without_pressure_needs_steps(breathing_bin):

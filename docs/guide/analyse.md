@@ -1,0 +1,103 @@
+# Analyse a study
+
+A recording goes through three pages: **Segment** (you cut it into phases), **Review the breaths** (you check what
+fastEIT found), **Results** (you read the indices and approve). Then the approved recordings of a study are exported
+as tables ready for statistical analysis. All the analysis is done by the
+[fastEIT](https://kernel236.github.io/fastEIT/0.7/) library: the app collects your choices and shows its results.
+
+## 1. Recordings
+
+![The table of the recordings](../assets/screens/recordings.webp)
+
+On the left, the studies you are a member of, *All recordings*, and the *Unassigned files* (files not yet given to a
+study, seen only by who uploaded them). On the right, the table of the recordings:
+
+- **the state** of each recording: *To segment*, *To process*, *Processing*, *To review*, *Approved*;
+- **what is missing** in yellow (for example *no tidal volume*): click it to type the value;
+- **patient, label and notes** can be changed in the row;
+- **the filters** (a text, a state) stay in the address of the page.
+
+Tick some recordings to act on them together: **Process**, **Export**, **Move** to another study, **Delete** (the
+recordings you uploaded, and those of the studies you lead).
+
+## 2. Upload
+
+![The upload page](../assets/screens/upload.webp)
+
+Choose the files, or a whole folder, and the study they go to. Each file becomes a recording as soon as it arrives.
+
+- CyBreath analyses reconstructed images: Dräger `.bin` files and Timpel exports. The `.eit` files of a folder can be
+  kept, not analysed.
+- The same file twice is refused, even renamed.
+- Each file is saved with a generated name; its original name stays only in the database.
+
+## 3. Segment
+
+![A tidal recording on the Segment page](../assets/screens/segment-tidal.webp)
+
+The timeline shows the whole recording: the global impedance, and the signals of the ventilator when the file has
+them (pressure, flow, volume). Click the timeline to see the image at that moment; turn the wheel to zoom.
+
+Cut the recording with the three buttons, then drag on the timeline:
+
+- **+ Tidal phase**: a part to analyse breath by breath;
+- **+ PEEP trial phase**: a decremental PEEP trial, cut by fastEIT into its steps;
+- **+ Exclusion**: a part to leave out (a suction, a movement).
+
+Outside the phases, the recording is not analysed. *Save* keeps the phases; *Process* sends them to fastEIT.
+
+![A PEEP trial on the Segment page](../assets/screens/segment-peep-trial.webp)
+
+## 4. Process
+
+*Process* (on the Segment page, or on the ticked recordings of the table) puts the recording in the queue. A worker
+analyses one recording at a time: the state is *Processing*, then *To review*. A long recording takes a few minutes.
+
+## 5. Review the breaths
+
+![The breaths of a tidal phase](../assets/screens/review-tidal.webp)
+
+Every breath fastEIT found is on the timeline:
+
+- **●** used for the indices;
+- **○** valid, not used;
+- **▲** flagged by a quality check;
+- **✕** excluded.
+
+Click a breath to see its card (its image, its values, why it is flagged); exclude it or bring it back. The lines in
+blue and orange show where fastEIT read the PEEP and the plateau on the pressure. *Rerun* analyses the recording again
+with your changes.
+
+![The steps of a PEEP trial](../assets/screens/review-peep-trial.webp)
+
+For a PEEP trial, the tab **Steps** lists the steps fastEIT found: the PEEP set and measured, the breaths used, the
+driving pressure and where it comes from. **Edit the steps** copies them as blocks of breaths you can move, to correct
+one; a trial without a pressure signal is split this way, by hand.
+
+## 6. Results
+
+![The results of a tidal phase](../assets/screens/results-tidal.webp)
+
+The indices of each phase, with their figures and tables, as fastEIT computed them; each name links to how fastEIT
+computes it. For a PEEP trial: the crossing PEEP of collapse and overdistension, the best PEEP by compliance, the
+recruitment-to-inflation ratio between the two levels set in the study, and the steps.
+
+![The results of a PEEP trial](../assets/screens/results-peep-trial.webp)
+
+**Approve** when the analysis is right: only approved recordings are exported. *Withdraw* the approval to change
+something. A recording can also be downloaded alone, from its Results.
+
+## 7. Export
+
+![The summary before an export](../assets/screens/export-summary.webp)
+
+Tick the recordings in the table and choose **Export**. A summary says what goes in (the approved recordings), what is
+left out and why, and what blocks the export (for example two recordings of the same patient with the same label).
+Click a file to see its first rows. The zip holds:
+
+- `recordings.csv`: one row per recording and phase;
+- `breaths.csv`: one row per breath used;
+- `steps.csv`: one row per PEEP step;
+- `README.txt`: what each column is, and the versions of CyBreath and fastEIT.
+
+No name of a person is in the export: the patients are their codes.

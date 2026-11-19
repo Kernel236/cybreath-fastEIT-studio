@@ -1,0 +1,11 @@
+# Only what the image needs enters it: everything else in the folder of the app (its data, the .env, a key of the
+# backups, a folder moved aside, the notes, the tests, the documentation) never does, whatever its name.
+*
+!config/
+!cybreath/
+!docker/
+!manage.py
+!pyproject.toml
+# Never, even inside the folders allowed:
+**/__pycache__
+**/*.pyc

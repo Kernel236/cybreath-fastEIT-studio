@@ -35,6 +35,15 @@
   </header>
 
   <main>
+    {# The backups stopped (lesson 13): only the administrator gets backup_warning (context_processors.py). #}
+    {% with warning=backup_warning %}{% if warning %}
+      <div class="wrap backup-band" role="alert">
+        <p class="warning">
+          {{ warning }}
+          {% if perms.cybreath.view_backuprun %}<a href="{% url 'admin:cybreath_backuprun_changelist' %}">The backups</a>{% endif %}
+        </p>
+      </div>
+    {% endif %}{% endwith %}
     {% if messages %}
       <div class="wrap messages" role="status">
         {% for message in messages %}<p class="message {{ message.tags }}">{{ message }}</p>{% endfor %}

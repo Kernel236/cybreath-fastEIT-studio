@@ -5,8 +5,9 @@ from itertools import pairwise
 from pathlib import Path
 
 from django import forms
-from django.contrib.auth.forms import AuthenticationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
+from .first_run import code_matches
 from .models import Patient, Recording, Segment, Study
 
 # The files fastEIT can open: Dräger .bin (and .eit, kept but not analysable), Timpel .csv, .txt and .asc.
@@ -165,6 +166,33 @@ class TidalVolumeForm(forms.Form):
             recording.information_changed()
             recording.save()
         return recording
+
+
+class FirstRunForm(UserCreationForm):
+    """The administrator of a new installation: the setup code printed when the server started, then the name and the
+    password (with the rules of AUTH_PASSWORD_VALIDATORS, as for every account)."""
+
+    code = forms.CharField(
+        label="Setup code",
+        help_text="Shown when the server started (deploy/start.sh prints it; or: docker compose logs app).",
+    )
+    field_order = ["code", "username", "password1", "password2"]
+
+    def clean_code(self):
+        code = self.cleaned_data["code"]
+        if not code_matches(code):
+            raise forms.ValidationError(
+                "This is not the setup code. It is in the log of the server: restart it (deploy/start.sh) for a new "
+                "one."
+            )
+        return code
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.is_staff = user.is_superuser = True  # the administrator: the admin pages, every study
+        if commit:
+            user.save()
+        return user
 
 
 def clock(seconds):

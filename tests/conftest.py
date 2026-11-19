@@ -16,6 +16,25 @@ def tasks_at_once(settings):
     settings.TASKS = {"default": {"BACKEND": "django.tasks.backends.immediate.ImmediateBackend"}}
 
 
+@pytest.fixture
+def backups(settings, tmp_path, monkeypatch):
+    """The folder of the backups (lesson 13) with its mark (its disk is connected), and stand-ins for pg_dump and age,
+    which live in the image of the app, not on this computer: the "encryption" is a plain copy."""
+    from cybreath import backup, restore
+
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    (folder / backup.MARK).touch()
+    settings.BACKUPS = "/run/media/riccardo/SSD/backups"  # where it is on the computer: only shown
+    settings.BACKUP_DIR = folder  # where the backup service sees it
+    settings.BACKUP_RECIPIENT = "age1padlock"
+    monkeypatch.setattr(backup, "dump_database", lambda path: path.write_bytes(b"the database"))
+    monkeypatch.setattr(backup, "encrypt_into", lambda path, recipient: ["sh", "-c", f'cat > "{path}"'])
+    monkeypatch.setattr(restore, "decrypt_from", lambda path, key: ["cat", str(path)])
+    monkeypatch.setattr(backup, "LOCK", tmp_path / "backup.lock")  # never the lock of a real backup in /tmp
+    return folder
+
+
 @pytest.fixture(autouse=True)
 def media_root(settings, tmp_path):
     """Every test saves its files in a temporary folder, never in the media/ of the project."""

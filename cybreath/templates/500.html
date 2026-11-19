@@ -1,0 +1,21 @@
+{% load static %}<!doctype html>
+{# An error of the server. Django renders this page without the context of the request (it may be what failed): #}
+{# no user, no header of the app; only the static style. The error itself goes to the log of the container. #}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong - CyBreath - fastEIT Studio</title>
+  <link rel="icon" href="{% static 'cybreath/logo.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'cybreath/app.css' %}">
+</head>
+<body>
+  <div class="wrap page narrow-page">
+    <h1>Something went wrong</h1>
+    <p>The error has been written in the log of the server. Try again in a moment; if it happens again, tell the
+      administrator what you were doing.</p>
+    <p><a class="button" href="/">Back to the start</a></p>
+  </div>
+  <footer class="footer"><div class="wrap"><p>Research use only.</p></div></footer>
+</body>
+</html>

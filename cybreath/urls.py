@@ -8,6 +8,7 @@ from . import views
 app_name = "cybreath"
 urlpatterns = [
     path("", views.landing, name="landing"),
+    path("setup/", views.first_run_page, name="first_run"),
     path("recordings/", views.home, name="home"),
     path("studies/", RedirectView.as_view(pattern_name="cybreath:home")),  # the old address of the home
     path("studies/<int:pk>/", views.study, name="study"),

@@ -13,6 +13,11 @@ db.sqlite3-journal
 /media/
 /staticfiles/
 .env
+.env.tmp
+
+# An installation (deploy/install.sh): its data and backups, when kept next to the app. Never in git.
+/data/
+/backups/
 
 # Claude Code files (context, notes, settings): local only, never in git
 .claude/
@@ -27,3 +32,9 @@ CLAUDE.md
 # Editors
 .vscode/
 .idea/
+
+# The documentation built by `mkdocs build` (docs/, mkdocs.yml): never in git.
+/site/
+
+# The key of the backups, if someone keeps it in the folder of the app: never in git.
+cybreath-backup-key*.txt
