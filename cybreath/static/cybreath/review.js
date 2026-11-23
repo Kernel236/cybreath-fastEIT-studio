@@ -32,6 +32,7 @@ import {
   readingText,
   rerunButton,
   resizeBlock,
+  reviewExclusionOf,
   sameForEveryStep,
   samePhase,
   shareText,
@@ -87,6 +88,7 @@ const state = {
   stale: data.stale,
   ringTrace: null, // the index of the trace of the ring around the chosen breath
   pending: [], // the breaths to exclude at Rerun: {start, end, label}
+  restore: [], // the exclusions of an earlier review to take away at Rerun (their ids): breaths brought back
   blocks: new Map(), // the steps placed by hand being edited, by trial phase: [{first, last, peep, ...}]
   stepsChanged: false, // the steps placed by hand change at Rerun
   chosenBlock: null, // the index of the block chosen in the Steps tab
@@ -428,6 +430,14 @@ function renderBreaths() {
     const pending = isPending(breath);
     card.append(button(pending ? "Keep this breath (X)" : "Exclude this breath (X)", () => toggleExclusion(breath)));
     if (pending) card.append(element("span", " excluded at Rerun", "note-small"));
+  } else if (breath.mark === "excluded" && state.status !== "approved") {
+    if (reviewExclusionOf(breath, data.segments)) {
+      const back = isRestored(breath);
+      card.append(button(back ? "Keep it excluded (X)" : "Bring this breath back (X)", () => toggleRestore(breath)));
+      if (back) card.append(element("span", " back at Rerun", "note-small"));
+    } else {
+      card.append(element("p", "Excluded on the Segment page: remove the exclusion there.", "note-small"));
+    }
   }
   parts.push(card);
   $("breaths-tab").replaceChildren(...parts);
@@ -437,6 +447,16 @@ function renderBreaths() {
 // The changes, applied by Rerun: breaths to exclude and the steps placed by hand
 
 const isPending = (breath) => state.pending.some((e) => e.start === breathExclusion(breath).start);
+const isRestored = (breath) => state.restore.includes(reviewExclusionOf(breath, data.segments)?.id);
+const hasChanges = () => state.pending.length > 0 || state.restore.length > 0 || state.stepsChanged;
+
+function toggleRestore(breath) {
+  const id = reviewExclusionOf(breath, data.segments).id;
+  const index = state.restore.indexOf(id);
+  if (index >= 0) state.restore.splice(index, 1);
+  else state.restore.push(id);
+  changed();
+}
 
 function toggleExclusion(breath) {
   const exclusion = breathExclusion(breath);
@@ -669,7 +689,7 @@ function renderLog() {
 
 // The bar: one line for every phase, the warnings of fastEIT, and Rerun.
 function renderBar() {
-  const pending = pendingText(state.pending.length, state.stepsChanged);
+  const pending = pendingText(state.pending.length, state.stepsChanged, state.restore.length);
   $("process-summary").textContent = barSummary(state.review.phases);
   $("pending-changes").textContent = pending ? `Not applied yet: ${pending}` : "";
   $("discard-button").hidden = !pending;
@@ -710,7 +730,7 @@ function followWork() {
       if (answer.status === "processing" && !answer.stale) showWork(waitingText(answer.seconds ?? 0), "pending");
       else if (answer.status === "processing") showWork("The last work did not finish: Rerun.", "problem");
       else {
-        const over = workOver(answer.status, answer.error, state.pending.length > 0 || state.stepsChanged);
+        const over = workOver(answer.status, answer.error, hasChanges());
         if (over.reload) location.reload(); // the new analysis
         else showWork(over.text, over.kind);
       }
@@ -722,7 +742,7 @@ function followWork() {
 async function rerun() {
   $("rerun-button").disabled = true;
   const steps = state.stepsChanged ? stepsToSend(state.review.phases, state.blocks, data.steps) : null;
-  const changes = { exclusions: state.pending, steps };
+  const changes = { exclusions: state.pending, steps, restore: state.restore };
   const { response, answer } = await startWork(data.urls.apply, csrfToken, changes);
   if (response?.status === 409 && state.status !== "approved") {
     // Another window started a work: nothing was saved, the changes stay here; follow that work.
@@ -738,6 +758,7 @@ async function rerun() {
   }
   // Saved: the page no longer holds changes of its own, and reloads when the work is over.
   state.pending = [];
+  state.restore = [];
   state.stepsChanged = false;
   renderBar();
   showState(answer);
@@ -765,7 +786,10 @@ document.addEventListener("keydown", (event) => {
   if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return; // typing
   event.preventDefault();
   if (event.key === "x" || event.key === "X") {
-    if (state.breath && state.breath.mark !== "excluded" && state.status !== "approved") toggleExclusion(state.breath);
+    const breath = state.breath;
+    if (!breath || state.status === "approved") return;
+    if (breath.mark !== "excluded") toggleExclusion(breath);
+    else if (reviewExclusionOf(breath, data.segments)) toggleRestore(breath); // brought back at Rerun
     return;
   }
   if (event.key === "f" || event.key === "F") {
@@ -779,6 +803,7 @@ document.addEventListener("keydown", (event) => {
 
 $("discard-button").addEventListener("click", () => {
   state.pending = [];
+  state.restore = [];
   state.blocks = new Map();
   state.stepsChanged = false;
   state.chosenBlock = null;
@@ -787,7 +812,7 @@ $("discard-button").addEventListener("click", () => {
 
 window.addEventListener("beforeunload", (event) => {
   // Changes not applied: the browser asks before leaving.
-  if (state.pending.length > 0 || state.stepsChanged) event.preventDefault();
+  if (hasChanges()) event.preventDefault();
 });
 
 // The blocks of the steps, in the band at the top of the timeline: pressing on one chooses it; dragging an edge

@@ -64,9 +64,14 @@ Every breath fastEIT found is on the timeline:
 - **▲** flagged by a quality check;
 - **✕** excluded.
 
-Click a breath to see its card (its image, its values, why it is flagged); exclude it or bring it back. The lines in
-blue and orange show where fastEIT read the PEEP and the plateau on the pressure. *Rerun* analyses the recording again
-with your changes.
+Click a breath to see its card (its image, its values, why it is flagged), or use the arrows; **F** jumps to the next
+breath flagged or not used. Exclude a breath with **X**; a breath you excluded here comes back the same way (*Bring this
+breath back*), while one excluded on the Segment page comes back there, by removing its exclusion. The lines in blue
+and orange show where fastEIT read the PEEP and the plateau on the pressure. *Rerun* analyses the recording again with
+your changes.
+
+The page opens on the phase that needs work, if one does: a trial that needs its steps, or a phase fastEIT could not
+analyse, has a mark on its tab.
 
 ![The steps of a PEEP trial](../assets/screens/review-peep-trial.webp)
 

@@ -27,6 +27,7 @@ import {
   readingText,
   rerunButton,
   resizeBlock,
+  reviewExclusionOf,
   sameForEveryStep,
   samePhase,
   shareText,
@@ -191,6 +192,16 @@ test("pendingText: what Rerun will apply", () => {
   assert.equal(pendingText(1, false), "1 breath to exclude");
   assert.equal(pendingText(2, true), "2 breaths to exclude · steps changed");
   assert.equal(pendingText(0, true), "steps changed");
+  assert.equal(pendingText(1, false, 2), "1 breath to exclude · 2 breaths back");
+});
+
+test("reviewExclusionOf finds the exclusion the review made for a breath, never one drawn by hand", () => {
+  const breath = { peak: 16.0 };
+  const mine = { id: 7, category: "exclusion", source: "review", start: 15.95, end: 16.05 };
+  const drawn = { id: 8, category: "exclusion", source: "manual", start: 15.95, end: 16.05 };
+  assert.equal(reviewExclusionOf(breath, [drawn, mine]), mine);
+  assert.equal(reviewExclusionOf(breath, [drawn]), null);
+  assert.equal(reviewExclusionOf({ peak: 30 }, [mine]), null);
 });
 
 test("stepsToSend: the steps of every trial, edited or saved before (none may be lost: the list replaces them)", () => {

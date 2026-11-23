@@ -499,9 +499,10 @@ NOT_A_LIST = "The page sent something that is not a list of segments."
 
 
 def segments_json(recording):
-    """The phases and exclusions of a recording, in time order: the fields the Segment page sends, and their id."""
+    """The phases and exclusions of a recording, in time order: the fields the Segment page sends, their id, and
+    their source ("manual", drawn on the Segment page; "review", a breath excluded on the review page)."""
     drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)
-    return list(drawn.values("id", "category", "label", "phase_name", "start", "end"))
+    return list(drawn.values("id", "category", "label", "phase_name", "start", "end", "source"))
 
 
 @require_POST
@@ -986,9 +987,11 @@ def apply_review(request, pk):
     """Rerun from the review page with its changes: the breaths excluded and the PEEP steps placed by hand. Any member.
 
     The body is {"exclusions": [{"start", "end", "label"}], "steps": null or [{"start", "end", "peep", and if known
-    "plateau", "driving_pressure", "tidal_volume"}]}. Everything is checked first (SegmentForm, StepForm): with a
-    single error nothing changes. Then, in one transaction, the new exclusions, the steps (a list replaces all the
-    steps placed by hand; null leaves them) and the new state; then the work starts as with the Process button.
+    "plateau", "driving_pressure", "tidal_volume"}], and optionally "restore": [id]}: the exclusions made by an
+    earlier review to take away, breaths brought back (only those: an exclusion drawn on the Segment page is changed
+    there). Everything is checked first (SegmentForm, StepForm, the ids): with a single error nothing changes. Then,
+    in one transaction, the new exclusions, the ones taken away, the steps (a list replaces all the steps placed by
+    hand; null leaves them) and the new state; then the work starts as with the Process button.
     Without changes it is a plain Rerun. Not while the recording is processed, nor once it is approved (409).
     """
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
@@ -999,9 +1002,18 @@ def apply_review(request, pk):
         exclusions, steps = body["exclusions"], body["steps"]
     except (ValueError, KeyError, TypeError):  # not JSON, not a dictionary, or without its two keys
         return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+    restore = body.get("restore", [])
     lists = isinstance(exclusions, list) and isinstance(steps, list | None)  # steps null: leave them as they are
     if not lists or not all(isinstance(item, dict) for item in exclusions + (steps or [])):
         return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+    if not isinstance(restore, list) or not all(type(item) is int for item in restore):
+        return JsonResponse({"errors": [NOT_CHANGES]}, status=400)
+    # Only the exclusions an earlier review made on this recording come back from the review page.
+    brought_back = recording.segments.filter(pk__in=restore, category=Segment.Category.EXCLUSION, source="review")
+    if brought_back.count() != len(set(restore)):
+        return JsonResponse(
+            {"errors": ["A breath to bring back was not excluded by a review: reload the page."]}, status=400
+        )
 
     duration = recording.duration
     exclusion_forms = [SegmentForm(item | {"category": "exclusion"}, duration=duration) for item in exclusions]
@@ -1016,8 +1028,9 @@ def apply_review(request, pk):
     if errors:
         return JsonResponse({"errors": errors}, status=400)
 
-    if exclusion_forms or steps is not None:
+    if exclusion_forms or steps is not None or restore:
         with transaction.atomic():  # all the changes and the new state, or nothing
+            brought_back.delete()
             for form in exclusion_forms:
                 segment = form.save(commit=False)
                 segment.recording = recording

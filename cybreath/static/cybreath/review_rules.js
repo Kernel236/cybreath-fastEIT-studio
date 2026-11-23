@@ -75,6 +75,16 @@ export function neighbour(breaths, current, direction) {
   return breaths[Math.min(Math.max(index, 0), breaths.length - 1)];
 }
 
+/**
+ * The exclusion an earlier review made for this breath (a short one around its peak, see breathExclusion), or null:
+ * only that one can be taken away from this page. One drawn on the Segment page is changed there.
+ */
+export function reviewExclusionOf(breath, segments) {
+  const { start } = breathExclusion(breath);
+  const made = (s) => s.category === "exclusion" && s.source === "review" && Math.abs(s.start - start) < 0.005;
+  return segments.find(made) ?? null;
+}
+
 /** The phase the page opens on: the first one fastEIT did not finish ("needs_steps", "failed"), else the first. */
 export function firstPhaseToWork(phases) {
   return phases.find((phase) => phase.status !== "done") ?? phases[0];
@@ -243,8 +253,9 @@ export function workOver(status, error, pending) {
 }
 
 /** The changes Rerun will apply, for the bar: "2 breaths to exclude · steps changed". */
-export function pendingText(exclusions, stepsChanged) {
+export function pendingText(exclusions, stepsChanged, restored = 0) {
   const parts = exclusions ? [`${plural(exclusions, "breath")} to exclude`] : [];
+  if (restored) parts.push(`${plural(restored, "breath")} back`);
   if (stepsChanged) parts.push("steps changed");
   return parts.join(" · ");
 }
