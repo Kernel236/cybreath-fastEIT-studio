@@ -26,6 +26,7 @@ import {
   readingLines,
   readingText,
   rerunButton,
+  rerunQuestion,
   resizeBlock,
   reviewExclusionOf,
   sameForEveryStep,
@@ -346,4 +347,9 @@ test("nextToLook jumps to the next breath flagged or not used, both ways", () =>
   assert.equal(nextToLook(breaths, breaths[4], -1), breaths[1]);
   assert.equal(nextToLook(breaths, breaths[4], 1), null); // none after: stay
   assert.equal(nextToLook(breaths.filter((b) => b.mark === "used"), null, 1), null);
+});
+
+test("rerunQuestion asks only for a Rerun without changes", () => {
+  assert.equal(rerunQuestion(false), "Rerun with the same segments? It replaces this analysis and takes a few minutes.");
+  assert.equal(rerunQuestion(true), null); // the changes are the reason of the Rerun
 });

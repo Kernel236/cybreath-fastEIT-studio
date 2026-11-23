@@ -101,6 +101,11 @@ export function nextToLook(breaths, current, direction) {
   return null;
 }
 
+/** What Rerun asks before starting: only without changes (a click by mistake costs minutes and replaces the analysis). */
+export function rerunQuestion(hasChanges) {
+  return hasChanges ? null : "Rerun with the same segments? It replaces this analysis and takes a few minutes.";
+}
+
 /** The Rerun button: Process again with the same segments, when processed and not approved. */
 export function rerunButton(status, stale) {
   if (status === "processing" && stale) return { disabled: false, title: "Process again: the last work did not finish." };

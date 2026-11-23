@@ -31,6 +31,7 @@ import {
   readingLines,
   readingText,
   rerunButton,
+  rerunQuestion,
   resizeBlock,
   reviewExclusionOf,
   sameForEveryStep,
@@ -740,6 +741,8 @@ function followWork() {
 }
 
 async function rerun() {
+  const question = rerunQuestion(hasChanges());
+  if (question && !window.confirm(question)) return;
   $("rerun-button").disabled = true;
   const steps = state.stepsChanged ? stepsToSend(state.review.phases, state.blocks, data.steps) : null;
   const changes = { exclusions: state.pending, steps, restore: state.restore };
