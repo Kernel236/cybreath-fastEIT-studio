@@ -21,8 +21,10 @@ import {
   plotlyText,
   processButton,
   saveOutcome,
+  saveWarning,
   segmentKind,
   segmentTitle,
+  shortcut,
   summaryText,
   waitingText,
 } from "../../cybreath/static/cybreath/segment_rules.js";
@@ -142,11 +144,26 @@ test("a drag stays inside the file and keeps a segment at least 0.1 s long", () 
 });
 
 test("the Process button says why it is off", () => {
-  assert.deepEqual(processButton("to_segment", false, false), { disabled: true, title: "Add a phase first." });
-  assert.deepEqual(processButton("to_process", true, true), { disabled: true, title: "Save first." });
-  assert.deepEqual(processButton("to_process", false, true), { disabled: false, title: "Analyse the phases with fastEIT." });
-  assert.deepEqual(processButton("processing", false, true), { disabled: true, title: "It is being processed." });
-  assert.deepEqual(processButton("to_review", false, true), { disabled: true, title: "Processed: review the breaths next." });
+  const process = (disabled, title) => ({ disabled, title, text: "Process" });
+  assert.deepEqual(processButton("to_segment", false, false), process(true, "Add a phase first."));
+  assert.deepEqual(processButton("to_process", false, true), process(false, "Analyse the phases with fastEIT."));
+  assert.deepEqual(processButton("processing", false, true), process(true, "It is being processed."));
+  assert.deepEqual(processButton("to_review", false, true), process(true, "Processed: review the breaths next."));
+});
+
+test("with changes not saved, the Process button saves first: one click", () => {
+  const both = { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process" };
+  assert.deepEqual(processButton("to_process", true, true), both);
+  assert.deepEqual(processButton("approved", true, true), both);
+  assert.deepEqual(processButton("to_segment", true, false).disabled, true); // no phase: nothing to process
+  assert.deepEqual(processButton("processing", true, true).disabled, true); // the server refuses a save meanwhile
+});
+
+test("saveWarning says what Save does to a recording processed or approved", () => {
+  assert.equal(saveWarning("approved"), "Save sends it back to To process: the approval is withdrawn.");
+  assert.equal(saveWarning("to_review"), "Save sends it back to To process: the results no longer hold.");
+  assert.equal(saveWarning("to_process"), "");
+  assert.equal(saveWarning("to_segment"), "");
 });
 
 test("the time of the work is written as m:ss", () => {
@@ -155,15 +172,17 @@ test("the time of the work is written as m:ss", () => {
   assert.equal(elapsedText(65), "1:05");
 });
 
-test("after two minutes the bar asks about the worker", () => {
-  assert.equal(waitingText(12), "Processing… 0:12");
-  assert.equal(waitingText(120), "Processing… 2:00 · still waiting: is the worker running?");
+test("the bar says the next recording can be opened, and after two minutes speaks of the queue", () => {
+  assert.equal(waitingText(12), "Processing… 0:12 · you can open the next recording meanwhile.");
+  assert.match(waitingText(130), /^Processing… 2:10 · waiting for its turn/);
+  assert.doesNotMatch(waitingText(130), /worker/); // a doctor does not know what the worker is
 });
 
 test("a work taken for dead can be started again", () => {
   assert.deepEqual(processButton("processing", false, true, true), {
     disabled: false,
     title: "Process again: the last work did not finish.",
+    text: "Process",
   });
 });
 
@@ -207,4 +226,23 @@ test("timelineGeometry: the global impedance bigger, the ventilator signals smal
   assert.equal(four.height, alone.height + 3 * (75 + 14));
   assert.ok(four.domains.every(([from, to], i) => i === 0 || to < four.domains[i - 1][0])); // in order, apart
   assert.ok(four.domains[0][1] < four.lane[0]); // the signals under the band
+});
+
+test("the keys of the Segment page", () => {
+  const key = (k, more = {}) => shortcut({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
+  assert.deepEqual(key("Delete"), { action: "delete" });
+  assert.deepEqual(key("Backspace"), { action: "delete" });
+  assert.deepEqual(key("s", { ctrlKey: true }), { action: "save" });
+  assert.deepEqual(key("s", { metaKey: true }), { action: "save" }); // the Mac
+  assert.deepEqual(key("ArrowRight"), { action: "cursor", seconds: 1 });
+  assert.deepEqual(key("ArrowLeft", { shiftKey: true }), { action: "cursor", seconds: -10 });
+  assert.equal(key("s"), null);
+  assert.equal(key("ArrowRight", { ctrlKey: true }), null); // a shortcut of the browser or of the system
+});
+
+test("no key of the page while typing, nor the arrows on a tab", () => {
+  const key = (k, more) => shortcut({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
+  assert.equal(key("Delete", { typing: true }), null); // the name of a phase: Delete removes a letter
+  assert.equal(key("s", { ctrlKey: true, typing: true }), null);
+  assert.equal(key("ArrowLeft", { onTab: true }), null); // the arrows go to the next tab
 });

@@ -6,7 +6,8 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 | Module | Its job |
 | --- | --- |
 | `models.py` | the tables, the states of a recording, the rules of who sees and who deletes |
-| `views.py` | the pages and the answers of the app |
+| `views/` | the pages and the answers of the app, one module per page (`table`, `recording`, `segment`, `review`,
+`results`, `export`, `process`, `setup`) and `common` for what they share |
 | `forms.py` | the forms, and the checks of what the pages send back |
 | `importing.py` | from a file to a recording |
 | `fasteit_bridge.py` | the only module that calls fastEIT |
@@ -15,6 +16,7 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 | `export.py` | the rule of the export |
 | `backup.py`, `restore.py` | the backups of an installation, and their restore |
 | `context_processors.py` | the state of the backups, on every page of the administrator |
+| `middleware.py` | the login for every page; a request of HTMX after the session expired reloads the whole page |
 
 ## The rules the code keeps
 
@@ -32,8 +34,9 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 ## The pages
 
 - **Server-rendered HTML** for most pages, with Django templates.
-- **HTMX** in the table of the recordings: the filters, the information of a row and its notes change in place. The
-  server answers with pieces of template (Django's template partials), never with JSON.
+- **HTMX** in the table of the recordings: the filters, the information of a row and its notes change in place, and
+  a row being processed asks for itself every 5 seconds. The server answers with pieces of template (Django's
+  template partials), never with JSON.
 - **JavaScript modules** for the interactive pages (Segment, Review the breaths, Results): they ask the server for JSON
   (the signals, one image at a time, the breaths) and draw with Plotly. Their rules are pure functions in their own
   modules (`*_rules.js`), tested with `node --test`.

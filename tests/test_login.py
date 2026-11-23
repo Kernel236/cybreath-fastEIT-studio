@@ -150,3 +150,39 @@ def test_the_logo_is_one_file_used_everywhere(client):
     assert 'rel="icon" href="/static/cybreath/logo.svg"' in page  # the icon of the browser tab
     assert page.count("/static/cybreath/logo.svg") >= 3  # tab, top bar, first screen
     assert "/static/cybreath/logo.svg" in login.split("</header>")[1]  # on the login card too
+
+
+def test_a_user_changes_the_password(client, member):
+    form = {
+        "old_password": "test-password",
+        "new_password1": "a-new-long-pass-2026",
+        "new_password2": "a-new-long-pass-2026",
+    }
+
+    response = client.post("/password/", form, follow=True)
+
+    assert response.redirect_chain[-1][0] == "/password/done/"
+    assert "Your password was changed" in response.content.decode()
+    client.logout()
+    assert client.login(username="riccardo", password="a-new-long-pass-2026")
+
+
+def test_a_wrong_old_password_changes_nothing(client, member):
+    form = {"old_password": "wrong", "new_password1": "a-new-long-pass-2026", "new_password2": "a-new-long-pass-2026"}
+
+    response = client.post("/password/", form)
+
+    assert response.status_code == 200 and "old password was entered incorrectly" in response.content.decode()
+    client.logout()
+    assert client.login(username="riccardo", password="test-password")
+
+
+def test_the_name_in_the_bar_opens_the_password_page(client, member):
+    content = client.get("/recordings/").content.decode()
+
+    assert '<a class="who" href="/password/" title="Change your password">riccardo</a>' in content
+    assert "Change your password" in client.get("/password/").content.decode()  # our page, not the admin's
+
+
+def test_the_password_page_needs_a_login(client):
+    assert client.get("/password/").status_code == 302

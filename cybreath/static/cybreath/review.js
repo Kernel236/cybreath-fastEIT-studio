@@ -20,7 +20,9 @@ import {
   markCounts,
   markText,
   moveBlock,
+  firstPhaseToWork,
   neighbour,
+  nextToLook,
   nextBlock,
   peepLevel,
   pendingText,
@@ -29,7 +31,9 @@ import {
   readingLines,
   readingText,
   rerunButton,
+  rerunQuestion,
   resizeBlock,
+  reviewExclusionOf,
   sameForEveryStep,
   samePhase,
   shareText,
@@ -52,7 +56,18 @@ import {
   timelineGeometry,
   waitingText,
 } from "./segment_rules.js";
-import { axisOf, BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
+import {
+  axisOf,
+  BLUES,
+  COLOURS,
+  drawOverview,
+  drawTimeline,
+  linkOverview,
+  visibleRange,
+  wholeFileButton,
+  zoomTo,
+} from "./timeline.js";
+import { keyboardTabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("review-data").textContent);
@@ -85,6 +100,7 @@ const state = {
   stale: data.stale,
   ringTrace: null, // the index of the trace of the ring around the chosen breath
   pending: [], // the breaths to exclude at Rerun: {start, end, label}
+  restore: [], // the exclusions of an earlier review to take away at Rerun (their ids): breaths brought back
   blocks: new Map(), // the steps placed by hand being edited, by trial phase: [{first, last, peep, ...}]
   stepsChanged: false, // the steps placed by hand change at Rerun
   chosenBlock: null, // the index of the block chosen in the Steps tab
@@ -218,6 +234,7 @@ async function drawSignals(signals) {
   });
   await drawOverview(overviewEl, { time: state.time, values: state.review.signal, duration: data.duration });
   linkOverview(timelineEl, overviewEl, data.duration);
+  wholeFileButton($("whole-file"), timelineEl, data.duration);
   timelineEl.on("plotly_click", (event) => {
     const mark = event.points.find((point) => Array.isArray(point.customdata));
     if (mark) {
@@ -303,6 +320,13 @@ const element = (tag, text = "", className = "") => {
   if (className) el.className = className;
   return el;
 };
+/** A button made of one symbol, with the words a screen reader says, and a mouse shows (title). */
+const labelled = (control, words) => {
+  control.setAttribute("aria-label", words);
+  control.title = words;
+  return control;
+};
+
 const button = (text, onClick, className = "button quiet") => {
   const b = element("button", text, className);
   b.type = "button";
@@ -355,6 +379,11 @@ function renderPhaseTabs() {
     button.type = "button";
     button.setAttribute("aria-pressed", String(phase === state.phase));
     button.append(element("span", "", `swatch ${phase.type}`), element("span", phase.name));
+    if (phase.status !== "done") {
+      // The phase that stops the approval: a mark on its tab, said in words to a screen reader.
+      button.classList.add("needs-work");
+      button.append(element("span", phase.status === "needs_steps" ? " needs its steps" : " not analysed", "visually-hidden"));
+    }
     button.addEventListener("click", () => choose(phase, null));
     return button;
   });
@@ -391,7 +420,7 @@ function renderBreaths() {
 
   const breath = state.breath;
   if (!breath) {
-    parts.push(element("p", "Click a breath on the timeline, or use the arrows ← →.", "note-small"));
+    parts.push(element("p", "Click a breath on the timeline, or use the arrows ← →; F jumps to the next one flagged or not used.", "note-small"));
     $("breaths-tab").replaceChildren(...parts);
     return;
   }
@@ -401,6 +430,8 @@ function renderBreaths() {
   const next = element("button", "▶", "button quiet");
   previous.type = next.type = "button";
   previous.title = "The breath before (←)";
+  previous.setAttribute("aria-label", "The breath before");
+  next.setAttribute("aria-label", "The breath after");
   next.title = "The breath after (→)";
   previous.addEventListener("click", () => choose(phase, neighbour(phase.breaths, breath, -1)));
   next.addEventListener("click", () => choose(phase, neighbour(phase.breaths, breath, 1)));
@@ -421,6 +452,14 @@ function renderBreaths() {
     const pending = isPending(breath);
     card.append(button(pending ? "Keep this breath (X)" : "Exclude this breath (X)", () => toggleExclusion(breath)));
     if (pending) card.append(element("span", " excluded at Rerun", "note-small"));
+  } else if (breath.mark === "excluded" && state.status !== "approved") {
+    if (reviewExclusionOf(breath, data.segments)) {
+      const back = isRestored(breath);
+      card.append(button(back ? "Keep it excluded (X)" : "Bring this breath back (X)", () => toggleRestore(breath)));
+      if (back) card.append(element("span", " back at Rerun", "note-small"));
+    } else {
+      card.append(element("p", "Excluded on the Segment page: remove the exclusion there.", "note-small"));
+    }
   }
   parts.push(card);
   $("breaths-tab").replaceChildren(...parts);
@@ -430,6 +469,16 @@ function renderBreaths() {
 // The changes, applied by Rerun: breaths to exclude and the steps placed by hand
 
 const isPending = (breath) => state.pending.some((e) => e.start === breathExclusion(breath).start);
+const isRestored = (breath) => state.restore.includes(reviewExclusionOf(breath, data.segments)?.id);
+const hasChanges = () => state.pending.length > 0 || state.restore.length > 0 || state.stepsChanged;
+
+function toggleRestore(breath) {
+  const id = reviewExclusionOf(breath, data.segments).id;
+  const index = state.restore.indexOf(id);
+  if (index >= 0) state.restore.splice(index, 1);
+  else state.restore.push(id);
+  changed();
+}
 
 function toggleExclusion(breath) {
   const exclusion = breathExclusion(breath);
@@ -541,11 +590,11 @@ function blockEditor(phase, blocks, k) {
   const row = element("div", "", "block-row");
   row.append(
     element("strong", `Step ${k + 1}`),
-    button("−", () => changeBlock(phase, k, resizeBlock(block, "last", -1, limits))),
+    labelled(button("−", () => changeBlock(phase, k, resizeBlock(block, "last", -1, limits))), "One breath fewer"),
     element("span", plural(block.last - block.first + 1, "breath"), "block-count"),
-    button("+", () => changeBlock(phase, k, resizeBlock(block, "last", 1, limits))),
-    button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))),
-    button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))),
+    labelled(button("+", () => changeBlock(phase, k, resizeBlock(block, "last", 1, limits))), "One breath more"),
+    labelled(button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))), "Move one breath earlier"),
+    labelled(button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))), "Move one breath later"),
   );
   // Pressure control: the same ΔP at every PEEP, typed once in this step.
   const sameDrivingPressure = button("Same ΔP for every step", () => {
@@ -662,11 +711,11 @@ function renderLog() {
 
 // The bar: one line for every phase, the warnings of fastEIT, and Rerun.
 function renderBar() {
-  const pending = pendingText(state.pending.length, state.stepsChanged);
+  const pending = pendingText(state.pending.length, state.stepsChanged, state.restore.length);
   $("process-summary").textContent = barSummary(state.review.phases);
   $("pending-changes").textContent = pending ? `Not applied yet: ${pending}` : "";
   $("discard-button").hidden = !pending;
-  $("rerun-button").textContent = pending ? "Rerun with the changes ↻" : "Rerun ↻";
+  $("rerun-button").textContent = pending ? "Rerun with the changes" : "Rerun";
 }
 
 function render() {
@@ -703,7 +752,7 @@ function followWork() {
       if (answer.status === "processing" && !answer.stale) showWork(waitingText(answer.seconds ?? 0), "pending");
       else if (answer.status === "processing") showWork("The last work did not finish: Rerun.", "problem");
       else {
-        const over = workOver(answer.status, answer.error, state.pending.length > 0 || state.stepsChanged);
+        const over = workOver(answer.status, answer.error, hasChanges());
         if (over.reload) location.reload(); // the new analysis
         else showWork(over.text, over.kind);
       }
@@ -713,9 +762,11 @@ function followWork() {
 }
 
 async function rerun() {
+  const question = rerunQuestion(hasChanges());
+  if (question && !window.confirm(question)) return;
   $("rerun-button").disabled = true;
   const steps = state.stepsChanged ? stepsToSend(state.review.phases, state.blocks, data.steps) : null;
-  const changes = { exclusions: state.pending, steps };
+  const changes = { exclusions: state.pending, steps, restore: state.restore };
   const { response, answer } = await startWork(data.urls.apply, csrfToken, changes);
   if (response?.status === 409 && state.status !== "approved") {
     // Another window started a work: nothing was saved, the changes stay here; follow that work.
@@ -731,6 +782,7 @@ async function rerun() {
   }
   // Saved: the page no longer holds changes of its own, and reloads when the work is over.
   state.pending = [];
+  state.restore = [];
   state.stepsChanged = false;
   renderBar();
   showState(answer);
@@ -751,13 +803,25 @@ function openTab(tab) {
 }
 
 for (const tab of tabs) tab.addEventListener("click", () => openTab(tab));
+keyboardTabs(tabs);
 
 document.addEventListener("keydown", (event) => {
-  if (!state.phase || !["ArrowLeft", "ArrowRight", "x", "X"].includes(event.key)) return;
+  if (!state.phase || !["ArrowLeft", "ArrowRight", "x", "X", "f", "F"].includes(event.key)) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return; // a shortcut of the browser (Ctrl+F: find)
   if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return; // typing
+  if (event.target instanceof Element && event.target.closest('[role="tab"]') && event.key.startsWith("Arrow")) return; // the tabs
   event.preventDefault();
   if (event.key === "x" || event.key === "X") {
-    if (state.breath && state.breath.mark !== "excluded" && state.status !== "approved") toggleExclusion(state.breath);
+    const breath = state.breath;
+    if (!breath || state.status === "approved") return;
+    if (breath.mark !== "excluded") toggleExclusion(breath);
+    else if (reviewExclusionOf(breath, data.segments)) toggleRestore(breath); // brought back at Rerun
+    return;
+  }
+  if (event.key === "f" || event.key === "F") {
+    // The next breath worth a look (Shift+F: the one before); none left: the breath stays.
+    const found = nextToLook(state.phase.breaths, state.breath, event.shiftKey ? -1 : 1);
+    if (found) choose(state.phase, found);
     return;
   }
   choose(state.phase, neighbour(state.phase.breaths, state.breath, event.key === "ArrowRight" ? 1 : -1));
@@ -765,6 +829,7 @@ document.addEventListener("keydown", (event) => {
 
 $("discard-button").addEventListener("click", () => {
   state.pending = [];
+  state.restore = [];
   state.blocks = new Map();
   state.stepsChanged = false;
   state.chosenBlock = null;
@@ -773,7 +838,7 @@ $("discard-button").addEventListener("click", () => {
 
 window.addEventListener("beforeunload", (event) => {
   // Changes not applied: the browser asks before leaving.
-  if (state.pending.length > 0 || state.stepsChanged) event.preventDefault();
+  if (hasChanges()) event.preventDefault();
 });
 
 // The blocks of the steps, in the band at the top of the timeline: pressing on one chooses it; dragging an edge
@@ -887,7 +952,7 @@ async function start() {
     return;
   }
   state.review = review;
-  state.phase = review.phases[0];
+  state.phase = firstPhaseToWork(review.phases); // where there is work to do
   renderBar();
   render();
   if (!review.signal) {

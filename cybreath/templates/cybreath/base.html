@@ -22,7 +22,7 @@
             <a href="{% url 'cybreath:upload_page' %}" {% if page == "upload_page" %}aria-current="page"{% endif %}>Upload files</a>
           {% endwith %}
           {% if user.is_staff %}<a href="{% url 'admin:index' %}">Admin</a>{% endif %}
-          <span class="who">{{ user.username }}</span>
+          <a class="who" href="{% url 'password_change' %}" title="Change your password">{{ user.username }}</a>
           <form method="post" action="{% url 'logout' %}">
             {% csrf_token %}
             <button class="button quiet" type="submit">Log out</button>

@@ -5,6 +5,7 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
 need_docker
+refuse_if_elsewhere  # never the CyBreath of another folder (the same name in Docker)
 [ -f "$ENV_FILE" ] || fail "CyBreath is not installed here."
 
 echo "Stopping CyBreath..."

@@ -48,5 +48,6 @@ With a VPN on, or without a router, the IP CyBreath found may not be the one of 
 `https://<name>.local/`.
 
 **A colleague forgot the password.**
-The administrator sets a new one in *Admin*, *Users*. If the administrator forgot theirs: in a terminal, in the folder
+The administrator sets a new one in *Admin*, *Users*; the colleague then changes it with a click on their name, at the
+top of the page. If the administrator forgot theirs: in a terminal, in the folder
 of the app, `docker compose exec app python manage.py changepassword <name>`.

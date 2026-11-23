@@ -18,8 +18,8 @@ pytestmark = pytest.mark.django_db
 STEPS = [{"start": 30 + 30 * i + 14, "end": 30 + 30 * i + 29, "peep": level} for i, level in enumerate((12, 10, 8, 6))]
 
 
-def apply(client, recording, exclusions=(), steps=None):
-    body = {"exclusions": list(exclusions), "steps": steps}
+def apply(client, recording, exclusions=(), steps=None, restore=None):
+    body = {"exclusions": list(exclusions), "steps": steps} | ({"restore": restore} if restore is not None else {})
     url = reverse("cybreath:apply_review", args=[recording.pk])
     return client.post(url, json.dumps(body), content_type="application/json")
 
@@ -202,3 +202,50 @@ def test_a_wrong_step_is_refused_and_nothing_changes(client, processed, step):
     assert not recording.segments.filter(category=Segment.Category.PEEP_STEP).exists()
     recording.refresh_from_db()
     assert recording.status == Recording.Status.TO_REVIEW
+
+
+def excluded_by_the_review(client, recording):
+    """Exclude a used breath from the review page and Rerun: the breath and the exclusion that was saved."""
+    breath = next(b for b in review_data(recording.analysis)["phases"][0]["breaths"] if b["mark"] == "used")
+    exclusion = {"start": breath["peak"] - 0.05, "end": breath["peak"] + 0.05, "label": "breath 00:16.0"}
+    apply(client, recording, exclusions=[exclusion])
+    recording.refresh_from_db()
+    return breath, recording.segments.get(category=Segment.Category.EXCLUSION, source="review")
+
+
+def test_rerun_brings_back_a_breath_excluded_by_the_review(client, processed):
+    recording = processed()
+    breath, saved = excluded_by_the_review(client, recording)
+
+    response = apply(client, recording, restore=[saved.pk])
+
+    assert response.status_code == 202
+    recording.refresh_from_db()
+    assert not recording.segments.filter(pk=saved.pk).exists()
+    again = next(b for b in review_data(recording.analysis)["phases"][0]["breaths"] if b["peak"] == breath["peak"])
+    assert again["mark"] != "excluded"
+
+
+@pytest.mark.parametrize("restore", ["drawn", "other recording", "not a list", "not a number"])
+def test_restore_takes_only_the_exclusions_of_this_review(client, processed, member, study, make_recording, restore):
+    recording = processed()
+    drawn = Segment.objects.create(recording=recording, category="exclusion", label="cough", start=12, end=13)
+    other = make_recording(member, study, filename="other.bin")
+    theirs = Segment.objects.create(recording=other, category="exclusion", label="x", start=1, end=2, source="review")
+    sent = {"drawn": [drawn.pk], "other recording": [theirs.pk], "not a list": drawn.pk, "not a number": ["x"]}[restore]
+
+    response = apply(client, recording, restore=sent)
+
+    assert response.status_code == 400
+    assert Segment.objects.filter(pk__in=[drawn.pk, theirs.pk]).count() == 2  # nothing deleted
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW  # nothing changed, no work started
+
+
+def test_the_review_page_knows_which_exclusions_it_made(client, processed):
+    recording = processed()
+    excluded_by_the_review(client, recording)
+
+    segments = client.get(reverse("cybreath:review", args=[recording.pk])).context["page_data"]["segments"]
+
+    assert [s["source"] for s in segments if s["category"] == "exclusion"] == ["review"]

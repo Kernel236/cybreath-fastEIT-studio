@@ -190,6 +190,16 @@ Icon=$REPO/cybreath/static/cybreath/logo.svg
 Terminal=true
 Categories=Science;
 EOF
+            # The menu learns the new entry at once: KDE keeps a cache of the menu, which kept starting the folder
+            # of before (2026-11-20). Each tool only if this desktop has it.
+            if command -v kbuildsycoca6 >/dev/null 2>&1; then
+                kbuildsycoca6 >/dev/null 2>&1 || true
+            elif command -v kbuildsycoca5 >/dev/null 2>&1; then
+                kbuildsycoca5 >/dev/null 2>&1 || true
+            fi
+            if command -v update-desktop-database >/dev/null 2>&1; then
+                update-desktop-database "$HOME/.local/share/applications" >/dev/null 2>&1 || true
+            fi
             ;;
         Darwin)
             mkdir -p "$app/MacOS" "$app/Resources"
@@ -256,6 +266,44 @@ Then log out and in again (or restart), and open CyBreath again." ;;
     esac
     docker compose version >/dev/null 2>&1 ||
         fail "Docker Compose is missing: install the Docker Compose plugin, then open CyBreath again."
+}
+
+# --- One CyBreath per computer -----------------------------------------------------------------------------------
+# Its containers have one name (cybreath-*, the name in docker-compose.yml): a start from a second folder would take
+# the place of the first without a word (it happened on 2026-11-20, from a menu that still knew the old folder).
+
+# The folder the running CyBreath was started from, if one runs (Docker keeps it as a label of its containers).
+running_folder() {
+    docker ps --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-cybreath}" \
+        --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | head -n 1
+}
+
+# Stop here when CyBreath runs from another folder.
+refuse_if_elsewhere() {
+    local folder
+    folder="$(running_folder)"
+    [ -z "$folder" ] || [ "$folder" = "$REPO" ] || fail "CyBreath is already running on this computer, from another folder:
+  $folder
+Open or stop it from there (CyBreath, among the applications)."
+}
+
+# The folder the entry of the applications opens (Linux: the .desktop; Mac: CyBreath.app), when it is another folder
+# still installed (with its .env): that entry is already the mark of where CyBreath lives on this computer.
+installed_elsewhere() {
+    local folder=""
+    case "$(uname -s)" in
+        Linux)
+            folder="$(sed -n 's|^Exec="\(.*\)/deploy/cybreath\.sh"$|\1|p' \
+                "$HOME/.local/share/applications/cybreath.desktop" 2>/dev/null)"
+            ;;
+        Darwin)
+            # The line written by add_to_applications: exec open -a Terminal <the launcher, quoted with %q>.
+            folder="$(sed -n 's|^exec open -a Terminal ||p' "$HOME/Applications/CyBreath.app/Contents/MacOS/CyBreath" \
+                2>/dev/null | sed 's|\\\(.\)|\1|g')"
+            folder="${folder%/Install or open CyBreath.command}"
+            ;;
+    esac
+    [ -n "$folder" ] && [ "$folder" != "$REPO" ] && [ -f "$folder/.env" ] && printf '%s\n' "$folder"
 }
 
 # docker compose for this installation, from any folder.

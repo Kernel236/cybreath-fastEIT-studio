@@ -49,9 +49,12 @@
   </div>
 
   <section class="panel timeline-panel" aria-labelledby="timeline-title">
-    <h2 id="timeline-title" class="panel-title">
-      Timeline <span class="muted">· wheel to zoom · ● used · ○ valid, not used · ▲ flagged · ✕ excluded</span>
-    </h2>
+    <div class="timeline-head">
+      <h2 id="timeline-title" class="panel-title">
+        Timeline <span class="muted">· wheel to zoom · ● used · ○ valid, not used · ▲ flagged · ✕ excluded</span>
+      </h2>
+      <button type="button" id="whole-file" class="button quiet small">Whole file</button>
+    </div>
     {# Shown when fastEIT read PEEP and plateau on a pressure curve (review.js). #}
     <label class="readings-toggle" id="readings-toggle" hidden>
       <input type="checkbox" id="show-readings" checked>
@@ -72,8 +75,8 @@
     <div class="bar-actions">
       <span id="work-state" class="save-state" role="status"></span>
       <button type="button" id="discard-button" class="button quiet" hidden>Discard the changes</button>
-      <button type="button" id="rerun-button" disabled class="button quiet">Rerun ↻</button>
-      {% if recording.reviewable %}<a class="button" href="{% url 'cybreath:results' recording.pk %}">Results →</a>{% endif %}
+      <button type="button" id="rerun-button" disabled class="button quiet">Rerun</button>
+      {% if recording.reviewable %}<a class="button" href="{% url 'cybreath:results' recording.pk %}">Results</a>{% endif %}
     </div>
   </div>
 </div>

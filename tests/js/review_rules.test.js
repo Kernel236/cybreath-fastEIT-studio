@@ -16,7 +16,9 @@ import {
   markCounts,
   markText,
   moveBlock,
+  firstPhaseToWork,
   neighbour,
+  nextToLook,
   nextBlock,
   pendingText,
   peepLevel,
@@ -24,7 +26,9 @@ import {
   readingLines,
   readingText,
   rerunButton,
+  rerunQuestion,
   resizeBlock,
+  reviewExclusionOf,
   sameForEveryStep,
   samePhase,
   shareText,
@@ -189,6 +193,16 @@ test("pendingText: what Rerun will apply", () => {
   assert.equal(pendingText(1, false), "1 breath to exclude");
   assert.equal(pendingText(2, true), "2 breaths to exclude · steps changed");
   assert.equal(pendingText(0, true), "steps changed");
+  assert.equal(pendingText(1, false, 2), "1 breath to exclude · 2 breaths back");
+});
+
+test("reviewExclusionOf finds the exclusion the review made for a breath, never one drawn by hand", () => {
+  const breath = { peak: 16.0 };
+  const mine = { id: 7, category: "exclusion", source: "review", start: 15.95, end: 16.05 };
+  const drawn = { id: 8, category: "exclusion", source: "manual", start: 15.95, end: 16.05 };
+  assert.equal(reviewExclusionOf(breath, [drawn, mine]), mine);
+  assert.equal(reviewExclusionOf(breath, [drawn]), null);
+  assert.equal(reviewExclusionOf({ peak: 30 }, [mine]), null);
 });
 
 test("stepsToSend: the steps of every trial, edited or saved before (none may be lost: the list replaces them)", () => {
@@ -316,4 +330,26 @@ test("readingText: the value and where it was read, for the card of a breath", (
   assert.equal(readingText(READ[0], "plateau"), "15.3 cmH2O, read 00:02.0 - 00:02.2");
   assert.equal(readingText(READ[1], "plateau"), "-"); // no plateau
   assert.equal(readingText({ peep: 6.4, peep_from: null, peep_to: null }, "peep"), "6.4 cmH2O"); // from the ventilator
+});
+
+test("the review opens on the first phase that needs work", () => {
+  const done = { name: "baseline", status: "done" };
+  const steps = { name: "trial", status: "needs_steps" };
+  const failed = { name: "hold", status: "failed" };
+  assert.equal(firstPhaseToWork([done, steps, failed]), steps);
+  assert.equal(firstPhaseToWork([done, { name: "other", status: "done" }]), done); // all done: the first
+});
+
+test("nextToLook jumps to the next breath flagged or not used, both ways", () => {
+  const breaths = ["used", "flagged", "used", "excluded", "valid", "used"].map((mark, id) => ({ id, mark }));
+  assert.equal(nextToLook(breaths, null, 1), breaths[1]); // none chosen: the first to look at
+  assert.equal(nextToLook(breaths, breaths[1], 1), breaths[4]); // the used and the excluded are skipped
+  assert.equal(nextToLook(breaths, breaths[4], -1), breaths[1]);
+  assert.equal(nextToLook(breaths, breaths[4], 1), null); // none after: stay
+  assert.equal(nextToLook(breaths.filter((b) => b.mark === "used"), null, 1), null);
+});
+
+test("rerunQuestion asks only for a Rerun without changes", () => {
+  assert.equal(rerunQuestion(false), "Rerun with the same segments? It replaces this analysis and takes a few minutes.");
+  assert.equal(rerunQuestion(true), null); // the changes are the reason of the Rerun
 });

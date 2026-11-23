@@ -55,7 +55,7 @@ def test_the_download_of_one_recording_is_a_get(client, processed):
 
 
 def test_the_preview_shows_the_first_rows_and_counts_every_empty_cell():
-    from cybreath.views import export_view
+    from cybreath.views.export import export_view
 
     [view] = export_view({"breaths": "a,b\n1,\n2,\n3,4\n"}, limit=2)
 
@@ -208,7 +208,7 @@ def test_a_refusal_of_fastEIT_blocks_the_export(client, member, study, make_reco
     def refuse(analyses):
         raise ValueError("Two analyses with patient_id='P01', label='supine', phase='trial'.")
 
-    monkeypatch.setattr("cybreath.views.combined_tables", refuse)
+    monkeypatch.setattr("cybreath.views.export.combined_tables", refuse)
     recording = fake_analysis(make_recording, member, study, "P01", "supine")
 
     content = client.post(SUMMARY, {"recording": [recording.pk]}).content.decode()

@@ -17,6 +17,7 @@ import {
 } from "./results_rules.js";
 import { barSummary, pressureSource, STEPS_NOTE } from "./review_rules.js";
 import { BLUES, COLOURS, FONT } from "./timeline.js";
+import { keyboardTabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("results-data").textContent);
@@ -370,6 +371,7 @@ for (const tab of tabs) {
     if (tab.id === "tab-phase") renderCharts(); // Plotly draws again at the size of the shown panel
   });
 }
+keyboardTabs(tabs);
 
 async function start() {
   let results = {};

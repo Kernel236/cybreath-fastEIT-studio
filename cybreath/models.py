@@ -206,18 +206,18 @@ class Recording(models.Model):
         analysis = Analysis.objects.filter(recording=self).first()
         if analysis is None:
             return "Process the recording first."
-        for phase in analysis.review.get("phases", []):
-            if phase["status"] == "needs_steps":
-                return (
-                    f'The phase "{phase["name"]}" needs its steps: place them on the Review page and Rerun, or delete '
-                    "the phase on the Segment page."
-                )
-            if phase["status"] != "done":
-                return (
-                    f'The phase "{phase["name"]}" was not analysed by fastEIT: its message is on the Review page; '
-                    "delete the phase on the Segment page, or change it and Process again."
-                )
-        return None
+        phase = unfinished_phase(analysis.review.get("phases", []))
+        if phase is None:
+            return None
+        if phase["status"] == "needs_steps":
+            return (
+                f'The phase "{phase["name"]}" needs its steps: place them on the Review page and Rerun, or delete '
+                "the phase on the Segment page."
+            )
+        return (
+            f'The phase "{phase["name"]}" was not analysed by fastEIT: its message is on the Review page; '
+            "delete the phase on the Segment page, or change it and Process again."
+        )
 
     def approve(self, user, processed_at):
         """The analysis is right: the recording becomes the official data of the study ("Approved"), with who and when.
@@ -354,6 +354,12 @@ class Segment(models.Model):
 
     def __str__(self):
         return f"{self.get_category_display()} {self.start:g}-{self.end:g} s"
+
+
+def unfinished_phase(phases):
+    """The first phase fastEIT did not finish (its status, from fastEIT, is "needs_steps" or "failed"), or None: what
+    stops an approval (Recording.approval_problem, and the chip of the table)."""
+    return next((phase for phase in phases if phase["status"] != "done"), None)
 
 
 class Analysis(models.Model):

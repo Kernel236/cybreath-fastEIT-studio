@@ -9,8 +9,19 @@
       {% endfor %}
     </p>
   </div>
-  <div class="state-cell">
-    <span id="recording-state" class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
-    {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
+  <div class="header-side">
+    <div class="state-cell">
+      <span id="recording-state" class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
+      {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
+    </div>
+    {# "Next": the recording after this one in the last table seen, and the next one to review (views.next_recordings). #}
+    {% if next %}
+      <p class="next-links">
+        <a href="{{ next.step_url }}">Next: {{ next.patient.code|default:"no patient" }} · {{ next.label|default:"no label" }}</a>
+        {% if next_to_review and next_to_review != next %}
+          <a href="{{ next_to_review.step_url }}">Next to review: {{ next_to_review.patient.code|default:"no patient" }} · {{ next_to_review.label|default:"no label" }}</a>
+        {% endif %}
+      </p>
+    {% endif %}
   </div>
 </header>

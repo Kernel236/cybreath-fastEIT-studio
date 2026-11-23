@@ -78,9 +78,10 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
-    # Every page needs a login, unless its view is marked login_not_required (like the login page).
+    # Every page needs a login, unless its view is marked login_not_required (like the login page): Django's
+    # middleware, which also reloads the whole page for HTMX (cybreath/middleware.py).
     # After AuthenticationMiddleware, which puts request.user.
-    "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "cybreath.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

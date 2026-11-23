@@ -176,3 +176,25 @@ def test_the_page_knows_its_state_and_the_process_urls(client, member, study, fi
     assert data["status"] == "to_process"
     assert data["urls"]["process"] == reverse("cybreath:start_processing", args=[recording.pk])
     assert data["urls"]["status"] == reverse("cybreath:recording_status", args=[recording.pk])
+
+
+WITHDRAWS = 'sends the recording back to "To process"'
+
+
+@pytest.mark.parametrize(("status", "warned"), [("approved", True), ("to_review", True), ("to_process", False)])
+def test_the_information_tab_says_when_a_change_withdraws_the_results(
+    client, member, study, make_recording, status, warned
+):
+    recording = make_recording(member, study, file="recordings/a.bin", status=status)
+
+    assert (WITHDRAWS in client.get(page_url(recording)).content.decode()) is warned
+
+
+def test_the_bar_links_the_next_recording_while_it_is_processed(client, member, study, make_recording):
+    first = make_recording(member, study, file="recordings/a.bin", filename="a.bin", status="processing")
+    later = make_recording(member, study, file="recordings/b.bin", filename="b.bin", status="to_segment")
+    client.get(reverse("cybreath:study", args=[study.pk]))  # the table, kept in the session: "Next" follows it
+
+    content = client.get(page_url(first)).content.decode()
+
+    assert f'id="bar-next" class="button quiet" href="{page_url(later)}"' in content

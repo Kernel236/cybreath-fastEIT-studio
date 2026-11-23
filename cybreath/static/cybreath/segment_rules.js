@@ -164,12 +164,21 @@ export function saveOutcome(response) {
  * Processing for too long (stale: the worker stopped during it) can be started again.
  */
 export function processButton(status, unsaved, hasPhase, stale = false) {
-  if (!hasPhase) return { disabled: true, title: "Add a phase first." };
-  if (unsaved) return { disabled: true, title: "Save first." };
-  if (status === "processing" && stale) return { disabled: false, title: "Process again: the last work did not finish." };
-  if (status === "processing") return { disabled: true, title: "It is being processed." };
-  if (status === "to_process") return { disabled: false, title: "Analyse the phases with fastEIT." };
-  return { disabled: true, title: "Processed: review the breaths next." };
+  const text = "Process";
+  if (!hasPhase) return { disabled: true, title: "Add a phase first.", text };
+  if (status === "processing" && !stale) return { disabled: true, title: "It is being processed.", text };
+  // Changes not saved: one click saves them, then starts the work (the server checks them first).
+  if (unsaved) return { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process" };
+  if (status === "processing") return { disabled: false, title: "Process again: the last work did not finish.", text };
+  if (status === "to_process") return { disabled: false, title: "Analyse the phases with fastEIT.", text };
+  return { disabled: true, title: "Processed: review the breaths next.", text };
+}
+
+/** What Save does to a recording already processed or approved: said as soon as there is a change (or ""). */
+export function saveWarning(status) {
+  if (status === "approved") return "Save sends it back to To process: the approval is withdrawn.";
+  if (status === "to_review") return "Save sends it back to To process: the results no longer hold.";
+  return "";
 }
 
 const WAIT_FOR_WORKER = 120; // seconds: a work of a few minutes of recording takes much less
@@ -180,10 +189,14 @@ export function elapsedText(seconds) {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 }
 
-/** The text of the bar while Processing; after two minutes it asks whether the worker is running at all. */
+/**
+ * The text of the bar while Processing. The work goes on without the page: the next recording can be opened. After
+ * two minutes it is probably waiting for its turn (one recording at a time), or the app needs a restart.
+ */
 export function waitingText(seconds) {
   const text = `Processing… ${elapsedText(seconds)}`;
-  return seconds >= WAIT_FOR_WORKER ? `${text} · still waiting: is the worker running?` : text;
+  if (seconds < WAIT_FOR_WORKER) return `${text} · you can open the next recording meanwhile.`;
+  return `${text} · waiting for its turn (one recording at a time). If nothing moves for long, stop CyBreath and open it again.`;
 }
 
 /** What the bar says when a work is over: processed, failed (with the reason), or thrown away. */
@@ -215,4 +228,21 @@ export function timelineGeometry(rows) {
     upper -= height + gap;
   }
   return { height: plot + top + bottom, margin: { t: top, b: bottom }, lane: [(plot - lane) / plot, 1], domains };
+}
+
+/**
+ * The keys of the Segment page: Delete (or Backspace) removes the chosen segment, Ctrl+S (Cmd+S) saves, the arrows move
+ * the cursor by a second (with Shift by ten). Nothing while typing in a field, nor the arrows on a tab (they move
+ * between the tabs), nor with other modifiers (shortcuts of the browser or of the system).
+ */
+export function shortcut({ key, ctrlKey, metaKey, shiftKey, altKey, typing = false, onTab = false }) {
+  if (typing || altKey) return null;
+  if ((ctrlKey || metaKey) && key.toLowerCase() === "s") return { action: "save" };
+  if (ctrlKey || metaKey) return null;
+  if (key === "Delete" || key === "Backspace") return { action: "delete" };
+  if ((key === "ArrowLeft" || key === "ArrowRight") && !onTab) {
+    const seconds = shiftKey ? 10 : 1;
+    return { action: "cursor", seconds: key === "ArrowLeft" ? -seconds : seconds };
+  }
+  return null;
 }

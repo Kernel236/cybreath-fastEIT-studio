@@ -18,13 +18,16 @@ import {
   plotlyText,
   processButton,
   saveOutcome,
+  saveWarning,
   segmentKind,
   segmentTitle,
+  shortcut,
   summaryText,
   waitingText,
 } from "./segment_rules.js";
 import { follow, startWork } from "./process_bar.js";
-import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview } from "./timeline.js";
+import { keyboardTabs } from "./tabs.js";
+import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, wholeFileButton } from "./timeline.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
 const Plotly = window.Plotly;
@@ -320,11 +323,34 @@ for (const field of [editor.name, editor.start, editor.end]) {
   });
 }
 
-$("editor-delete").addEventListener("click", () => {
+function deleteSelected() {
   state.segments = state.segments.filter((s) => s !== state.selected);
   state.selected = null;
   changed();
+}
+
+$("editor-delete").addEventListener("click", deleteSelected);
+
+// The keys of the page (shortcut in segment_rules.js): Delete, Ctrl+S, the arrows for the cursor.
+document.addEventListener("keydown", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const typing = Boolean(target?.closest("input, select, textarea, [contenteditable]"));
+  const onTab = Boolean(target?.closest('[role="tab"]'));
+  const key = shortcut({ ...pick(event), typing, onTab });
+  if (!key) return;
+  if (key.action === "save") {
+    event.preventDefault(); // never the "save the page" of the browser
+    if (!saveButton.disabled) save();
+  } else if (key.action === "delete" && state.selected) {
+    event.preventDefault();
+    deleteSelected();
+  } else if (key.action === "cursor" && state.signals) {
+    event.preventDefault();
+    moveCursor(state.cursor + key.seconds);
+  }
 });
+
+const pick = ({ key, ctrlKey, metaKey, shiftKey, altKey }) => ({ key, ctrlKey, metaKey, shiftKey, altKey });
 
 // ---------------------------------------------------------------------------------------------------------------
 // The panel, the bar at the bottom, and the timeline: all drawn again from the state after every change
@@ -370,8 +396,11 @@ function render() {
   $("process-summary").textContent = summaryText(state.segments, data.missing);
   const hasPhase = state.segments.some((x) => x.category === "phase");
   const process = processButton(state.status, state.unsaved, hasPhase, state.stale);
-  Object.assign($("process-button"), { disabled: process.disabled, title: process.title });
+  Object.assign($("process-button"), { disabled: process.disabled || state.saving, title: process.title });
+  $("process-button").textContent = process.text;
   $("review-link").hidden = !["to_review", "approved"].includes(state.status); // processed: the next step
+  // While it is processed the work goes on without the page: the next recording of the table, if any.
+  if ($("bar-next")) $("bar-next").hidden = state.status !== "processing" || state.stale;
   updateSaveButton();
 
   if (state.signals) redrawShapes();
@@ -394,7 +423,14 @@ function updateSaveButton() {
   saveButton.disabled = state.saving || !state.unsaved || (state.status === "processing" && !state.stale);
 }
 
+/** "Not saved yet", with what Save does to a recording processed or approved. */
+function notSavedText() {
+  return ["Not saved yet", saveWarning(state.status)].filter(Boolean).join(" · ");
+}
+
+/** Save the segments; true if they are all saved. An approved recording asks first: Save withdraws the approval. */
 async function save() {
+  if (state.status === "approved" && !window.confirm(`${saveWarning("approved")} Save anyway?`)) return false;
   const version = state.version;
   state.saving = true;
   updateSaveButton();
@@ -416,7 +452,7 @@ async function save() {
     const answer = await response.json();
     showState(answer); // "To process", or "To segment" without a phase
     state.unsaved = state.version !== version; // a change made meanwhile waits for the next Save
-    showSave(state.unsaved ? "Not saved yet" : "✓ saved", state.unsaved ? "pending" : "");
+    showSave(state.unsaved ? notSavedText() : "✓ saved", state.unsaved ? "pending" : "");
   } else if (outcome === "refused") {
     // The changes stay in the page, to be corrected and saved again.
     const answer = await response.json().catch(() => ({ errors: [] }));
@@ -427,6 +463,13 @@ async function save() {
     showSave(response ? `Not saved: the server answered ${response.status}.` : "Not saved: no connection to the server.", "problem");
   }
   render();
+  return outcome === "saved" && !state.unsaved;
+}
+
+/** The Process button: with changes not saved it saves them first, and starts the work only if they were saved. */
+async function processClicked() {
+  if (state.unsaved && !(await save())) return; // refused, or not confirmed: the changes stay in the page
+  await startProcessing();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -480,7 +523,7 @@ function poll() {
 function changed() {
   state.version += 1;
   state.unsaved = true;
-  showSave("Not saved yet", "pending");
+  showSave(notSavedText(), "pending");
   render();
 }
 
@@ -502,6 +545,7 @@ for (const tab of tabs) {
     }
   });
 }
+keyboardTabs(tabs);
 
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -509,7 +553,7 @@ async function start() {
   render();
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
   saveButton.addEventListener("click", save);
-  $("process-button").addEventListener("click", startProcessing);
+  $("process-button").addEventListener("click", processClicked);
   if (state.status === "processing" && !state.stale) {
     showSave(waitingText(0), "pending"); // the page opened while the work runs: follow it
     poll();
@@ -538,6 +582,7 @@ async function start() {
   await drawTimeline(timelineEl, { ...timeline, shapes: shapes() });
   await drawOverview(overviewEl, { time: answer.time, values: answer.signals[0].values, duration: data.duration });
   linkOverview(timelineEl, overviewEl, data.duration);
+  wholeFileButton($("whole-file"), timelineEl, data.duration);
   timelineEl.on("plotly_click", (event) => moveCursor(event.points[0].x));
   timelineEl.on("plotly_selected", drawn);
   timelineEl.addEventListener("mousedown", pressBand);
