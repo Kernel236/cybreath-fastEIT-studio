@@ -131,7 +131,7 @@ def test_new_segments_are_saved_when_the_processing_is_stale(client, processable
 
 
 def test_a_work_that_cannot_be_queued_goes_back_with_a_message(client, processable, monkeypatch):
-    import cybreath.views as views
+    from cybreath.views import process as views
 
     class NoQueue:  # as if the table of the queue were missing, or the database locked
         def enqueue(self, *args):

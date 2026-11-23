@@ -1,0 +1,128 @@
+"""What the pages share: the order of the tables, where Back and Next go, the page of a recording for its state,
+the ticked recordings of a table, and the header and data of the pages of a recording."""
+
+from django.db.models import F
+from django.shortcuts import resolve_url
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from ..fasteit_bridge import (
+    missing_inputs,
+    signal_marks,
+)
+from ..forms import (
+    DRAWN_CATEGORIES,
+)
+from ..models import Recording
+
+# The order of the rows of a table: by patient (those without one at the end, the same on SQLite and PostgreSQL),
+# label and file name; the id last, so two equal rows never swap places between two reloads.
+TABLE_ORDER = (F("patient__code").asc(nulls_last=True), "label", "filename", "pk")
+
+
+VENDORS = {"draeger": "Dräger", "timpel": "Timpel"}
+
+
+def last_table(request, recording):
+    """Where "Back" goes, and what it says: the last table the user saw, with its filters (kept in the session by
+    table_page); without one, the table of the recording (its study, or the unassigned files)."""
+    seen = request.session.get("table", "")
+    if seen and url_has_allowed_host_and_scheme(seen, allowed_hosts={request.get_host()}):
+        return seen, "the recordings"
+    return table_url(recording), recording.study.name if recording.study else "the unassigned files"
+
+
+def step_url(recording):
+    """The page of a recording for its state: Segment until it is processed (Segment follows the work of a first
+    Process, which has no analysis to review yet), Review the breaths when it is to review, Results once approved;
+    its information when it cannot be analysed or has no file (demo data)."""
+    if not recording.analysable or not recording.file:
+        name = "cybreath:edit_recording"
+    elif recording.status == Recording.Status.TO_REVIEW:
+        name = "cybreath:review"
+    elif recording.status == Recording.Status.APPROVED:
+        name = "cybreath:results"
+    else:
+        name = "cybreath:segment"
+    return reverse(name, args=[recording.pk])
+
+
+def next_recordings(request, recording):
+    """ "Next" on the pages of a recording: the recording after it in the last table the user saw (its filters and
+    its order, kept in the session by table_page), and the next one to review after it. Each is None at the end of
+    the table, or when the recording is not in it; a recording deleted or out of sight since then is skipped. Each
+    carries its step_url, the page to open."""
+    ids = request.session.get("table_ids", [])
+    later = ids[ids.index(recording.pk) + 1 :] if recording.pk in ids else []
+    found = Recording.objects.visible_to(request.user).select_related("patient").in_bulk(later)
+    following = [found[pk] for pk in later if pk in found]
+    for other in following:
+        other.step_url = step_url(other)
+    to_review = [other for other in following if other.status == Recording.Status.TO_REVIEW]
+    return {
+        "next": following[0] if following else None,
+        "next_to_review": to_review[0] if to_review else None,
+    }
+
+
+def table_url(recording):
+    """The address of the table a recording is listed in: its study, or the unassigned files."""
+    if recording.study_id:
+        return reverse("cybreath:study", args=[recording.study_id])
+    return reverse("cybreath:unassigned")
+
+
+def back_to_table(request):
+    """The table the user came from (the field "back" of its form), never another site."""
+    back = request.POST.get("back", "")
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = resolve_url("cybreath:home")
+    return back
+
+
+def ticked(request):
+    """The recordings ticked in a table that the user can see: a forged "abc", or the id of a recording of someone
+    else, is left out."""
+    ids = [value for value in request.POST.getlist("recording") if value.isdigit()]
+    return Recording.objects.visible_to(request.user).filter(pk__in=ids)
+
+
+def analysable_recordings(user):
+    """The recordings of the user that the Segment page can open: with a file that has reconstructed images."""
+    return Recording.objects.visible_to(user).filter(analysable=True).exclude(file="")
+
+
+def segments_json(recording):
+    """The phases and exclusions of a recording, in time order: the fields the Segment page sends, their id, and
+    their source ("manual", drawn on the Segment page; "review", a breath excluded on the review page)."""
+    drawn = recording.segments.filter(category__in=DRAWN_CATEGORIES)
+    return list(drawn.values("id", "category", "label", "phase_name", "start", "end", "source"))
+
+
+def page_context(request, recording):
+    """What the pages Segment, Review the breaths and Results share: the header of the recording and the data of the
+    timeline and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
+    minutes, seconds = divmod(round(recording.duration), 60)
+    return {
+        "recording": recording,
+        "signal_marks": signal_marks(recording.signals),
+        "missing": missing_inputs(recording),
+        "length": f"{minutes}:{seconds:02d} min",
+        "vendor": VENDORS.get(recording.vendor, recording.vendor),
+        "back": last_table(request, recording),
+        **next_recordings(request, recording),
+        "page_data": {
+            "duration": recording.duration,
+            "fs": recording.fs,
+            "n_frames": recording.n_frames,
+            "segments": segments_json(recording),
+            "status": recording.status,
+            "error": recording.process_error,
+            "stale": recording.status == Recording.Status.PROCESSING and not recording.is_being_processed(),
+            "urls": {
+                "signals": reverse("cybreath:recording_signals", args=[recording.pk]),
+                "process": reverse("cybreath:start_processing", args=[recording.pk]),
+                "status": reverse("cybreath:recording_status", args=[recording.pk]),
+            },
+        },
+    }

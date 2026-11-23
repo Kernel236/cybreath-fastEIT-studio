@@ -6,7 +6,8 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 | Module | Its job |
 | --- | --- |
 | `models.py` | the tables, the states of a recording, the rules of who sees and who deletes |
-| `views.py` | the pages and the answers of the app |
+| `views/` | the pages and the answers of the app, one module per page (`table`, `recording`, `segment`, `review`,
+`results`, `export`, `process`, `setup`) and `common` for what they share |
 | `forms.py` | the forms, and the checks of what the pages send back |
 | `importing.py` | from a file to a recording |
 | `fasteit_bridge.py` | the only module that calls fastEIT |

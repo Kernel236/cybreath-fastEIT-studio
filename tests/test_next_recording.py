@@ -6,7 +6,7 @@ from django.test import RequestFactory
 from django.urls import reverse
 
 from cybreath.models import Recording
-from cybreath.views import next_recordings, step_url
+from cybreath.views.common import next_recordings, step_url
 
 pytestmark = pytest.mark.django_db
 

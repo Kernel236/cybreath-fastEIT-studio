@@ -143,7 +143,7 @@ def test_a_queue_that_refuses_is_said(client, processable, monkeypatch):
         def enqueue(self, *args):
             raise RuntimeError("the queue is down")
 
-    monkeypatch.setattr("cybreath.views.process_recording_task", Refusing())
+    monkeypatch.setattr("cybreath.views.process.process_recording_task", Refusing())
     recording = processable(pressure=True)
 
     response = client.post(PROCESS, {"recording": [recording.pk]})
