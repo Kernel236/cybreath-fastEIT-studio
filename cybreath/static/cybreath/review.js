@@ -320,6 +320,13 @@ const element = (tag, text = "", className = "") => {
   if (className) el.className = className;
   return el;
 };
+/** A button made of one symbol, with the words a screen reader says, and a mouse shows (title). */
+const labelled = (control, words) => {
+  control.setAttribute("aria-label", words);
+  control.title = words;
+  return control;
+};
+
 const button = (text, onClick, className = "button quiet") => {
   const b = element("button", text, className);
   b.type = "button";
@@ -423,6 +430,8 @@ function renderBreaths() {
   const next = element("button", "▶", "button quiet");
   previous.type = next.type = "button";
   previous.title = "The breath before (←)";
+  previous.setAttribute("aria-label", "The breath before");
+  next.setAttribute("aria-label", "The breath after");
   next.title = "The breath after (→)";
   previous.addEventListener("click", () => choose(phase, neighbour(phase.breaths, breath, -1)));
   next.addEventListener("click", () => choose(phase, neighbour(phase.breaths, breath, 1)));
@@ -581,11 +590,11 @@ function blockEditor(phase, blocks, k) {
   const row = element("div", "", "block-row");
   row.append(
     element("strong", `Step ${k + 1}`),
-    button("−", () => changeBlock(phase, k, resizeBlock(block, "last", -1, limits))),
+    labelled(button("−", () => changeBlock(phase, k, resizeBlock(block, "last", -1, limits))), "One breath fewer"),
     element("span", plural(block.last - block.first + 1, "breath"), "block-count"),
-    button("+", () => changeBlock(phase, k, resizeBlock(block, "last", 1, limits))),
-    button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))),
-    button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))),
+    labelled(button("+", () => changeBlock(phase, k, resizeBlock(block, "last", 1, limits))), "One breath more"),
+    labelled(button("◀", () => changeBlock(phase, k, moveBlock(block, -1, limits))), "Move one breath earlier"),
+    labelled(button("▶", () => changeBlock(phase, k, moveBlock(block, 1, limits))), "Move one breath later"),
   );
   // Pressure control: the same ΔP at every PEEP, typed once in this step.
   const sameDrivingPressure = button("Same ΔP for every step", () => {
@@ -706,7 +715,7 @@ function renderBar() {
   $("process-summary").textContent = barSummary(state.review.phases);
   $("pending-changes").textContent = pending ? `Not applied yet: ${pending}` : "";
   $("discard-button").hidden = !pending;
-  $("rerun-button").textContent = pending ? "Rerun with the changes ↻" : "Rerun ↻";
+  $("rerun-button").textContent = pending ? "Rerun with the changes" : "Rerun";
 }
 
 function render() {

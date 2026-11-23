@@ -144,7 +144,7 @@ test("a drag stays inside the file and keeps a segment at least 0.1 s long", () 
 });
 
 test("the Process button says why it is off", () => {
-  const process = (disabled, title) => ({ disabled, title, text: "Process ▶" });
+  const process = (disabled, title) => ({ disabled, title, text: "Process" });
   assert.deepEqual(processButton("to_segment", false, false), process(true, "Add a phase first."));
   assert.deepEqual(processButton("to_process", false, true), process(false, "Analyse the phases with fastEIT."));
   assert.deepEqual(processButton("processing", false, true), process(true, "It is being processed."));
@@ -152,7 +152,7 @@ test("the Process button says why it is off", () => {
 });
 
 test("with changes not saved, the Process button saves first: one click", () => {
-  const both = { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process ▶" };
+  const both = { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process" };
   assert.deepEqual(processButton("to_process", true, true), both);
   assert.deepEqual(processButton("approved", true, true), both);
   assert.deepEqual(processButton("to_segment", true, false).disabled, true); // no phase: nothing to process
@@ -182,7 +182,7 @@ test("a work taken for dead can be started again", () => {
   assert.deepEqual(processButton("processing", false, true, true), {
     disabled: false,
     title: "Process again: the last work did not finish.",
-    text: "Process ▶",
+    text: "Process",
   });
 });
 

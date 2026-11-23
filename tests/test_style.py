@@ -63,3 +63,13 @@ def test_the_only_shadows_draw_borders():
     shadows = {v.strip() for v in values("box-shadow")}
 
     assert all(shadow.startswith("inset ") for shadow in shadows), shadows
+
+
+def test_no_symbol_after_the_words_of_an_action():
+    """A button says what it does in words ("Process", "Rerun", "Results"): no ▶ or ↻ after them. The ◀ ▶ that are a
+    command alone (the breath before and after) stay, with their aria-label."""
+    app = CSS.parent.parent.parent
+    files = [*app.glob("templates/**/*.html"), *(p for p in CSS.parent.glob("*.js") if "min.js" not in p.name)]
+    found = [f"{p.name}: {m.group(0)}" for p in files for m in re.finditer(r"\w[^\S\n]*[▶↻]", p.read_text())]
+
+    assert found == []

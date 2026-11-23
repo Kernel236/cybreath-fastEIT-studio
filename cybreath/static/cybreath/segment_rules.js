@@ -164,11 +164,11 @@ export function saveOutcome(response) {
  * Processing for too long (stale: the worker stopped during it) can be started again.
  */
 export function processButton(status, unsaved, hasPhase, stale = false) {
-  const text = "Process ▶";
+  const text = "Process";
   if (!hasPhase) return { disabled: true, title: "Add a phase first.", text };
   if (status === "processing" && !stale) return { disabled: true, title: "It is being processed.", text };
   // Changes not saved: one click saves them, then starts the work (the server checks them first).
-  if (unsaved) return { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process ▶" };
+  if (unsaved) return { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process" };
   if (status === "processing") return { disabled: false, title: "Process again: the last work did not finish.", text };
   if (status === "to_process") return { disabled: false, title: "Analyse the phases with fastEIT.", text };
   return { disabled: true, title: "Processed: review the breaths next.", text };

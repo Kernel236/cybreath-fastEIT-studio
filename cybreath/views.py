@@ -730,7 +730,7 @@ def recording_results(request, pk):
 
 @require_POST
 def approve_recording(request, pk):
-    """Approve ✓ on the Results page: a form, then back to the page with a message (Post / Redirect / Get). Any member.
+    """Approve, on the Results page: a form, then back to the page with a message (Post / Redirect / Get). Any member.
     Only a recording "To review" is approved (Recording.approve)."""
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
     seen = parse_datetime(request.POST.get("processed_at", ""))  # the ticket: the analysis the page showed
