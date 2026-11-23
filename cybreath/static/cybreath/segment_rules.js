@@ -229,3 +229,20 @@ export function timelineGeometry(rows) {
   }
   return { height: plot + top + bottom, margin: { t: top, b: bottom }, lane: [(plot - lane) / plot, 1], domains };
 }
+
+/**
+ * The keys of the Segment page: Delete (or Backspace) removes the chosen segment, Ctrl+S (Cmd+S) saves, the arrows move
+ * the cursor by a second (with Shift by ten). Nothing while typing in a field, nor the arrows on a tab (they move
+ * between the tabs), nor with other modifiers (shortcuts of the browser or of the system).
+ */
+export function shortcut({ key, ctrlKey, metaKey, shiftKey, altKey, typing = false, onTab = false }) {
+  if (typing || altKey) return null;
+  if ((ctrlKey || metaKey) && key.toLowerCase() === "s") return { action: "save" };
+  if (ctrlKey || metaKey) return null;
+  if (key === "Delete" || key === "Backspace") return { action: "delete" };
+  if ((key === "ArrowLeft" || key === "ArrowRight") && !onTab) {
+    const seconds = shiftKey ? 10 : 1;
+    return { action: "cursor", seconds: key === "ArrowLeft" ? -seconds : seconds };
+  }
+  return null;
+}

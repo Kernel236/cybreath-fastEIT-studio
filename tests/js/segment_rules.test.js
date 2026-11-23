@@ -24,6 +24,7 @@ import {
   saveWarning,
   segmentKind,
   segmentTitle,
+  shortcut,
   summaryText,
   waitingText,
 } from "../../cybreath/static/cybreath/segment_rules.js";
@@ -225,4 +226,23 @@ test("timelineGeometry: the global impedance bigger, the ventilator signals smal
   assert.equal(four.height, alone.height + 3 * (75 + 14));
   assert.ok(four.domains.every(([from, to], i) => i === 0 || to < four.domains[i - 1][0])); // in order, apart
   assert.ok(four.domains[0][1] < four.lane[0]); // the signals under the band
+});
+
+test("the keys of the Segment page", () => {
+  const key = (k, more = {}) => shortcut({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
+  assert.deepEqual(key("Delete"), { action: "delete" });
+  assert.deepEqual(key("Backspace"), { action: "delete" });
+  assert.deepEqual(key("s", { ctrlKey: true }), { action: "save" });
+  assert.deepEqual(key("s", { metaKey: true }), { action: "save" }); // the Mac
+  assert.deepEqual(key("ArrowRight"), { action: "cursor", seconds: 1 });
+  assert.deepEqual(key("ArrowLeft", { shiftKey: true }), { action: "cursor", seconds: -10 });
+  assert.equal(key("s"), null);
+  assert.equal(key("ArrowRight", { ctrlKey: true }), null); // a shortcut of the browser or of the system
+});
+
+test("no key of the page while typing, nor the arrows on a tab", () => {
+  const key = (k, more) => shortcut({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
+  assert.equal(key("Delete", { typing: true }), null); // the name of a phase: Delete removes a letter
+  assert.equal(key("s", { ctrlKey: true, typing: true }), null);
+  assert.equal(key("ArrowLeft", { onTab: true }), null); // the arrows go to the next tab
 });

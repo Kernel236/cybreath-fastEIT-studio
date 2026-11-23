@@ -21,10 +21,12 @@ import {
   saveWarning,
   segmentKind,
   segmentTitle,
+  shortcut,
   summaryText,
   waitingText,
 } from "./segment_rules.js";
 import { follow, startWork } from "./process_bar.js";
+import { keyboardTabs } from "./tabs.js";
 import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, wholeFileButton } from "./timeline.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
@@ -321,11 +323,34 @@ for (const field of [editor.name, editor.start, editor.end]) {
   });
 }
 
-$("editor-delete").addEventListener("click", () => {
+function deleteSelected() {
   state.segments = state.segments.filter((s) => s !== state.selected);
   state.selected = null;
   changed();
+}
+
+$("editor-delete").addEventListener("click", deleteSelected);
+
+// The keys of the page (shortcut in segment_rules.js): Delete, Ctrl+S, the arrows for the cursor.
+document.addEventListener("keydown", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const typing = Boolean(target?.closest("input, select, textarea, [contenteditable]"));
+  const onTab = Boolean(target?.closest('[role="tab"]'));
+  const key = shortcut({ ...pick(event), typing, onTab });
+  if (!key) return;
+  if (key.action === "save") {
+    event.preventDefault(); // never the "save the page" of the browser
+    if (!saveButton.disabled) save();
+  } else if (key.action === "delete" && state.selected) {
+    event.preventDefault();
+    deleteSelected();
+  } else if (key.action === "cursor" && state.signals) {
+    event.preventDefault();
+    moveCursor(state.cursor + key.seconds);
+  }
 });
+
+const pick = ({ key, ctrlKey, metaKey, shiftKey, altKey }) => ({ key, ctrlKey, metaKey, shiftKey, altKey });
 
 // ---------------------------------------------------------------------------------------------------------------
 // The panel, the bar at the bottom, and the timeline: all drawn again from the state after every change
@@ -520,6 +545,7 @@ for (const tab of tabs) {
     }
   });
 }
+keyboardTabs(tabs);
 
 // ---------------------------------------------------------------------------------------------------------------
 

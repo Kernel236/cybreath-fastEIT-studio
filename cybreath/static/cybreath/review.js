@@ -67,6 +67,7 @@ import {
   wholeFileButton,
   zoomTo,
 } from "./timeline.js";
+import { keyboardTabs } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("review-data").textContent);
@@ -793,11 +794,13 @@ function openTab(tab) {
 }
 
 for (const tab of tabs) tab.addEventListener("click", () => openTab(tab));
+keyboardTabs(tabs);
 
 document.addEventListener("keydown", (event) => {
   if (!state.phase || !["ArrowLeft", "ArrowRight", "x", "X", "f", "F"].includes(event.key)) return;
   if (event.ctrlKey || event.metaKey || event.altKey) return; // a shortcut of the browser (Ctrl+F: find)
   if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return; // typing
+  if (event.target instanceof Element && event.target.closest('[role="tab"]') && event.key.startsWith("Arrow")) return; // the tabs
   event.preventDefault();
   if (event.key === "x" || event.key === "X") {
     const breath = state.breath;
