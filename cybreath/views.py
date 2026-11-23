@@ -127,13 +127,17 @@ def table_page(request, recordings, context):
             | Q(filename__icontains=query)
             | Q(notes__icontains=query)
         )
+    # How many recordings of each state the search finds: the numbers on the filters of the state.
+    found = dict(recordings.order_by().values_list("status").annotate(n=Count("pk")))
     if state:
         recordings = recordings.filter(status=state)
     context |= {
         "recordings": table_rows(recordings),
         "total": total,
         "filters": {"q": query, "state": state},
-        "states": Recording.Status.choices,
+        "state_counts": [(value, name, found.get(value, 0)) for value, name in Recording.Status.choices],
+        "n_found": sum(found.values()),
+        "htmx": bool(request.headers.get("HX-Request")),
         "move_studies": Study.objects.visible_to(request.user)
         .exclude(pk=getattr(context.get("selected"), "pk", None))
         .order_by("name"),

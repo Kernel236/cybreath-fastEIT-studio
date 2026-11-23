@@ -88,15 +88,26 @@
         <form class="table-filters" method="get" hx-get="{{ request.path }}" hx-target="#recordings" hx-swap="outerHTML"
               hx-trigger="input delay:300ms, change, submit" hx-push-url="true">
           <input type="search" name="q" value="{{ filters.q }}" placeholder="Patient, label, file or notes" aria-label="Search the recordings">
-          <select name="state" aria-label="State">
-            <option value="">Every state</option>
-            {% for value, name in states %}<option value="{{ value }}"{% if value == filters.state %} selected{% endif %}>{{ name }}</option>{% endfor %}
-          </select>
+          {# The states: one choice (radio buttons, the arrows move between them), each with how many the search finds. #}
+          <fieldset class="state-filters">
+            <legend class="visually-hidden">State</legend>
+            <input type="radio" class="visually-hidden" id="state-all" name="state" value=""{% if not filters.state %} checked{% endif %}>
+            <label for="state-all" class="state-chip">All <span id="n-all" class="n">{{ n_found }}</span></label>
+            {% for value, name, n in state_counts %}
+              <input type="radio" class="visually-hidden" id="state-{{ value }}" name="state" value="{{ value }}"{% if value == filters.state %} checked{% endif %}>
+              <label for="state-{{ value }}" class="state-chip{% if not n %} none{% endif %}">{{ name }} <span id="n-{{ value }}" class="n">{{ n }}</span></label>
+            {% endfor %}
+          </fieldset>
           <noscript><button class="button quiet" type="submit">Filter</button></noscript>
           <a class="button quiet" href="{{ request.path }}">Clear</a>
         </form>
       {% endif %}
       {% partialdef recordings inline %}
+        {# To HTMX the numbers of the filters too, out of band: HTMX puts each in place of the one with its id. #}
+        {% if htmx %}
+          <span id="n-all" class="n" hx-swap-oob="true">{{ n_found }}</span>
+          {% for value, name, n in state_counts %}<span id="n-{{ value }}" class="n" hx-swap-oob="true">{{ n }}</span>{% endfor %}
+        {% endif %}
         <div id="recordings">
           {% if recordings %}
             {# Export, Move and Delete: the boxes of this form are in the table (form="table-form"), outside it, so that #}
@@ -148,7 +159,7 @@
                       <input type="checkbox" id="pick-{{ recording.pk }}" hx-preserve name="recording" value="{{ recording.pk }}" form="table-form" aria-label="Select {{ recording.filename }}">
                     </td>
                     {% if all_recordings %}
-                      <td class="study">{% if recording.study %}<a href="{% url 'cybreath:study' recording.study_id %}" title="{{ recording.study.name }}">{{ recording.study.name }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+                      <td class="study-cell">{% if recording.study %}<a href="{% url 'cybreath:study' recording.study_id %}" title="{{ recording.study.name }}">{{ recording.study.name }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
                     {% endif %}
                     {% if editing == "info" %}
                       <td colspan="2">
@@ -170,7 +181,7 @@
                     {% else %}
                       {# Patient and label open the recording at the page of its state; ✎ changes them in the row. #}
                       <td><a href="{{ recording.step_url }}">{{ recording.patient.code|default:"-" }}</a></td>
-                      <td><a href="{{ recording.step_url }}">{{ recording.label|default:"-" }}</a>
+                      <td class="label-cell"><a href="{{ recording.step_url }}">{{ recording.label|default:"-" }}</a>
                         <button type="button" class="edit-row" title="Change the patient or the label" aria-label="Change the patient or the label" hx-get="{% url 'cybreath:row' recording.pk %}?edit=info{% if all_recordings %}&amp;all=1{% endif %}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">✎</button>
                       </td>
                     {% endif %}

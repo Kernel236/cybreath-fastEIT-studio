@@ -61,7 +61,10 @@ def test_the_filters_are_a_form_of_the_page_that_works_without_javascript(client
     content = client.get(f"/studies/{study.pk}/", {"q": "park", "state": "to_review"}).content.decode()
 
     assert 'method="get"' in content and 'value="park"' in content
-    assert '<option value="to_review" selected>' in content
+    assert (
+        '<input type="radio" class="visually-hidden" id="state-to_review" name="state" value="to_review" checked>'
+        in content
+    )
     assert 'hx-push-url="true"' in content  # the filters go into the address: reload and Back keep them
 
 
@@ -479,3 +482,20 @@ def made_to_review(recording):
     recording.status = "to_review"
     recording.save()
     return recording
+
+
+def test_the_state_filters_show_their_counts_after_the_search(client, study, three):
+    content = client.get(f"/studies/{study.pk}/", {"q": "park"}).content.decode()
+
+    # "park" finds b.bin (to review) and c_PARK.bin (to segment); the counts are of those two, before the state.
+    for state, n in [("all", 2), ("to_review", 1), ("to_segment", 1), ("approved", 0), ("processing", 0)]:
+        assert f'id="n-{state}" class="n">{n}<' in content
+    assert '<input type="radio" class="visually-hidden" id="state-all" name="state" value="" checked>' in content
+
+
+def test_htmx_updates_the_counts_with_the_rows(client, study, three):
+    content = client.get(f"/studies/{study.pk}/", {"q": "damped"}, **HTMX).content.decode()
+
+    assert '<span id="n-all" class="n" hx-swap-oob="true">1</span>' in content  # outside the rows: out of band
+    assert '<span id="n-to_review" class="n" hx-swap-oob="true">1</span>' in content
+    assert "hx-swap-oob" not in client.get(f"/studies/{study.pk}/").content.decode()  # the whole page: in place

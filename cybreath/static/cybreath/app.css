@@ -256,6 +256,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .table-filters { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
 .table-filters input[type="search"] { font: inherit; padding: 0.35rem 0.6rem; border: 1px solid var(--field); border-radius: 6px; min-width: min(20rem, 100%); }
 .table-filters select, .table-actions select { width: auto; padding: 0.3rem 0.5rem; }  /* not the 100% of the forms */
+/* The filters of the state: chips with their numbers; the one chosen is filled. */
+.state-filters { display: flex; flex-wrap: wrap; gap: 0.35rem; border: 0; margin: 0; padding: 0; }
+.state-chip { display: inline-flex; gap: 0.35rem; align-items: center; margin: 0; padding: 0.2rem 0.65rem; border: 1px solid var(--rule); border-radius: 999px; font-size: 0.88rem; font-weight: 400; cursor: pointer; background: var(--paper); }
+.state-chip:hover { border-color: var(--used); }
+.state-chip .n { font-weight: 600; font-variant-numeric: tabular-nums; }
+.state-chip.none { color: var(--muted); }
+input:checked + .state-chip { background: var(--used-dark); border-color: var(--used-dark); color: #fff; }
 .table-actions label { display: inline; margin: 0; font-weight: 400; }
 .table-head { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 0.75rem; min-height: 2.6rem; }
 .table-count { margin: 0; color: var(--muted); font-size: 0.9rem; }
@@ -269,8 +276,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .edit-row:hover, .add-note:hover { color: var(--used-dark); background: var(--wash); }
 .recordings-table tr.editing td { background: #fffdf3; }
 .recordings-table td.notes { max-width: 22rem; overflow-wrap: anywhere; }
-.add-note { color: var(--field); font-style: italic; white-space: nowrap; padding: 0; }
-.recordings-table td.study a { display: inline-block; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.add-note { color: var(--field); font-style: italic; padding: 0; }
+/* On a wide screen a row stays on one line (a label is short: with its ✎); on a narrow one the cells wrap, so the
+   table fits the window without scrolling sideways. */
+@media (min-width: 1100px) {
+  .add-note, .recordings-table td.label-cell { white-space: nowrap; }
+}
+.recordings-table td.study-cell a { display: inline-block; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .row-form { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
 .row-form input { font: inherit; width: 9rem; padding: 0.25rem 0.45rem; border: 1px solid var(--used); border-radius: 5px; }
 .row-form textarea { font: inherit; width: 100%; min-width: 16rem; padding: 0.3rem 0.45rem; border: 1px solid var(--used); border-radius: 5px; }
