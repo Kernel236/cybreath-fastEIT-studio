@@ -394,3 +394,38 @@ def test_htmx_after_the_session_expired_reloads_the_whole_page(client, member, s
 
     assert answer.status_code == 200 and answer["HX-Refresh"] == "true"  # not the login page inside the table
     assert client.get(url).status_code == 302  # a page, not HTMX: Django's redirect to the login, as before
+
+
+@pytest.mark.parametrize(
+    ("status", "page"),
+    [("to_segment", "segment"), ("to_process", "segment"), ("to_review", "review"), ("approved", "results")],
+)
+def test_the_state_chip_always_links_to_the_right_step(client, member, study, make_recording, status, page):
+    from django.urls import reverse
+
+    recording = make_recording(member, study, file="recordings/a.bin", status=status)
+    url = reverse(f"cybreath:{page}", args=[recording.pk])
+
+    assert f'<a class="state {status}" href="{url}"' in row_of(client, recording)
+
+
+def test_patient_and_label_link_to_the_right_step(client, member, study, make_recording):
+    from cybreath.models import Patient
+
+    patient = Patient.objects.create(study=study, code="P07")
+    recording = make_recording(member, study, patient=patient, label="supine", file="recordings/a.bin")
+    content = row_of(client, recording)
+
+    assert f'<a href="/recordings/{recording.pk}/segment/">P07</a>' in content
+    assert f'<a href="/recordings/{recording.pk}/segment/">supine</a>' in content
+
+
+def test_patient_label_and_notes_are_changed_with_buttons(client, member, study, make_recording):
+    recording = make_recording(member, study, file="recordings/a.bin", notes="damped line")
+    content = row_of(client, recording)
+
+    assert 'aria-label="Change the patient or the label"' in content
+    assert 'aria-label="Change the notes"' in content
+    assert "<td class=\"editable\"" not in content and 'class="notes editable"' not in content  # buttons, not cells
+    empty = make_recording(member, study, file="recordings/b.bin", filename="b.bin")
+    assert '<button type="button" class="add-note"' in row_of(client, empty)

@@ -188,9 +188,11 @@ def phase_text(segment):
 
 
 def table_rows(recordings):
-    """The recordings of a table, each with its phases (marked in Segment) and its missing inputs."""
+    """The recordings of a table, each with its phases (marked in Segment), its missing inputs and the page to open
+    it at (step_url)."""
     table = list(recordings)
     for recording in table:
+        recording.step_url = step_url(recording)
         phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
         recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)

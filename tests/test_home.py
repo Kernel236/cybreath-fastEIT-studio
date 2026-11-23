@@ -25,7 +25,7 @@ def test_the_recordings_page_lists_every_recording_the_user_can_see(
     assert response.context["n_all"] == 2  # not the recordings of others
     assert "<h1>All recordings</h1>" in response.text
     # The study of each recording is a column of the table: a link to the study, or "Unassigned".
-    assert f'href="/studies/{study.pk}/">SPARK</a>' in response.text
+    assert f'href="/studies/{study.pk}/" title="SPARK">SPARK</a>' in response.text  # the title: a long name is cut
     assert "Unassigned</span>" in response.text
 
 
