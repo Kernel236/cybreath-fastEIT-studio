@@ -139,7 +139,7 @@ def test_the_boxes_are_outside_the_small_forms(client, study, three):
     # Enter in the box of the patient sends the small form of the row, never the form of Delete.
     content = client.get(f"/studies/{study.pk}/").content.decode()
 
-    assert f'<input type="checkbox" name="recording" value="{three[0].pk}" form="table-form"' in content
+    assert f'name="recording" value="{three[0].pk}" form="table-form"' in content
 
 
 def test_a_stranger_cannot_open_or_change_a_row(client, three, django_user_model):
@@ -340,3 +340,57 @@ def test_a_code_the_new_study_already_has_is_reused(client, study, three, other_
 
     three[0].refresh_from_db()
     assert three[0].patient == existing and Patient.objects.filter(study=other_study, code="P01").count() == 1
+
+
+def row_of(client, recording, edit=None):
+    """The row of a recording as HTMX asks for it (with ?edit=, its small form)."""
+    from django.urls import reverse
+
+    url = reverse("cybreath:row", args=[recording.pk])
+    return client.get(url, {"edit": edit} if edit else {}, **HTMX).content.decode()
+
+
+POLL = 'hx-trigger="every 5s"'
+
+
+def test_a_row_being_processed_asks_for_itself_every_5_seconds(client, member, study, make_recording):
+    from django.utils import timezone
+
+    recording = make_recording(member, study, file="recordings/a.bin", status="processing")
+    recording.processing_started_at = timezone.now()
+    recording.save()
+
+    content = row_of(client, recording)
+
+    assert POLL in content and f'hx-get="/recordings/{recording.pk}/row/"' in content
+
+
+def test_a_row_waiting_for_nothing_does_not_poll(client, member, study, make_recording):
+    from django.utils import timezone
+
+    to_review = make_recording(member, study, file="recordings/a.bin", status="to_review")
+    editing = make_recording(member, study, file="recordings/b.bin", status="processing")
+    dead = make_recording(member, study, file="recordings/c.bin", status="processing")  # taken for dead: no start
+    editing.processing_started_at = timezone.now()
+    editing.save()
+
+    assert POLL not in row_of(client, to_review)
+    assert POLL not in row_of(client, editing, edit="notes")  # never under the hands of who is typing
+    assert POLL not in row_of(client, dead)
+
+
+def test_the_tick_of_a_row_survives_its_redraw(client, member, study, make_recording):
+    recording = make_recording(member, study, file="recordings/a.bin")
+
+    assert f'id="pick-{recording.pk}" hx-preserve' in row_of(client, recording)
+
+
+def test_htmx_after_the_session_expired_reloads_the_whole_page(client, member, study, make_recording):
+    recording = make_recording(member, study, file="recordings/a.bin")
+    client.logout()
+    url = f"/recordings/{recording.pk}/row/"
+
+    answer = client.get(url, **HTMX)
+
+    assert answer.status_code == 200 and answer["HX-Refresh"] == "true"  # not the login page inside the table
+    assert client.get(url).status_code == 302  # a page, not HTMX: Django's redirect to the login, as before

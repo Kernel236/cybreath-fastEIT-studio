@@ -15,6 +15,7 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 | `export.py` | the rule of the export |
 | `backup.py`, `restore.py` | the backups of an installation, and their restore |
 | `context_processors.py` | the state of the backups, on every page of the administrator |
+| `middleware.py` | the login for every page; a request of HTMX after the session expired reloads the whole page |
 
 ## The rules the code keeps
 
@@ -32,8 +33,9 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 ## The pages
 
 - **Server-rendered HTML** for most pages, with Django templates.
-- **HTMX** in the table of the recordings: the filters, the information of a row and its notes change in place. The
-  server answers with pieces of template (Django's template partials), never with JSON.
+- **HTMX** in the table of the recordings: the filters, the information of a row and its notes change in place, and
+  a row being processed asks for itself every 5 seconds. The server answers with pieces of template (Django's
+  template partials), never with JSON.
 - **JavaScript modules** for the interactive pages (Segment, Review the breaths, Results): they ask the server for JSON
   (the signals, one image at a time, the breaths) and draw with Plotly. Their rules are pure functions in their own
   modules (`*_rules.js`), tested with `node --test`.

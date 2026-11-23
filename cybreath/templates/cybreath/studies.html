@@ -141,9 +141,11 @@
                     {# One row: HTMX asks for it again with its small form (?edit=), and puts the answer in its place. #}
                     {% partialdef row inline %}
                   {% with all=all_recordings|yesno:"?all=1," %}
-                  <tr id="row-{{ recording.pk }}"{% if editing %} class="editing"{% endif %}>
+                  {# A row being processed asks for itself every 5 seconds, until the work is over (not while edited). #}
+                  <tr id="row-{{ recording.pk }}"{% if editing %} class="editing"{% elif recording.is_being_processed %} hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
                     <td class="pick">
-                      <input type="checkbox" name="recording" value="{{ recording.pk }}" form="table-form" aria-label="Select {{ recording.filename }}">
+                      {# hx-preserve: the tick stays when HTMX draws the row again. #}
+                      <input type="checkbox" id="pick-{{ recording.pk }}" hx-preserve name="recording" value="{{ recording.pk }}" form="table-form" aria-label="Select {{ recording.filename }}">
                     </td>
                     {% if all_recordings %}
                       <td>{% if recording.study %}<a href="{% url 'cybreath:study' recording.study_id %}">{{ recording.study.name }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
