@@ -75,6 +75,22 @@ export function neighbour(breaths, current, direction) {
   return breaths[Math.min(Math.max(index, 0), breaths.length - 1)];
 }
 
+/** The phase the page opens on: the first one fastEIT did not finish ("needs_steps", "failed"), else the first. */
+export function firstPhaseToWork(phases) {
+  return phases.find((phase) => phase.status !== "done") ?? phases[0];
+}
+
+/**
+ * The next breath worth a look (key F; Shift+F backwards): flagged by a quality check, or valid but not used. The used
+ * and the excluded ones are skipped. Null when there is none in that direction.
+ */
+export function nextToLook(breaths, current, direction) {
+  const worth = (breath) => breath.mark === "flagged" || breath.mark === "valid";
+  const start = current ? breaths.indexOf(current) + direction : direction > 0 ? 0 : breaths.length - 1;
+  for (let i = start; i >= 0 && i < breaths.length; i += direction) if (worth(breaths[i])) return breaths[i];
+  return null;
+}
+
 /** The Rerun button: Process again with the same segments, when processed and not approved. */
 export function rerunButton(status, stale) {
   if (status === "processing" && stale) return { disabled: false, title: "Process again: the last work did not finish." };

@@ -16,7 +16,9 @@ import {
   markCounts,
   markText,
   moveBlock,
+  firstPhaseToWork,
   neighbour,
+  nextToLook,
   nextBlock,
   pendingText,
   peepLevel,
@@ -316,4 +318,21 @@ test("readingText: the value and where it was read, for the card of a breath", (
   assert.equal(readingText(READ[0], "plateau"), "15.3 cmH2O, read 00:02.0 - 00:02.2");
   assert.equal(readingText(READ[1], "plateau"), "-"); // no plateau
   assert.equal(readingText({ peep: 6.4, peep_from: null, peep_to: null }, "peep"), "6.4 cmH2O"); // from the ventilator
+});
+
+test("the review opens on the first phase that needs work", () => {
+  const done = { name: "baseline", status: "done" };
+  const steps = { name: "trial", status: "needs_steps" };
+  const failed = { name: "hold", status: "failed" };
+  assert.equal(firstPhaseToWork([done, steps, failed]), steps);
+  assert.equal(firstPhaseToWork([done, { name: "other", status: "done" }]), done); // all done: the first
+});
+
+test("nextToLook jumps to the next breath flagged or not used, both ways", () => {
+  const breaths = ["used", "flagged", "used", "excluded", "valid", "used"].map((mark, id) => ({ id, mark }));
+  assert.equal(nextToLook(breaths, null, 1), breaths[1]); // none chosen: the first to look at
+  assert.equal(nextToLook(breaths, breaths[1], 1), breaths[4]); // the used and the excluded are skipped
+  assert.equal(nextToLook(breaths, breaths[4], -1), breaths[1]);
+  assert.equal(nextToLook(breaths, breaths[4], 1), null); // none after: stay
+  assert.equal(nextToLook(breaths.filter((b) => b.mark === "used"), null, 1), null);
 });

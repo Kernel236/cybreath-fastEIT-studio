@@ -20,7 +20,9 @@ import {
   markCounts,
   markText,
   moveBlock,
+  firstPhaseToWork,
   neighbour,
+  nextToLook,
   nextBlock,
   peepLevel,
   pendingText,
@@ -355,6 +357,11 @@ function renderPhaseTabs() {
     button.type = "button";
     button.setAttribute("aria-pressed", String(phase === state.phase));
     button.append(element("span", "", `swatch ${phase.type}`), element("span", phase.name));
+    if (phase.status !== "done") {
+      // The phase that stops the approval: a mark on its tab, said in words to a screen reader.
+      button.classList.add("needs-work");
+      button.append(element("span", phase.status === "needs_steps" ? " needs its steps" : " not analysed", "visually-hidden"));
+    }
     button.addEventListener("click", () => choose(phase, null));
     return button;
   });
@@ -391,7 +398,7 @@ function renderBreaths() {
 
   const breath = state.breath;
   if (!breath) {
-    parts.push(element("p", "Click a breath on the timeline, or use the arrows ← →.", "note-small"));
+    parts.push(element("p", "Click a breath on the timeline, or use the arrows ← →; F jumps to the next one flagged or not used.", "note-small"));
     $("breaths-tab").replaceChildren(...parts);
     return;
   }
@@ -753,11 +760,18 @@ function openTab(tab) {
 for (const tab of tabs) tab.addEventListener("click", () => openTab(tab));
 
 document.addEventListener("keydown", (event) => {
-  if (!state.phase || !["ArrowLeft", "ArrowRight", "x", "X"].includes(event.key)) return;
+  if (!state.phase || !["ArrowLeft", "ArrowRight", "x", "X", "f", "F"].includes(event.key)) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return; // a shortcut of the browser (Ctrl+F: find)
   if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable]")) return; // typing
   event.preventDefault();
   if (event.key === "x" || event.key === "X") {
     if (state.breath && state.breath.mark !== "excluded" && state.status !== "approved") toggleExclusion(state.breath);
+    return;
+  }
+  if (event.key === "f" || event.key === "F") {
+    // The next breath worth a look (Shift+F: the one before); none left: the breath stays.
+    const found = nextToLook(state.phase.breaths, state.breath, event.shiftKey ? -1 : 1);
+    if (found) choose(state.phase, found);
     return;
   }
   choose(state.phase, neighbour(state.phase.breaths, state.breath, event.key === "ArrowRight" ? 1 : -1));
@@ -887,7 +901,7 @@ async function start() {
     return;
   }
   state.review = review;
-  state.phase = review.phases[0];
+  state.phase = firstPhaseToWork(review.phases); // where there is work to do
   renderBar();
   render();
   if (!review.signal) {
