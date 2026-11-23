@@ -426,6 +426,6 @@ def test_patient_label_and_notes_are_changed_with_buttons(client, member, study,
 
     assert 'aria-label="Change the patient or the label"' in content
     assert 'aria-label="Change the notes"' in content
-    assert "<td class=\"editable\"" not in content and 'class="notes editable"' not in content  # buttons, not cells
+    assert '<td class="editable"' not in content and 'class="notes editable"' not in content  # buttons, not cells
     empty = make_recording(member, study, file="recordings/b.bin", filename="b.bin")
     assert '<button type="button" class="add-note"' in row_of(client, empty)
