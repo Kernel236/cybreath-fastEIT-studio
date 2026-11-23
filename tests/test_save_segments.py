@@ -246,3 +246,16 @@ def test_removing_every_phase_brings_it_back_to_segment(client, recording):
 def test_a_time_in_a_message_never_has_60_seconds():
     assert clock(90) == "01:30.0"
     assert clock(119.96) == "02:00.0"  # rounded to a tenth before splitting, not "01:60.0"
+
+
+def test_a_save_keeps_the_exclusions_made_by_a_review(client, recording):
+    # A breath excluded on the review page: its exclusion keeps the source "review" through a Save of the Segment page
+    # (the page sends back the whole list, without the sources), so it can still be brought back from the review.
+    breath = {"category": "exclusion", "label": "breath 00:16.0", "phase_name": "", "start": 115.95, "end": 116.05}
+    Segment.objects.create(recording=recording, source="manual", **TRIAL)
+    Segment.objects.create(recording=recording, source="review", **breath)
+
+    post(client, recording, [TRIAL | {"end": 270.0}, breath, COUGH])  # the phase changed, a cough drawn
+
+    sources = dict(recording.segments.values_list("label", "source"))
+    assert sources == {"peep_trial": "manual", "breath 00:16.0": "review", "cough": "manual"}

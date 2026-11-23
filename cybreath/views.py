@@ -539,6 +539,8 @@ def save_segments(request, pk):
     fields = ("category", "label", "phase_name", "start", "end")
     before = sorted(drawn.values_list(*fields))
     after = sorted(tuple(form.cleaned_data[name] for name in fields) for form in forms)
+    # A segment sent back unchanged keeps its source: a breath excluded by a review can still be brought back there.
+    sources = {values[:-1]: values[-1] for values in drawn.values_list(*fields, "source")}
     with transaction.atomic():  # all or nothing: the page never finds half a list
         if after != before:  # new segments: the recording waits for Process (or for a phase), not approved
             has_phase = any(form.cleaned_data["category"] == Segment.Category.PHASE for form in forms)
@@ -548,7 +550,7 @@ def save_segments(request, pk):
         for form in forms:
             segment = form.save(commit=False)
             segment.recording = recording
-            segment.source = "manual"
+            segment.source = sources.get(tuple(form.cleaned_data[name] for name in fields), "manual")
             segment.save()
     # The new state too: the page updates its badge without a reload.
     answer = {"segments": segments_json(recording), "status": recording.status}
