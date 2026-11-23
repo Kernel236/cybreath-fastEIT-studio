@@ -276,7 +276,7 @@ input:checked + .state-chip { background: var(--used-dark); border-color: var(--
 .edit-row:hover, .add-note:hover { color: var(--used-dark); background: var(--wash); }
 .recordings-table tr.editing td { background: #fffdf3; }
 .recordings-table td.notes { max-width: 22rem; overflow-wrap: anywhere; }
-.add-note { color: var(--field); font-style: italic; padding: 0; }
+.add-note { color: var(--muted); font-style: italic; padding: 0; }
 /* On a wide screen a row stays on one line (a label is short: with its ✎); on a narrow one the cells wrap, so the
    table fits the window without scrolling sideways. */
 @media (min-width: 1100px) {
@@ -309,7 +309,7 @@ input:checked + .state-chip { background: var(--used-dark); border-color: var(--
 .state { font-weight: 600; }
 .state.to_segment { background: #eef0f2; color: #4d555d; }
 .state.to_process { background: var(--paper); color: var(--used-dark); box-shadow: inset 0 0 0 1px var(--used); }  /* outlined blue: ready, not processed */
-.state.processing, .state.to_review { background: #e7f0fc; color: var(--used-dark); }
+.state.processing, .state.to_review { background: #e7f0fc; color: #235ea6; }
 .state.approved { background: #e5f4ea; color: var(--ok-ink); }
 .state.cannot { padding-inline: 0; color: var(--muted); font-weight: 400; }
 .missing { background: var(--warn-wash); color: var(--warn-ink); }
@@ -547,8 +547,8 @@ pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border:
 .chart-switch { display: flex; gap: 0.3rem; justify-content: flex-end; margin-bottom: -0.25rem; }
 .chart-switch button { font: inherit; font-size: 0.8rem; padding: 0.1rem 0.55rem; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
 .chart-switch button[aria-pressed="true"] { background: #eef4fc; border-color: var(--used); color: var(--ink); font-weight: 600; }
-.button.approve { background: var(--ok); border-color: var(--ok); }
-.button.approve:hover { background: var(--ok-ink); border-color: var(--ok-ink); }
+.button.approve { background: var(--ok-ink); border-color: var(--ok-ink); }  /* white on it: 6.5:1 */
+.button.approve:hover { background: #17552e; border-color: #17552e; }
 .process-bar form { margin: 0; }
 
 @media (max-width: 900px) {
@@ -602,8 +602,8 @@ pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border:
 /* Where fastEIT read PEEP and plateau, over the pressure of the Review timeline (fastEIT 0.7.0a5). */
 .readings-toggle { display: inline-flex; gap: 0.4rem; align-items: center; margin: 0 0 0.3rem; font-weight: 400; font-size: 0.9rem; }
 .readings-toggle[hidden] { display: none; }
-.key-peep { color: var(--used); font-weight: 600; }
-.key-plateau { color: var(--flag); font-weight: 600; }
+.key-peep { color: var(--used-dark); font-weight: 600; }  /* small text: the dark tones (4.5:1) */
+.key-plateau { color: #b35400; font-weight: 600; }
 
 /* A new installation: the first step, on the landing (lesson 12). */
 .first-run { margin: 1rem 0 0; }

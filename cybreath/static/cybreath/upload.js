@@ -1,6 +1,8 @@
 // The upload page: send the chosen files one by one, each in its own request, with a progress bar.
 // The server answers in JSON: 201 with the new recording, otherwise {"error": "..."} with the reason.
 
+import { uploadAnswer } from "./upload_rules.js";
+
 const form = document.getElementById("upload-form");
 const csrfToken = form.querySelector("[name=csrfmiddlewaretoken]").value;
 const queueList = document.getElementById("queue");
@@ -75,12 +77,7 @@ function uploadOne(item, study) {
       showSummary();
     };
     request.onload = () => {
-      let answer = {};
-      try {
-        answer = JSON.parse(request.responseText);
-      } catch {
-        answer = { error: `The server answered ${request.status}.` };
-      }
+      const answer = uploadAnswer(request.status, request.responseText);
       if (request.status === 201 && answer.analysable) {
         setState(item, "ready", "", answer.missing);
       } else if (request.status === 201) {
