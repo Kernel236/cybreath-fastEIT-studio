@@ -25,7 +25,7 @@ import {
   waitingText,
 } from "./segment_rules.js";
 import { follow, startWork } from "./process_bar.js";
-import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview } from "./timeline.js";
+import { BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, wholeFileButton } from "./timeline.js";
 
 const data = JSON.parse(document.getElementById("segment-data").textContent);
 const Plotly = window.Plotly;
@@ -556,6 +556,7 @@ async function start() {
   await drawTimeline(timelineEl, { ...timeline, shapes: shapes() });
   await drawOverview(overviewEl, { time: answer.time, values: answer.signals[0].values, duration: data.duration });
   linkOverview(timelineEl, overviewEl, data.duration);
+  wholeFileButton($("whole-file"), timelineEl, data.duration);
   timelineEl.on("plotly_click", (event) => moveCursor(event.points[0].x));
   timelineEl.on("plotly_selected", drawn);
   timelineEl.addEventListener("mousedown", pressBand);

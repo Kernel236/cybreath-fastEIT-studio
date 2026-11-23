@@ -95,12 +95,9 @@ export function drawTimeline(el, { time, rows, duration, shapes, geometry, trace
     gridcolor: COLOURS.rule,
     hoverformat: ".2f",
   };
-  const config = {
-    scrollZoom: true,
-    displaylogo: false,
-    responsive: true,
-    modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"],
-  };
+  // No toolbar of Plotly: it covered the end of the band of the segments. The wheel zooms, a drag moves (or draws a
+  // segment), the strip of the whole file moves the window, and "Whole file" (wholeFileButton) zooms out.
+  const config = { scrollZoom: true, displayModeBar: false, responsive: true };
   return Plotly.newPlot(el, [...lines, ...traces], layout, config);
 }
 
@@ -145,6 +142,11 @@ export function zoomTo(el, from, to, duration) {
   const length = Math.min(to - from, duration);
   const start = Math.min(Math.max(0, from), duration - length);
   Plotly.relayout(el, { "xaxis.range": [start, start + length] });
+}
+
+/** The button "Whole file" of a page: the timeline shows the whole recording again. */
+export function wholeFileButton(button, timelineEl, duration) {
+  button.addEventListener("click", () => zoomTo(timelineEl, 0, duration, duration));
 }
 
 /** After a zoom the ticks and the window of the overview follow; a drag or a click on the overview moves the window. */

@@ -56,7 +56,17 @@ import {
   timelineGeometry,
   waitingText,
 } from "./segment_rules.js";
-import { axisOf, BLUES, COLOURS, drawOverview, drawTimeline, linkOverview, visibleRange, zoomTo } from "./timeline.js";
+import {
+  axisOf,
+  BLUES,
+  COLOURS,
+  drawOverview,
+  drawTimeline,
+  linkOverview,
+  visibleRange,
+  wholeFileButton,
+  zoomTo,
+} from "./timeline.js";
 
 const $ = (id) => document.getElementById(id);
 const data = JSON.parse($("review-data").textContent);
@@ -223,6 +233,7 @@ async function drawSignals(signals) {
   });
   await drawOverview(overviewEl, { time: state.time, values: state.review.signal, duration: data.duration });
   linkOverview(timelineEl, overviewEl, data.duration);
+  wholeFileButton($("whole-file"), timelineEl, data.duration);
   timelineEl.on("plotly_click", (event) => {
     const mark = event.points.find((point) => Array.isArray(point.customdata));
     if (mark) {
