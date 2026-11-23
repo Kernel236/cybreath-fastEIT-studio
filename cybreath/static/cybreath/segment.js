@@ -18,6 +18,7 @@ import {
   plotlyText,
   processButton,
   saveOutcome,
+  saveWarning,
   segmentKind,
   segmentTitle,
   summaryText,
@@ -370,8 +371,11 @@ function render() {
   $("process-summary").textContent = summaryText(state.segments, data.missing);
   const hasPhase = state.segments.some((x) => x.category === "phase");
   const process = processButton(state.status, state.unsaved, hasPhase, state.stale);
-  Object.assign($("process-button"), { disabled: process.disabled, title: process.title });
+  Object.assign($("process-button"), { disabled: process.disabled || state.saving, title: process.title });
+  $("process-button").textContent = process.text;
   $("review-link").hidden = !["to_review", "approved"].includes(state.status); // processed: the next step
+  // While it is processed the work goes on without the page: the next recording of the table, if any.
+  if ($("bar-next")) $("bar-next").hidden = state.status !== "processing" || state.stale;
   updateSaveButton();
 
   if (state.signals) redrawShapes();
@@ -394,7 +398,14 @@ function updateSaveButton() {
   saveButton.disabled = state.saving || !state.unsaved || (state.status === "processing" && !state.stale);
 }
 
+/** "Not saved yet", with what Save does to a recording processed or approved. */
+function notSavedText() {
+  return ["Not saved yet", saveWarning(state.status)].filter(Boolean).join(" · ");
+}
+
+/** Save the segments; true if they are all saved. An approved recording asks first: Save withdraws the approval. */
 async function save() {
+  if (state.status === "approved" && !window.confirm(`${saveWarning("approved")} Save anyway?`)) return false;
   const version = state.version;
   state.saving = true;
   updateSaveButton();
@@ -416,7 +427,7 @@ async function save() {
     const answer = await response.json();
     showState(answer); // "To process", or "To segment" without a phase
     state.unsaved = state.version !== version; // a change made meanwhile waits for the next Save
-    showSave(state.unsaved ? "Not saved yet" : "✓ saved", state.unsaved ? "pending" : "");
+    showSave(state.unsaved ? notSavedText() : "✓ saved", state.unsaved ? "pending" : "");
   } else if (outcome === "refused") {
     // The changes stay in the page, to be corrected and saved again.
     const answer = await response.json().catch(() => ({ errors: [] }));
@@ -427,6 +438,13 @@ async function save() {
     showSave(response ? `Not saved: the server answered ${response.status}.` : "Not saved: no connection to the server.", "problem");
   }
   render();
+  return outcome === "saved" && !state.unsaved;
+}
+
+/** The Process button: with changes not saved it saves them first, and starts the work only if they were saved. */
+async function processClicked() {
+  if (state.unsaved && !(await save())) return; // refused, or not confirmed: the changes stay in the page
+  await startProcessing();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -480,7 +498,7 @@ function poll() {
 function changed() {
   state.version += 1;
   state.unsaved = true;
-  showSave("Not saved yet", "pending");
+  showSave(notSavedText(), "pending");
   render();
 }
 
@@ -509,7 +527,7 @@ async function start() {
   render();
   for (const button of toolButtons) button.addEventListener("click", () => chooseTool(button.dataset.kind));
   saveButton.addEventListener("click", save);
-  $("process-button").addEventListener("click", startProcessing);
+  $("process-button").addEventListener("click", processClicked);
   if (state.status === "processing" && !state.stale) {
     showSave(waitingText(0), "pending"); // the page opened while the work runs: follow it
     poll();

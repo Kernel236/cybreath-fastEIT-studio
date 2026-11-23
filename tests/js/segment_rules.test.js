@@ -21,6 +21,7 @@ import {
   plotlyText,
   processButton,
   saveOutcome,
+  saveWarning,
   segmentKind,
   segmentTitle,
   summaryText,
@@ -142,11 +143,26 @@ test("a drag stays inside the file and keeps a segment at least 0.1 s long", () 
 });
 
 test("the Process button says why it is off", () => {
-  assert.deepEqual(processButton("to_segment", false, false), { disabled: true, title: "Add a phase first." });
-  assert.deepEqual(processButton("to_process", true, true), { disabled: true, title: "Save first." });
-  assert.deepEqual(processButton("to_process", false, true), { disabled: false, title: "Analyse the phases with fastEIT." });
-  assert.deepEqual(processButton("processing", false, true), { disabled: true, title: "It is being processed." });
-  assert.deepEqual(processButton("to_review", false, true), { disabled: true, title: "Processed: review the breaths next." });
+  const process = (disabled, title) => ({ disabled, title, text: "Process ▶" });
+  assert.deepEqual(processButton("to_segment", false, false), process(true, "Add a phase first."));
+  assert.deepEqual(processButton("to_process", false, true), process(false, "Analyse the phases with fastEIT."));
+  assert.deepEqual(processButton("processing", false, true), process(true, "It is being processed."));
+  assert.deepEqual(processButton("to_review", false, true), process(true, "Processed: review the breaths next."));
+});
+
+test("with changes not saved, the Process button saves first: one click", () => {
+  const both = { disabled: false, title: "Save the segments, then analyse them with fastEIT.", text: "Save and process ▶" };
+  assert.deepEqual(processButton("to_process", true, true), both);
+  assert.deepEqual(processButton("approved", true, true), both);
+  assert.deepEqual(processButton("to_segment", true, false).disabled, true); // no phase: nothing to process
+  assert.deepEqual(processButton("processing", true, true).disabled, true); // the server refuses a save meanwhile
+});
+
+test("saveWarning says what Save does to a recording processed or approved", () => {
+  assert.equal(saveWarning("approved"), "Save sends it back to To process: the approval is withdrawn.");
+  assert.equal(saveWarning("to_review"), "Save sends it back to To process: the results no longer hold.");
+  assert.equal(saveWarning("to_process"), "");
+  assert.equal(saveWarning("to_segment"), "");
 });
 
 test("the time of the work is written as m:ss", () => {
@@ -155,15 +171,17 @@ test("the time of the work is written as m:ss", () => {
   assert.equal(elapsedText(65), "1:05");
 });
 
-test("after two minutes the bar asks about the worker", () => {
-  assert.equal(waitingText(12), "Processing… 0:12");
-  assert.equal(waitingText(120), "Processing… 2:00 · still waiting: is the worker running?");
+test("the bar says the next recording can be opened, and after two minutes speaks of the queue", () => {
+  assert.equal(waitingText(12), "Processing… 0:12 · you can open the next recording meanwhile.");
+  assert.match(waitingText(130), /^Processing… 2:10 · waiting for its turn/);
+  assert.doesNotMatch(waitingText(130), /worker/); // a doctor does not know what the worker is
 });
 
 test("a work taken for dead can be started again", () => {
   assert.deepEqual(processButton("processing", false, true, true), {
     disabled: false,
     title: "Process again: the last work did not finish.",
+    text: "Process ▶",
   });
 });
 
