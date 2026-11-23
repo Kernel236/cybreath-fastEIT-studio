@@ -14,8 +14,19 @@ set -euo pipefail
 need_docker
 # One CyBreath at a time on a computer: the same ports, and the same name of its services in Docker (a second
 # installation would talk to the database of the first).
-[ -z "$(docker ps --quiet --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-cybreath}")" ] ||
-    fail "CyBreath is running on this computer (another installation of it): stop it first, then install."
+running="$(running_folder)"
+[ -z "$running" ] || fail "CyBreath is running on this computer, from:
+  $running
+Stop it there first, then install."
+# Installed in another folder, even if stopped: an update is a git pull there, not a new folder. Only for a real
+# installation (its .env in the folder of the app), not for one that only tries the scripts.
+if [ "$ENV_FILE" = "$REPO/.env" ] && other="$(installed_elsewhere)"; then
+    fail "CyBreath is already installed on this computer, in:
+  $other
+Open it from there (CyBreath, among the applications). To update it, see the guide: a git pull in that folder.
+To move it here instead: a backup, stop it, move the .env and the data folder out of that folder, then open this
+one again and choose 'Restore from backups'."
+fi
 
 data="${CYBREATH_DATA:-$REPO/data}"
 [ ! -e "$data/files/.cybreath" ] || fail "There is already a data folder of CyBreath here, from an earlier installation:

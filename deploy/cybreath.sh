@@ -8,6 +8,7 @@ set -euo pipefail
 
 [ -f "$ENV_FILE" ] || exec "$REPO/deploy/install.sh"
 need_docker
+refuse_if_elsewhere  # never open, stop or start the CyBreath of another folder from here
 
 if is_running && [ "$(current_hosts)" = "$(env_get CYBREATH_HOSTS)" ] && { backups_running || ! backups_ready; }; then
     others="$(links_for_others)"
