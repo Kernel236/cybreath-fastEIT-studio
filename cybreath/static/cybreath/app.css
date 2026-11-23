@@ -383,6 +383,8 @@ button.missing:hover { box-shadow: inset 0 0 0 1px var(--warn-ink); }
 .segment-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem 1.5rem; flex-wrap: wrap; }
 .segment-header h1 { font-size: 1.5rem; }
 .segment-header .facts { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.92rem; }
+.header-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; }
+.next-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem 1rem; margin: 0; font-size: 0.92rem; }
 .signal-mark { margin-left: 0.6rem; white-space: nowrap; }
 .signal-mark.yes { color: var(--ok-ink); font-weight: 600; }
 .signal-mark.no { color: var(--muted); }

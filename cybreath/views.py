@@ -138,8 +138,10 @@ def table_page(request, recordings, context):
         .exclude(pk=getattr(context.get("selected"), "pk", None))
         .order_by("name"),
     }
-    # The table of now, with its filters: the "Back" of the other pages comes back here (last_table).
+    # The table of now, with its filters: the "Back" of the other pages comes back here (last_table), and "Next"
+    # follows its rows in this order (next_recordings).
     request.session["table"] = request.get_full_path()
+    request.session["table_ids"] = [recording.pk for recording in context["recordings"]]
     if request.headers.get("HX-Request"):
         return render(request, "cybreath/studies.html#recordings", context)
     return render(request, "cybreath/studies.html", study_column(request.user) | context)
@@ -256,6 +258,39 @@ def last_table(request, recording):
     if seen and url_has_allowed_host_and_scheme(seen, allowed_hosts={request.get_host()}):
         return seen, "the recordings"
     return table_url(recording), recording.study.name if recording.study else "the unassigned files"
+
+
+def step_url(recording):
+    """The page of a recording for its state: Segment until it is processed (Segment follows the work of a first
+    Process, which has no analysis to review yet), Review the breaths when it is to review, Results once approved;
+    its information when it cannot be analysed or has no file (demo data)."""
+    if not recording.analysable or not recording.file:
+        name = "cybreath:edit_recording"
+    elif recording.status == Recording.Status.TO_REVIEW:
+        name = "cybreath:review"
+    elif recording.status == Recording.Status.APPROVED:
+        name = "cybreath:results"
+    else:
+        name = "cybreath:segment"
+    return reverse(name, args=[recording.pk])
+
+
+def next_recordings(request, recording):
+    """ "Next" on the pages of a recording: the recording after it in the last table the user saw (its filters and
+    its order, kept in the session by table_page), and the next one to review after it. Each is None at the end of
+    the table, or when the recording is not in it; a recording deleted or out of sight since then is skipped. Each
+    carries its step_url, the page to open."""
+    ids = request.session.get("table_ids", [])
+    later = ids[ids.index(recording.pk) + 1 :] if recording.pk in ids else []
+    found = Recording.objects.visible_to(request.user).select_related("patient").in_bulk(later)
+    following = [found[pk] for pk in later if pk in found]
+    for other in following:
+        other.step_url = step_url(other)
+    to_review = [other for other in following if other.status == Recording.Status.TO_REVIEW]
+    return {
+        "next": following[0] if following else None,
+        "next_to_review": to_review[0] if to_review else None,
+    }
 
 
 def table_url(recording):
@@ -546,6 +581,7 @@ def page_context(request, recording):
         "length": f"{minutes}:{seconds:02d} min",
         "vendor": VENDORS.get(recording.vendor, recording.vendor),
         "back": last_table(request, recording),
+        **next_recordings(request, recording),
         "page_data": {
             "duration": recording.duration,
             "fs": recording.fs,
