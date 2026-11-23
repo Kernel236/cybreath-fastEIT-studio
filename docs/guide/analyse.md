@@ -12,10 +12,13 @@ as tables ready for statistical analysis. All the analysis is done by the
 On the left, the studies you are a member of, *All recordings*, and the *Unassigned files* (files not yet given to a
 study, seen only by who uploaded them). On the right, the table of the recordings:
 
-- **the state** of each recording: *To segment*, *To process*, *Processing*, *To review*, *Approved*;
-- **what is missing** in yellow (for example *no tidal volume*): click it to type the value;
-- **patient, label and notes** can be changed in the row;
-- **the filters** (a text, a state) stay in the address of the page.
+- **the state** of each recording: *To segment*, *To process*, *Processing*, *To review*, *Approved*. The state, the
+  patient and the label open the recording at the page it needs next (Segment, Review the breaths or Results); a row
+  *Processing* updates itself when the work is over;
+- **what is missing** in yellow (for example *no tidal volume*): click it to type the value; next to *To review*,
+  what stops the approval (*needs steps*, *phase not analysed*);
+- **patient, label and notes** are changed in the row: **✎** (or *add a note*), then Enter saves and Esc cancels;
+- **the filters**: a text, and the states with how many recordings each has. They stay in the address of the page.
 
 Tick some recordings to act on them together: **Process**, **Export**, **Move** to another study, **Delete** (the
 recordings you uploaded, and those of the studies you lead).
@@ -44,14 +47,21 @@ Cut the recording with the three buttons, then drag on the timeline:
 - **+ PEEP trial phase**: a decremental PEEP trial, cut by fastEIT into its steps;
 - **+ Exclusion**: a part to leave out (a suction, a movement).
 
-Outside the phases, the recording is not analysed. *Save* keeps the phases; *Process* sends them to fastEIT.
+Outside the phases, the recording is not analysed. *Save* keeps the phases; *Process* sends them to fastEIT, and
+with changes not saved yet it reads *Save and process*: one click for both. On a recording already processed or
+approved, the bar says that saving sends it back to *To process* (an approval is withdrawn, after a question).
+
+Keys: **← →** move the cursor by a second (with Shift, ten), **Delete** removes the chosen segment, **Ctrl+S** (Cmd+S on
+a Mac) saves; the arrows also move between the tabs. **Whole file**, above the timeline, zooms out.
 
 ![A PEEP trial on the Segment page](../assets/screens/segment-peep-trial.webp)
 
 ## 4. Process
 
 *Process* (on the Segment page, or on the ticked recordings of the table) puts the recording in the queue. A worker
-analyses one recording at a time: the state is *Processing*, then *To review*. A long recording takes a few minutes.
+analyses one recording at a time: the state is *Processing*, then *To review*. A long recording takes a few minutes;
+meanwhile you can open the next one: **Next**, at the top right of the pages of a recording, follows the table you
+came from (with its filters), and **Next to review** goes to the next one waiting for you.
 
 ## 5. Review the breaths
 
@@ -89,8 +99,9 @@ recruitment-to-inflation ratio between the two levels set in the study, and the 
 
 ![The results of a PEEP trial](../assets/screens/results-peep-trial.webp)
 
-**Approve** when the analysis is right: only approved recordings are exported. *Withdraw* the approval to change
-something. A recording can also be downloaded alone, from its Results.
+**Approve** when the analysis is right: only approved recordings are exported; then **Next to review** takes you on.
+*Withdraw* the approval to change something. *Rerun* without changes asks first: it replaces the analysis. A recording
+can also be downloaded alone, from its Results.
 
 ## 7. Export
 
