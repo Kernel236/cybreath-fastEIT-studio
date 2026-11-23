@@ -178,6 +178,7 @@
                       <div class="state-cell">
                         {% if recording.analysable %}
                           <a class="state {{ recording.status }}" href="{{ recording.step_url }}">{{ recording.get_status_display }}</a>
+                          {% if recording.blocked %}<span class="missing blocked" title="Approve is off until it is solved: see the Review page.">{{ recording.blocked }}</span>{% endif %}
                           {% for name in recording.missing %}
                             {% if name == "tidal volume" %}
                               {# A click opens the box of the tidal volume in the row (HTMX). #}

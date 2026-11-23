@@ -50,7 +50,7 @@ from .forms import (
     same_names,
 )
 from .importing import AlreadyUploaded, import_file
-from .models import Analysis, Recording, Segment, Study
+from .models import Analysis, Recording, Segment, Study, unfinished_phase
 from .review import review_data
 from .tasks import process_recording_task
 
@@ -188,11 +188,20 @@ def phase_text(segment):
 
 
 def table_rows(recordings):
-    """The recordings of a table, each with its phases (marked in Segment), its missing inputs and the page to open
-    it at (step_url)."""
+    """The recordings of a table, each with its phases (marked in Segment), its missing inputs, the page to open it
+    at (step_url) and, for one to review, what stops its approval (blocked: "needs steps", "phase not analysed")."""
     table = list(recordings)
+    # What stops the approval of the recordings to review, from the phases of their analyses: one query for the
+    # whole table, and only the phases (never the signal or the images of the review).
+    to_review = [r.pk for r in table if r.status == Recording.Status.TO_REVIEW]
+    analysed = Analysis.objects.filter(recording__in=to_review)
+    analysed_phases = dict(analysed.values_list("recording_id", "review__phases"))
     for recording in table:
         recording.step_url = step_url(recording)
+        unfinished = unfinished_phase(analysed_phases.get(recording.pk) or [])
+        recording.blocked = None
+        if unfinished:
+            recording.blocked = "needs steps" if unfinished["status"] == "needs_steps" else "phase not analysed"
         phases = [s for s in recording.segments.all() if s.category == Segment.Category.PHASE]
         recording.phases = " + ".join(phase_text(s) for s in phases)
         recording.missing = missing_inputs(recording)

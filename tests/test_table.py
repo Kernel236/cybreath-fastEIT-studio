@@ -429,3 +429,53 @@ def test_patient_label_and_notes_are_changed_with_buttons(client, member, study,
     assert '<td class="editable"' not in content and 'class="notes editable"' not in content  # buttons, not cells
     empty = make_recording(member, study, file="recordings/b.bin", filename="b.bin")
     assert '<button type="button" class="add-note"' in row_of(client, empty)
+
+
+def analysed(recording, *statuses):
+    """An analysis of the recording, with one phase for each status fastEIT gave ("done", "needs_steps", "failed")."""
+    from django.utils import timezone
+
+    from cybreath.models import Analysis
+
+    phases = [{"name": f"phase {i}", "status": status} for i, status in enumerate(statuses)]
+    Analysis.objects.create(
+        recording=recording, fasteit_version="0.7.0a6", processed_at=timezone.now(), review={"phases": phases}
+    )
+    return recording
+
+
+@pytest.mark.parametrize(
+    ("statuses", "chip"),
+    [(("done", "needs_steps"), "needs steps"), (("failed", "done"), "phase not analysed"), (("done",), None)],
+)
+def test_the_table_says_what_stops_an_approval(client, member, study, make_recording, statuses, chip):
+    recording = analysed(make_recording(member, study, file="recordings/a.bin", status="to_review"), *statuses)
+    content = row_of(client, recording)
+
+    assert ('class="missing blocked"' in content) is (chip is not None)
+    if chip:
+        assert f">{chip}</span>" in content
+
+
+def test_the_table_reads_the_phases_of_every_row_at_once(client, member, study, make_recording):
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    def queries():
+        with CaptureQueriesContext(connection) as captured:
+            client.get(f"/studies/{study.pk}/", **HTMX)
+        return len(captured)
+
+    analysed(make_recording(member, study, file="recordings/a.bin", filename="a.bin", status="to_review"), "done")
+    one = queries()
+    for name in "bcd":
+        recording = make_recording(member, study, file=f"recordings/{name}.bin", filename=f"{name}.bin")
+        analysed(made_to_review(recording), "needs_steps")
+
+    assert queries() == one  # not one query per row
+
+
+def made_to_review(recording):
+    recording.status = "to_review"
+    recording.save()
+    return recording
