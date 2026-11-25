@@ -33,7 +33,7 @@ def review_page(request, pk):
     if analysis is None or recording.status in (Recording.Status.TO_SEGMENT, Recording.Status.TO_PROCESS):
         messages.info(request, "Process the recording first: then review its breaths.")
         return redirect("cybreath:segment", pk=recording.pk)
-    context = page_context(request, recording)
+    context = page_context(request, recording, "review")
     steps = recording.segments.filter(category=Segment.Category.PEEP_STEP)
     context["page_data"] |= {
         "margin": EXCLUSION_MARGIN,

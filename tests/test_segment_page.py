@@ -190,11 +190,12 @@ def test_the_information_tab_says_when_a_change_withdraws_the_results(
     assert (WITHDRAWS in client.get(page_url(recording)).content.decode()) is warned
 
 
-def test_the_bar_links_the_next_recording_while_it_is_processed(client, member, study, make_recording):
+def test_the_bar_offers_the_next_to_segment_while_it_is_processed(client, member, study, make_recording):
     first = make_recording(member, study, file="recordings/a.bin", filename="a.bin", status="processing")
-    later = make_recording(member, study, file="recordings/b.bin", filename="b.bin", status="to_segment")
-    client.get(reverse("cybreath:study", args=[study.pk]))  # the table, kept in the session: "Next" follows it
+    make_recording(member, study, file="recordings/b.bin", filename="b.bin", status="approved")  # nothing to do here
+    later = make_recording(member, study, file="recordings/c.bin", filename="c.bin", status="to_segment")
+    client.get(reverse("cybreath:study", args=[study.pk]))  # the table, kept in the session: the bar follows it
 
     content = client.get(page_url(first)).content.decode()
 
-    assert f'id="bar-next" class="button quiet" href="{page_url(later)}"' in content
+    assert f'id="bar-next" class="button quiet" href="{page_url(later)}" hidden>Next to segment</a>' in content

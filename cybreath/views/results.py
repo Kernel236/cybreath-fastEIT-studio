@@ -35,7 +35,7 @@ def results_page(request, pk):
     if recording.status == Recording.Status.PROCESSING:
         messages.info(request, "It is being processed: the results come when the work is over.")
         return redirect("cybreath:review", pk=recording.pk)
-    context = page_context(request, recording)
+    context = page_context(request, recording, "results")
     context["page_data"]["urls"]["data"] = reverse("cybreath:results_data", args=[recording.pk])
     context["page_data"]["docs"] = f"{FASTEIT_DOCS}features/"  # where fastEIT defines its indices
     context["fasteit_docs"] = FASTEIT_DOCS

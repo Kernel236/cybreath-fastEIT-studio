@@ -129,7 +129,7 @@ def segment_page(request, pk):
         messages.warning(request, "This recording has no file: it is demo data.")
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
-    context = page_context(request, recording)
+    context = page_context(request, recording, "segment")
     context["page_data"] |= {"margin": EXCLUSION_MARGIN, "missing": context["missing"]}
     context["page_data"]["urls"] |= {
         "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
