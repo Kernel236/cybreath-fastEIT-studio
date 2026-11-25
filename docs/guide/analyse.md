@@ -18,6 +18,7 @@ study, seen only by who uploaded them). On the right, the table of the recording
 - **what is missing** in yellow (for example *no tidal volume*): click it to type the value; next to *To review*,
   what stops the approval (*needs steps*, *phase not analysed*);
 - **patient, label and notes** are changed in the row: **✎** (or *add a note*), then Enter saves and Esc cancels;
+  the notes are also under the name of the recording, on its Segment, Review and Results pages;
 - **the filters**: a text, and the states with how many recordings each has. They stay in the address of the page.
 
 Tick some recordings to act on them together: **Process**, **Export**, **Move** to another study, **Delete** (the
@@ -60,8 +61,16 @@ a Mac) saves; the arrows also move between the tabs. **Whole file**, above the t
 
 *Process* (on the Segment page, or on the ticked recordings of the table) puts the recording in the queue. A worker
 analyses one recording at a time: the state is *Processing*, then *To review*. A long recording takes a few minutes;
-meanwhile you can open the next one: **Next**, at the top right of the pages of a recording, follows the table you
-came from (with its filters), and **Next to review** goes to the next one waiting for you.
+meanwhile you can open the next one: **Next to segment**, in the bar, goes to the next recording still to segment
+or to process.
+
+At the top right of the pages of a recording, **Previous** and **Next** are the rows around it in the table you came
+from (with its filters), opened at the same page when they have it: from a Review, the Review of the next one (a
+recording not processed yet opens at its Segment). Then the next one with the work of the page: **Next to segment** on
+Segment, **Next to review** on Review the breaths and on Results.
+
+A thought while you look at a recording goes in its **notes**, under its name (*add a note*, or **✎**): the same notes
+as in the table. They change nothing in the analysis, and an approval stays.
 
 ## 5. Review the breaths
 
