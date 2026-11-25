@@ -136,8 +136,8 @@ def segment_page(request, pk):
         "save": reverse("cybreath:save_segments", args=[recording.pk]),
         "review": reverse("cybreath:review", args=[recording.pk]),
     }
-    # The Information tab: the form of the edit page, sent to it, which comes back here.
+    # The Information tab: the form of the edit page, sent to it, which comes back here; the notes are in the header.
     context["form"] = RecordingForm(
-        instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
+        instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user), with_notes=False
     )
     return render(request, "cybreath/segment.html", context)

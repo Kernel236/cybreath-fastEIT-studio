@@ -29,6 +29,16 @@ def form_data(recording, **changes):
 # Change the information
 
 
+def test_the_information_page_still_writes_and_empties_the_notes(client, member, study, make_recording):
+    recording = make_recording(member, study=study, notes="Old note")
+    assert 'name="notes"' in client.get(f"/recordings/{recording.pk}/").content.decode()
+
+    client.post(f"/recordings/{recording.pk}/", form_data(recording, notes=""))
+
+    recording.refresh_from_db()
+    assert recording.notes == ""
+
+
 def test_a_member_renames_a_recording_and_types_its_label(client, member, study, make_recording):
     recording = make_recording(member, study=study)
 

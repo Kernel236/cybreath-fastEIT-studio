@@ -8,6 +8,25 @@
         <span class="signal-mark {{ present|yesno:'yes,no' }}">{{ present|yesno:"✓,✗" }} {{ name }}</span>
       {% endfor %}
     </p>
+    {# The notes, written in place (views.recording.recording_notes): the same notes as in the table. #}
+    {% partialdef notes inline %}
+      <div id="recording-notes" class="recording-notes">
+        {% url 'cybreath:recording_notes' recording.pk as notes_url %}
+        {% if editing_notes %}
+          <form class="row-form" hx-post="{{ notes_url }}" hx-target="#recording-notes" hx-swap="outerHTML">
+            <textarea name="notes" rows="2" aria-label="Notes" autofocus>{{ recording.notes }}</textarea>
+            <button class="button small primary" type="submit">Save</button>
+            <button class="button quiet small" type="button" data-cancel hx-get="{{ notes_url }}" hx-target="#recording-notes" hx-swap="outerHTML">Cancel</button>
+            <p class="row-hint">Only for the people of the study: no names or other personal data.</p>
+          </form>
+        {% elif recording.notes %}
+          <p>Notes: {{ recording.notes|linebreaksbr }}
+            <button type="button" class="edit-row" title="Change the notes" aria-label="Change the notes" hx-get="{{ notes_url }}?edit=1" hx-target="#recording-notes" hx-swap="outerHTML">✎</button></p>
+        {% else %}
+          <button type="button" class="add-note" hx-get="{{ notes_url }}?edit=1" hx-target="#recording-notes" hx-swap="outerHTML">add a note</button>
+        {% endif %}
+      </div>
+    {% endpartialdef %}
   </div>
   <div class="header-side">
     <div class="state-cell">

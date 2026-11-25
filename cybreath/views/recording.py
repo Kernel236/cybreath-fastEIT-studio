@@ -1,4 +1,4 @@
-"""A recording on its own: the upload, its information, its deletion."""
+"""A recording on its own: the upload, its information, its notes, its deletion."""
 
 import logging
 
@@ -8,7 +8,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from ..fasteit_bridge import (
     USED_SIGNALS,
@@ -45,7 +45,11 @@ def edit_recording(request, pk):
     can_delete = recording.can_be_deleted_by(request.user)
     # The form gets its own copy: when it is not valid, the page still shows the recording as it is saved.
     editable = Recording.objects.get(pk=recording.pk)
-    form = RecordingForm(request.POST or None, instance=editable, user=request.user, can_move=can_delete)
+    # The Information tab of Segment sends no notes (they are in the header of the page): then they stay as they are.
+    with_notes = request.method != "POST" or "notes" in request.POST
+    form = RecordingForm(
+        request.POST or None, instance=editable, user=request.user, can_move=can_delete, with_notes=with_notes
+    )
     # The page the form was sent from (the Segment page), if it is a page of this site: after Save, back there.
     return_to = request.POST.get("back", "")
     if not url_has_allowed_host_and_scheme(return_to, allowed_hosts={request.get_host()}):
@@ -66,6 +70,18 @@ def edit_recording(request, pk):
         "can_delete": can_delete,
     }
     return render(request, "cybreath/edit_recording.html", context)
+
+
+@require_http_methods(["GET", "POST"])
+def recording_notes(request, pk):
+    """The notes in the header of the pages of a recording (Segment, Review the breaths, Results), for HTMX: GET the
+    notes (with ?edit=1 their small form), POST saves them. The same notes as in the table: they change no state."""
+    recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
+    if request.method == "POST":
+        recording.notes = request.POST.get("notes", "").strip()
+        recording.save(update_fields=["notes"])
+    editing = request.method == "GET" and request.GET.get("edit") == "1"
+    return render(request, "cybreath/recording_header.html#notes", {"recording": recording, "editing_notes": editing})
 
 
 def delete_recording(request, pk):

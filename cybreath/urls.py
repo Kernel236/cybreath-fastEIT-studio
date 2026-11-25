@@ -17,6 +17,7 @@ urlpatterns = [
     path("recordings/upload/", recording.upload, name="upload"),
     path("recordings/<int:pk>/", recording.edit_recording, name="edit_recording"),
     path("recordings/<int:pk>/delete/", recording.delete_recording, name="delete_recording"),
+    path("recordings/<int:pk>/notes/", recording.recording_notes, name="recording_notes"),
     path("recordings/delete/", table.delete_recordings, name="delete_recordings"),
     path("recordings/move/", table.move_recordings, name="move_recordings"),
     path("recordings/process/", table.process_recordings, name="process_recordings"),

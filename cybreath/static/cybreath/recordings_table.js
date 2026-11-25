@@ -15,9 +15,5 @@ document.addEventListener("change", (event) => {
   if (event.target.id === "pick-all") for (const box of boxes()) box.checked = event.target.checked;
   if (event.target.matches('input[name="recording"], #pick-all')) update();
 });
-// Esc in the small form of a row: Cancel (the row as it was).
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") event.target.closest(".row-form")?.querySelector("[data-cancel]")?.click();
-});
 document.addEventListener("htmx:afterSwap", update);
 update();

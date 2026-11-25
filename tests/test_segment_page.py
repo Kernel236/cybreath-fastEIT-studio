@@ -111,7 +111,8 @@ def test_the_table_opens_the_segment_page_of_a_file_and_the_information_of_demo_
 
 
 def information(recording, back):
-    """What the Information tab sends: the form of the recording, unchanged, and the page to come back to."""
+    """What the Information tab sends: the form of the recording, unchanged, and the page to come back to; not the
+    notes, which are in the header of the page."""
     return {
         "filename": recording.filename,
         "study": recording.study_id,
@@ -121,10 +122,23 @@ def information(recording, back):
         "interface": "",
         "tidal_volume_ml": "",
         "heart_rate_bpm": "72",
-        "notes": "",
         "new_patient": "",
         "back": back,
     }
+
+
+def test_the_information_tab_has_no_notes_and_its_save_keeps_them(client, member, study, file_recording):
+    recording = file_recording(member, study)
+    recording.notes = "Cuff leak"
+    recording.save()
+    page = client.get(page_url(recording)).content.decode()
+    tab = page[page.index('id="information-tab"') :]
+    assert 'name="notes"' not in tab[: tab.index("</form>")]  # the notes are in the header: one place only
+
+    client.post(reverse("cybreath:edit_recording", args=[recording.pk]), information(recording, page_url(recording)))
+
+    recording.refresh_from_db()
+    assert recording.notes == "Cuff leak" and recording.heart_rate_bpm == 72
 
 
 def test_the_information_tab_saves_and_comes_back_here(client, member, study, file_recording):
