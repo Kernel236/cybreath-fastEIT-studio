@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{% static 'cybreath/app.css' %}">
   {# HTMX (lesson 7): a file of the app at a fixed version, verified against npm; no CDN, it works without network. #}
   <script src="{% static 'cybreath/htmx-2.0.4.min.js' %}" defer></script>
+  <script src="{% static 'cybreath/small_forms.js' %}" defer></script>
 </head>
 {# Every HTMX request carries the CSRF token as a header: Django reads X-CSRFToken as it reads the field of a form. #}
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>

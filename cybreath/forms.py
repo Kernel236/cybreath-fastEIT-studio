@@ -85,9 +85,13 @@ class RecordingForm(forms.ModelForm):
     # The new code right under the list of the patients, not at the end of the form.
     field_order = ["filename", "study", "patient", "new_patient"]
 
-    def __init__(self, *args, user, can_move, **kwargs):
+    def __init__(self, *args, user, can_move, with_notes=True, **kwargs):
         kwargs.setdefault("label_suffix", "")  # "Label", not "Label:"
         super().__init__(*args, **kwargs)
+        if not with_notes:
+            # The Segment page writes the notes in its header: its Information tab leaves them as they are (a field
+            # missing from the form is not saved; with it, a Save would write back the notes the page was opened with).
+            del self.fields["notes"]
         visible = Study.objects.visible_to(user)
         study_field = self.fields["study"]
         study_field.queryset = visible

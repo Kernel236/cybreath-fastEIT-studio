@@ -129,15 +129,15 @@ def segment_page(request, pk):
         messages.warning(request, "This recording has no file: it is demo data.")
         return redirect("cybreath:edit_recording", pk=recording.pk)
 
-    context = page_context(request, recording)
+    context = page_context(request, recording, "segment")
     context["page_data"] |= {"margin": EXCLUSION_MARGIN, "missing": context["missing"]}
     context["page_data"]["urls"] |= {
         "frame": reverse("cybreath:recording_frame", args=[recording.pk, 0]),
         "save": reverse("cybreath:save_segments", args=[recording.pk]),
         "review": reverse("cybreath:review", args=[recording.pk]),
     }
-    # The Information tab: the form of the edit page, sent to it, which comes back here.
+    # The Information tab: the form of the edit page, sent to it, which comes back here; the notes are in the header.
     context["form"] = RecordingForm(
-        instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user)
+        instance=recording, user=request.user, can_move=recording.can_be_deleted_by(request.user), with_notes=False
     )
     return render(request, "cybreath/segment.html", context)

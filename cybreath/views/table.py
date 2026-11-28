@@ -80,7 +80,7 @@ def table_page(request, recordings, context):
         .order_by("name"),
     }
     # The table of now, with its filters: the "Back" of the other pages comes back here (last_table), and "Next"
-    # follows its rows in this order (next_recordings).
+    # follows its rows in this order (neighbours).
     request.session["table"] = request.get_full_path()
     request.session["table_ids"] = [recording.pk for recording in context["recordings"]]
     if request.headers.get("HX-Request"):
