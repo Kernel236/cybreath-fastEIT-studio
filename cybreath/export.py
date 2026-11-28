@@ -155,6 +155,7 @@ def readme_text(recordings, now):
         "recordings.csv  one row per recording and phase: patient_id, label and phase tell the rows apart",
         "breaths.csv     one row per breath fastEIT used for the medians (flagged and excluded breaths are left out)",
         "steps.csv       one row per PEEP step of every PEEP trial (no file without a trial)",
+        "                The regions are columns: index__region, e.g. compliance__dorsal, collapse__ventral.",
         "",
         "An empty cell has no value (for example no pressure, no tidal volume): the reason is in the Log of the",
         f"recording, in the app. What each column means: {docs}",

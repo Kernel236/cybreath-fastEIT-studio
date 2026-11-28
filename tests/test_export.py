@@ -206,6 +206,14 @@ def test_the_readme_of_a_recording_not_approved(member, study, make_recording):
     )
 
 
+def test_the_readme_says_how_the_regions_are_named(member, study, make_recording):
+    recording = analysed(make_recording, member, study, "P01", "supine")
+
+    text = readme_text([recording], now=datetime(2026, 11, 15))
+
+    assert "The regions are columns: index__region, e.g. compliance__dorsal, collapse__ventral." in text
+
+
 def test_the_name_of_the_zip(member, study, make_recording):
     supine = analysed(make_recording, member, study, "P01", "supine")
     park_bench = analysed(make_recording, member, study, "P01", "park bench")

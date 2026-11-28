@@ -104,13 +104,19 @@ one; a trial without a pressure signal is split this way, by hand.
 
 The indices of each phase, with their figures and tables, as fastEIT computed them; each name links to how fastEIT
 computes it. For a PEEP trial: the crossing PEEP of collapse and overdistension, the best PEEP by compliance, the
-recruitment-to-inflation ratio between the two levels set in the study, and the steps.
+recruitment-to-inflation ratio between the two levels set in the study, and the steps, with the collapse and the
+overdistension of each half of the lung (ventral, dorsal, right, left) as a share of that half.
 
 ![The results of a PEEP trial](../assets/screens/results-peep-trial.webp)
 
 **Approve** when the analysis is right: only approved recordings are exported; then **Next to review** takes you on.
 *Withdraw* the approval to change something. *Rerun* without changes asks first: it replaces the analysis. A recording
 can also be downloaded alone, from its Results.
+
+The approval belongs to the numbers. An approved recording processed again from the table (for example after an
+update of fastEIT) stays approved, by the same person on the same date, if its results are identical cell by cell; its
+Results say so (*kept at the Rerun: results identical to those approved with fastEIT ...*). If anything changes, even
+one column more, it is to review and approve again.
 
 ## 7. Export
 
