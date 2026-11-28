@@ -179,7 +179,8 @@ class Recording(models.Model):
         if self.status in processed:
             self.status = Recording.Status.TO_PROCESS
             self.processing_started_at = None
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        # An approval goes in any state: a Rerun that failed can leave one on a recording "To process".
+        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
     def move_to(self, study):
         """Move the recording to another study (None: the unassigned files) and save it. The patient code follows it:
@@ -309,10 +310,13 @@ class Recording(models.Model):
         return self._own_claim(claimed_at).update(status=status, processing_started_at=None) == 1
 
     def fail_processing(self, message, claimed_at):
-        """The work failed: back to "To process", with the reason for the user (never a path of the server)."""
-        self._own_claim(claimed_at).update(
+        """The work failed: back to "To process", with the reason for the user (never a path of the server). An
+        approval kept for a Rerun (open_for_rerun) goes too: it lives only while a run can find the same results."""
+        failed = self._own_claim(claimed_at).update(
             status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
         )
+        if failed == 1:
+            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
     @property
     def reviewable(self):

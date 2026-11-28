@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .fasteit_bridge import EXCLUSION_MARGIN, UnreadableFile, process_recording
-from .models import Analysis, Recording, ResultTable, Segment
+from .models import Analysis, Recording, ResultTable, Segment, unfinished_phase
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ def run(recording_id, claimed_at):
 
     try:
         with transaction.atomic():  # the analysis, its tables and the new state together, or nothing
-            approval = kept_approval(recording, result["tables"])
+            approval = kept_approval(recording, result)
             analysis, _ = Analysis.objects.update_or_create(
                 recording=recording,
                 defaults={
@@ -136,19 +136,20 @@ def run(recording_id, claimed_at):
         _failed(recording, claimed_at, error)
 
 
-def kept_approval(recording, tables):
+def kept_approval(recording, result):
     """The approval of the new analysis: the one of the analysis it replaces when its results are identical (the
-    approval belongs to the numbers, not to the version of fastEIT that made them), otherwise none.
+    approval belongs to the numbers, not to the version of fastEIT that made them) and fastEIT finished every phase;
+    otherwise none.
 
-    The old analysis still has its approval only after a Rerun of an approved recording (Recording.open_for_rerun);
-    Withdraw, new segments or new information drop it before.
+    The old analysis still has its approval only during a Rerun of an approved recording (Recording.open_for_rerun);
+    Withdraw, new segments, new information and a failed run drop it.
     """
     old = Analysis.objects.filter(recording=recording).select_related("approved_by").first()
-    if old is not None and old.approved_by is not None:
+    if old is not None and old.approved_by is not None and unfinished_phase(result["phases"]) is None:
         stored = {}
         for table in old.tables.all():
             stored.setdefault(table.phase, {})[table.name] = table.content
-        if same_results(stored, tables):
+        if same_results(stored, result["tables"]):
             return {
                 "approved_by": old.approved_by,
                 "approved_at": old.approved_at,
@@ -159,7 +160,8 @@ def kept_approval(recording, tables):
 
 def same_results(old, new):
     """Whether two analyses found the same: the tables recordings, breaths and steps of every phase, cell by cell,
-    except the column fasteit_version. Both as {phase: {table name: CSV text}}."""
+    except the column fasteit_version. Both as {phase: {table name: CSV text}}. No results at all are not the same
+    results: there is nothing an approval could have been given to."""
 
     def results(tables):
         return {
@@ -169,7 +171,8 @@ def same_results(old, new):
             if name in RESULTS
         }
 
-    return results(old) == results(new)
+    found = results(old)
+    return bool(found) and found == results(new)
 
 
 def _without_version(text):

@@ -264,6 +264,12 @@ def test_the_settings_and_the_log_are_not_results():
     assert same_results(old, new)
 
 
+def test_nothing_to_compare_is_not_the_same_results():
+    assert not same_results({}, {})
+    settings_only = {"baseline": {"settings": "layer,parameter,value\n"}}
+    assert not same_results(settings_only, settings_only)
+
+
 @pytest.mark.parametrize(
     "new",
     [
@@ -285,3 +291,15 @@ def test_approve_writes_the_version_of_the_results_approved(member, processed):
     assert recording.approve(member, recording.analysis.processed_at)
 
     assert Analysis.objects.get(recording=recording).approved_version == fasteit.__version__
+
+
+def test_an_information_changed_drops_an_approval_in_any_state(member, processed):
+    # A Rerun of an approved recording that failed: "To process", the approval still on the analysis.
+    recording = processed()
+    assert recording.approve(member, recording.analysis.processed_at)
+    Recording.objects.filter(pk=recording.pk).update(status=Recording.Status.TO_PROCESS)
+    recording.refresh_from_db()
+
+    recording.information_changed()
+
+    assert Analysis.objects.get(recording=recording).approved_by is None

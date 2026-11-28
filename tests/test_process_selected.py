@@ -7,6 +7,7 @@ import fasteit
 import pytest
 from django.contrib.messages import get_messages
 
+from cybreath import processing
 from cybreath.models import Analysis, Recording
 
 pytestmark = pytest.mark.django_db
@@ -117,6 +118,68 @@ def test_a_new_version_of_fastEIT_with_identical_results_keeps_the_approval_and_
     assert recording.analysis.approved_version == "0.7.0a6"
     page = client.get(f"/recordings/{recording.pk}/results/").content.decode()
     assert "results identical to those approved with fastEIT 0.7.0a6" in page
+
+
+def test_the_version_approved_stays_through_more_identical_reruns(client, member, processed):
+    recording = processed()
+    as_made_with(approved(recording, member), "0.7.0a6")
+
+    for _ in range(2):
+        client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.APPROVED and recording.analysis.approved_version == "0.7.0a6"
+
+
+def test_a_rerun_that_fails_drops_the_approval(client, member, processed, monkeypatch):
+    recording = processed()
+    approved(recording, member)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the disk is full")
+
+    monkeypatch.setattr(processing, "process_recording", broken)
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS and recording.analysis.approved_by is None
+    monkeypatch.undo()
+    client.post(PROCESS, {"recording": [recording.pk]})  # To process: no question, and no approval to keep
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+
+
+def test_a_phase_fastEIT_did_not_finish_never_keeps_the_approval(client, member, processed, monkeypatch):
+    recording = processed()
+    approved(recording, member)
+    real = processing.process_recording
+
+    def with_a_phase_not_finished(*args, **kwargs):
+        result = real(*args, **kwargs)
+        result["phases"][0]["status"] = "needs_steps"  # the same tables, but a phase fastEIT did not finish
+        return result
+
+    monkeypatch.setattr(processing, "process_recording", with_a_phase_not_finished)
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW and recording.analysis.approved_by is None
+
+
+def test_a_rerun_whose_claim_is_lost_writes_no_approval(member, processed):
+    recording = processed()
+    approved(recording, member)
+    recording.open_for_rerun()
+    recording.save(update_fields=["status"])
+    claimed_at = Recording.claim_for_processing(recording.pk)
+    recording.refresh_from_db()
+    recording.segments_changed(True)  # someone saves the segments during the run
+    recording.save()
+
+    processing.run(recording.pk, claimed_at)
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS and recording.analysis.approved_by is None
 
 
 def test_results_that_change_lose_the_approval(client, member, processed):
