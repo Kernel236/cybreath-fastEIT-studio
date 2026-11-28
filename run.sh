@@ -16,7 +16,7 @@ if [[ ! $port =~ ^[0-9]+$ ]]; then
     echo "Usage: ./run.sh [port]" >&2
     exit 1
 fi
-if pgrep -f "manage.py db_worker" >/dev/null; then
+if pgrep -f "\.venv/bin/python manage\.py db_worker" >/dev/null; then  # not the worker in Docker
     echo "A worker is already running (close the terminal that started it): only one at a time." >&2
     exit 1
 fi
