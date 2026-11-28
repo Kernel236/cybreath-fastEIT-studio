@@ -12,5 +12,6 @@
 Each update leaves the images of before on the disk of Docker: `docker image prune` removes those no longer used.
 
 The version of fastEIT is fixed by the app: a new version of fastEIT comes with an update of the app, and its notes
-say when the recordings must be processed again (tick them in the table, then *Process*). Every analysis remembers the
-version of fastEIT that made it, and the export writes it.
+say when the recordings must be processed again (tick them in the table, then *Process*). The approved ones stay
+approved if their results do not change; the others are to review again. Every analysis remembers the version of
+fastEIT that made it, and the export writes it.

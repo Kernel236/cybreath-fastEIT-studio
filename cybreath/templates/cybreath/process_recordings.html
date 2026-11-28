@@ -11,8 +11,11 @@
         <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span></li>
     {% endfor %}
   </ul>
-  <p class="warning">{{ approved|length }} approved recording{{ approved|length|pluralize }} {{ approved|length|pluralize:"loses its,lose their" }} approval: a
-    new analysis is to review and approve again (for example after an update of fastEIT).</p>
+  <p class="warning">
+    {{ approved|length }} approved recording{{ approved|length|pluralize }}
+    {{ approved|length|pluralize:"keeps its approval only if its results are identical,keep their approval only if their results are identical" }}
+    (for example after an update of fastEIT that changes no number); a recording whose results change is to review and
+    approve again.</p>
   {% if left %}
     <p>Left out (no phase, no file or already processing):
       {% for recording in left %}{{ recording.filename }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>

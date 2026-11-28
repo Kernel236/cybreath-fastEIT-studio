@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from cybreath.fasteit_bridge import read_header
 from cybreath.models import Analysis, Recording, ResultTable, Segment
-from cybreath.processing import outside_phase_exclusions, phase_inputs, run
+from cybreath.processing import outside_phase_exclusions, phase_inputs, run, same_results
 from cybreath.tasks import process_recording_task
 
 
@@ -241,3 +241,65 @@ def test_admin_does_not_show_the_review(admin_client, processable):
 
     assert response.status_code == 200
     assert b"&quot;signal&quot;" not in response.content  # hundreds of KB of numbers: not a page to read
+
+
+# The results of two analyses: the same, or not (a Rerun of an approved recording keeps its approval if the same)
+
+RECORDINGS = "patient_id,label,phase,n_breaths,fasteit_version\nP01,T0,baseline,12,{version}\n"
+BREATHS = "patient_id,label,phase,breath_id,tiv\nP01,T0,baseline,1,0.25\nP01,T0,baseline,2,0.26\n"
+
+
+def tables(version="0.7.0a8", breaths=BREATHS, **more):
+    return {"baseline": {"recordings": RECORDINGS.format(version=version), "breaths": breaths, **more}}
+
+
+def test_the_same_results_with_another_version_of_fastEIT():
+    assert same_results(tables("0.7.0a6"), tables("0.7.0a8"))
+
+
+def test_the_settings_and_the_log_are_not_results():
+    old = tables(settings="layer,parameter,value\nfasteit,version,0.7.0a6\n", log="level,message\nok,old words\n")
+    new = tables(settings="layer,parameter,value\nfasteit,version,0.7.0a8\n", log="level,message\nok,new words\n")
+
+    assert same_results(old, new)
+
+
+def test_nothing_to_compare_is_not_the_same_results():
+    assert not same_results({}, {})
+    settings_only = {"baseline": {"settings": "layer,parameter,value\n"}}
+    assert not same_results(settings_only, settings_only)
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        tables(breaths=BREATHS.replace("0.26", "0.27")),  # one cell
+        tables(breaths=BREATHS.replace("tiv", "tiv,share").replace("0.25", "0.25,0.5").replace("0.26", "0.26,0.5")),
+        tables(steps="step,peep\n0,12\n"),  # a table more
+        {"baseline": {"recordings": RECORDINGS.format(version="0.7.0a8")}},  # a table less
+        {**tables(), "trial": {"recordings": RECORDINGS.format(version="0.7.0a8")}},  # a phase more
+    ],
+    ids=["a-cell", "a-column-more", "a-table-more", "a-table-less", "a-phase-more"],
+)
+def test_results_that_differ_in_anything(new):
+    assert not same_results(tables(), new)
+
+
+def test_approve_writes_the_version_of_the_results_approved(member, processed):
+    recording = processed()
+
+    assert recording.approve(member, recording.analysis.processed_at)
+
+    assert Analysis.objects.get(recording=recording).approved_version == fasteit.__version__
+
+
+def test_an_information_changed_drops_an_approval_in_any_state(member, processed):
+    # A Rerun of an approved recording that failed: "To process", the approval still on the analysis.
+    recording = processed()
+    assert recording.approve(member, recording.analysis.processed_at)
+    Recording.objects.filter(pk=recording.pk).update(status=Recording.Status.TO_PROCESS)
+    recording.refresh_from_db()
+
+    recording.information_changed()
+
+    assert Analysis.objects.get(recording=recording).approved_by is None

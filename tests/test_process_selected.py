@@ -1,9 +1,14 @@
 """Process and Rerun of the recordings ticked in the table, and the missing tidal volume typed from its badge."""
 
+import csv
+import io
+
+import fasteit
 import pytest
 from django.contrib.messages import get_messages
 
-from cybreath.models import Recording
+from cybreath import processing
+from cybreath.models import Analysis, Recording
 
 pytestmark = pytest.mark.django_db
 
@@ -61,16 +66,143 @@ def test_nothing_ready_changes_nothing(client, member, study, file_recording):
     assert messages_of(response) == ["Nothing to process: segment the recordings first (their phases)."]
 
 
-def test_approved_recordings_ask_first_then_lose_their_approval(client, member, processed):
-    recording = processed()
+def approved(recording, member):
+    """The recording approved by the member; its analysis as saved."""
     assert recording.approve(member, recording.analysis.processed_at)
+    return Analysis.objects.get(recording=recording)
+
+
+def as_made_with(analysis, version):
+    """The analysis as if fastEIT `version` had made it (its version, and the column fasteit_version of its tables),
+    approved before 2026-11-28: without approved_version, as the approvals made before that day."""
+    Analysis.objects.filter(pk=analysis.pk).update(fasteit_version=version, approved_version="")
+    for table in analysis.tables.all():
+        rows = list(csv.reader(io.StringIO(table.content)))
+        if "fasteit_version" in rows[0]:
+            column = rows[0].index("fasteit_version")
+            for row in rows[1:]:
+                row[column] = version
+            out = io.StringIO()
+            csv.writer(out, lineterminator="\n").writerows(rows)
+            table.content = out.getvalue()
+            table.save()
+
+
+def test_approved_recordings_ask_first_then_keep_their_approval_if_the_results_are_identical(client, member, processed):
+    recording = processed()
+    before = approved(recording, member)
 
     question = client.post(PROCESS, {"recording": [recording.pk]})
 
     recording.refresh_from_db()
-    assert question.status_code == 200 and "1 approved recording loses its approval" in question.content.decode()
+    content = question.content.decode()
+    assert question.status_code == 200 and "keeps its approval only if its results are identical" in content
     assert recording.status == Recording.Status.APPROVED  # nothing yet
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})  # the worker runs at once in the tests
+    recording.refresh_from_db()
+    after = recording.analysis
+    assert recording.status == Recording.Status.APPROVED
+    assert (after.approved_by, after.approved_at) == (member, before.approved_at)  # who and when: the same
+    assert after.processed_at > before.processed_at  # a new analysis
+
+
+def test_a_new_version_of_fastEIT_with_identical_results_keeps_the_approval_and_says_it(client, member, processed):
+    recording = processed()
+    as_made_with(approved(recording, member), "0.7.0a6")
+
     client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.APPROVED
+    assert recording.analysis.fasteit_version == fasteit.__version__
+    assert recording.analysis.approved_version == "0.7.0a6"
+    page = client.get(f"/recordings/{recording.pk}/results/").content.decode()
+    assert "results identical to those approved with fastEIT 0.7.0a6" in page
+
+
+def test_the_version_approved_stays_through_more_identical_reruns(client, member, processed):
+    recording = processed()
+    as_made_with(approved(recording, member), "0.7.0a6")
+
+    for _ in range(2):
+        client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.APPROVED and recording.analysis.approved_version == "0.7.0a6"
+
+
+def test_a_rerun_that_fails_drops_the_approval(client, member, processed, monkeypatch):
+    recording = processed()
+    approved(recording, member)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("the disk is full")
+
+    monkeypatch.setattr(processing, "process_recording", broken)
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS and recording.analysis.approved_by is None
+    monkeypatch.undo()
+    client.post(PROCESS, {"recording": [recording.pk]})  # To process: no question, and no approval to keep
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+
+
+def test_a_phase_fastEIT_did_not_finish_never_keeps_the_approval(client, member, processed, monkeypatch):
+    recording = processed()
+    approved(recording, member)
+    real = processing.process_recording
+
+    def with_a_phase_not_finished(*args, **kwargs):
+        result = real(*args, **kwargs)
+        result["phases"][0]["status"] = "needs_steps"  # the same tables, but a phase fastEIT did not finish
+        return result
+
+    monkeypatch.setattr(processing, "process_recording", with_a_phase_not_finished)
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW and recording.analysis.approved_by is None
+
+
+def test_a_rerun_whose_claim_is_lost_writes_no_approval(member, processed):
+    recording = processed()
+    approved(recording, member)
+    recording.open_for_rerun()
+    recording.save(update_fields=["status"])
+    claimed_at = Recording.claim_for_processing(recording.pk)
+    recording.refresh_from_db()
+    recording.segments_changed(True)  # someone saves the segments during the run
+    recording.save()
+
+    processing.run(recording.pk, claimed_at)
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS and recording.analysis.approved_by is None
+
+
+def test_results_that_change_lose_the_approval(client, member, processed):
+    recording = processed()
+    before = approved(recording, member)
+    breaths = before.tables.get(phase="baseline", name="breaths")
+    breaths.content += breaths.content.splitlines()[-1] + "\n"  # an older analysis that found one breath more
+    breaths.save()
+
+    client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert recording.analysis.approved_by is None and recording.analysis.approved_version == ""
+
+
+def test_after_withdraw_an_identical_rerun_does_not_approve(client, member, processed):
+    recording = processed()
+    approved(recording, member)
+    client.post(f"/recordings/{recording.pk}/results/withdraw/")
+
+    client.post(PROCESS, {"recording": [recording.pk]})  # To review: no question
+
     recording.refresh_from_db()
     assert recording.status == Recording.Status.TO_REVIEW and recording.analysis.approved_by is None
 
@@ -155,17 +287,17 @@ def test_a_queue_that_refuses_is_said(client, processable, monkeypatch):
     ]
 
 
-def test_withdrawing_the_approval_saves_only_the_state(client, member, processed, monkeypatch):
+def test_sending_an_approved_one_to_process_saves_only_the_state(client, member, processed, monkeypatch):
     # Between reading the ticked recordings and saving them, a colleague writes a note: it stays.
     recording = processed()
     assert recording.approve(member, recording.analysis.processed_at)
-    withdraw = Recording.withdraw_approval
+    open_for_rerun = Recording.open_for_rerun
 
-    def withdraw_while_a_colleague_writes(self):
-        withdraw(self)
+    def open_while_a_colleague_writes(self):
+        open_for_rerun(self)
         Recording.objects.filter(pk=self.pk).update(notes="written meanwhile")
 
-    monkeypatch.setattr(Recording, "withdraw_approval", withdraw_while_a_colleague_writes)
+    monkeypatch.setattr(Recording, "open_for_rerun", open_while_a_colleague_writes)
 
     client.post(PROCESS, {"recording": [recording.pk], "confirm": "yes"})
 

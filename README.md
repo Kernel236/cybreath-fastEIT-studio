@@ -7,7 +7,7 @@
 | **License** | ![Not chosen yet](https://img.shields.io/badge/License-not_chosen_yet-lightgrey) |
 | **Python** | ![Python](https://img.shields.io/badge/Python-3.12-blue) |
 | **Django** | ![Django](https://img.shields.io/badge/Django-6.1-blue) |
-| **fastEIT** | ![fastEIT](https://img.shields.io/badge/fastEIT-0.7.0a6-blue) |
+| **fastEIT** | ![fastEIT](https://img.shields.io/badge/fastEIT-0.7.0a8-blue) |
 | **Docs** | in `docs/`: `.venv/bin/mkdocs serve`, then <http://127.0.0.1:8001/> |
 
 A web app for the Electrical Impedance Tomography (EIT) recordings of a clinical study: from the files of the device

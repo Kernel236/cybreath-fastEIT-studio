@@ -179,7 +179,8 @@ class Recording(models.Model):
         if self.status in processed:
             self.status = Recording.Status.TO_PROCESS
             self.processing_started_at = None
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        # An approval goes in any state: a Rerun that failed can leave one on a recording "To process".
+        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
     def move_to(self, study):
         """Move the recording to another study (None: the unassigned files) and save it. The patient code follows it:
@@ -199,6 +200,14 @@ class Recording(models.Model):
         if self.status == Recording.Status.APPROVED:
             self.status = Recording.Status.TO_REVIEW
             Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+
+    def open_for_rerun(self):
+        """An approved recording sent to Process again (the ticked recordings of the table): "To review", so that
+        Process can take it. Its approval stays on the analysis until the run ends: processing.run keeps it if the
+        results are identical, and drops it if not. Withdraw (the Results page) is another thing: it drops it at once.
+        The caller saves the recording."""
+        if self.status == Recording.Status.APPROVED:
+            self.status = Recording.Status.TO_REVIEW
 
     def approval_problem(self):
         """Why the analysis cannot be approved, or None. Every phase must be analysed by fastEIT: a phase that is not
@@ -238,7 +247,9 @@ class Recording(models.Model):
             )
             approved = mine.update(status=Recording.Status.APPROVED) == 1
             if approved:
-                Analysis.objects.filter(recording=self).update(approved_by=user, approved_at=timezone.now())
+                Analysis.objects.filter(recording=self).update(
+                    approved_by=user, approved_at=timezone.now(), approved_version=models.F("fasteit_version")
+                )
         if approved:
             self.status = Recording.Status.APPROVED
         return approved
@@ -292,15 +303,20 @@ class Recording(models.Model):
             pk=self.pk, status=Recording.Status.PROCESSING, processing_started_at=claimed_at
         )
 
-    def finish_processing(self, claimed_at):
-        """The work is done: "To review", only if it is still this run's claim (nothing changed meanwhile)."""
-        return self._own_claim(claimed_at).update(status=Recording.Status.TO_REVIEW, processing_started_at=None) == 1
+    def finish_processing(self, claimed_at, approved=False):
+        """The work is done: "To review", or "Approved" when the run kept an approval (identical results); only if it
+        is still this run's claim (nothing changed meanwhile)."""
+        status = Recording.Status.APPROVED if approved else Recording.Status.TO_REVIEW
+        return self._own_claim(claimed_at).update(status=status, processing_started_at=None) == 1
 
     def fail_processing(self, message, claimed_at):
-        """The work failed: back to "To process", with the reason for the user (never a path of the server)."""
-        self._own_claim(claimed_at).update(
+        """The work failed: back to "To process", with the reason for the user (never a path of the server). An
+        approval kept for a Rerun (open_for_rerun) goes too: it lives only while a run can find the same results."""
+        failed = self._own_claim(claimed_at).update(
             status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
         )
+        if failed == 1:
+            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
 
     @property
     def reviewable(self):
@@ -378,6 +394,9 @@ class Analysis(models.Model):
         related_name="approved_analyses",
     )
     approved_at = models.DateTimeField(null=True, blank=True)
+    # The version of fastEIT of the results the person approved: the version of this analysis, or an older one when
+    # a Rerun gave identical results and kept the approval (processing.run). Empty before 2026-11-28.
+    approved_version = models.CharField(max_length=50, blank=True, default="")
     # What the review page needs and the tables do not have: one summary per phase (state, breaths found and used,
     # shares of the regions), the signal fastEIT found the breaths on (one value per image), the tidal image and the
     # masks of the regions. Never the pixels. The breaths, steps and log are read from the tables.
