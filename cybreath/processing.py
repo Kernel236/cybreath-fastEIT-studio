@@ -4,6 +4,8 @@ As importing.py for the upload, this module holds the rules of one step of the a
 fasteit_bridge (the only module that calls fastEIT) and saves the results. It computes no analysis itself.
 """
 
+import csv
+import io
 import logging
 
 from django.db import transaction
@@ -15,6 +17,8 @@ from .models import Analysis, Recording, ResultTable, Segment
 logger = logging.getLogger(__name__)
 
 UNREADABLE = "The file of this recording cannot be read."
+# The results of an analysis, compared at a Rerun: settings and log say how fastEIT worked, not what it found.
+RESULTS = ("recordings", "breaths", "steps")
 MAX_NAME = 50  # characters of ResultTable.phase
 
 # Two phases closer than this are one piece of recording: the short gap between them is not cut.
@@ -101,6 +105,7 @@ def run(recording_id, claimed_at):
 
     try:
         with transaction.atomic():  # the analysis, its tables and the new state together, or nothing
+            approval = kept_approval(recording, result["tables"])
             analysis, _ = Analysis.objects.update_or_create(
                 recording=recording,
                 defaults={
@@ -115,8 +120,7 @@ def run(recording_id, claimed_at):
                         "image": result["image"],
                         "breath_maps": result["breath_maps"],
                     },
-                    "approved_by": None,
-                    "approved_at": None,
+                    **approval,
                 },
             )
             analysis.tables.all().delete()
@@ -125,10 +129,56 @@ def run(recording_id, claimed_at):
                 for phase, tables in result["tables"].items()
                 for name, text in tables.items()
             )
-            if not recording.finish_processing(claimed_at):  # no longer this run's claim: these results are old
+            approved = approval["approved_by"] is not None
+            if not recording.finish_processing(claimed_at, approved):  # no longer this run's claim: results are old
                 transaction.set_rollback(True)
     except Exception as error:  # e.g. "database is locked": nothing was saved, the recording must not stay stuck
         _failed(recording, claimed_at, error)
+
+
+def kept_approval(recording, tables):
+    """The approval of the new analysis: the one of the analysis it replaces when its results are identical (the
+    approval belongs to the numbers, not to the version of fastEIT that made them), otherwise none.
+
+    The old analysis still has its approval only after a Rerun of an approved recording (Recording.open_for_rerun);
+    Withdraw, new segments or new information drop it before.
+    """
+    old = Analysis.objects.filter(recording=recording).select_related("approved_by").first()
+    if old is not None and old.approved_by is not None:
+        stored = {}
+        for table in old.tables.all():
+            stored.setdefault(table.phase, {})[table.name] = table.content
+        if same_results(stored, tables):
+            return {
+                "approved_by": old.approved_by,
+                "approved_at": old.approved_at,
+                "approved_version": old.approved_version or old.fasteit_version,
+            }
+    return {"approved_by": None, "approved_at": None, "approved_version": ""}
+
+
+def same_results(old, new):
+    """Whether two analyses found the same: the tables recordings, breaths and steps of every phase, cell by cell,
+    except the column fasteit_version. Both as {phase: {table name: CSV text}}."""
+
+    def results(tables):
+        return {
+            (phase, name): _without_version(text)
+            for phase, named in tables.items()
+            for name, text in named.items()
+            if name in RESULTS
+        }
+
+    return results(old) == results(new)
+
+
+def _without_version(text):
+    """The rows of a CSV table, without the column fasteit_version."""
+    rows = list(csv.reader(io.StringIO(text)))
+    if not rows:
+        return rows
+    kept = [i for i, column in enumerate(rows[0]) if column != "fasteit_version"]
+    return [[row[i] for i in kept if i < len(row)] for row in rows]
 
 
 def _failed(recording, claimed_at, error):

@@ -66,7 +66,7 @@
     <p id="process-summary"></p>
     <div class="bar-actions">
       {% if recording.status == "approved" %}
-        <span class="approved-line">✓ Approved by {{ analysis.approved_by }} · {{ analysis.approved_at|date:"j M Y, H:i" }} · fastEIT {{ analysis.fasteit_version }}</span>
+        <span class="approved-line">✓ Approved by {{ analysis.approved_by }} · {{ analysis.approved_at|date:"j M Y, H:i" }} · fastEIT {{ analysis.fasteit_version }}{% if analysis.approved_version and analysis.approved_version != analysis.fasteit_version %} · kept at the Rerun: results identical to those approved with fastEIT {{ analysis.approved_version }}{% endif %}</span>
         <form method="post" action="{% url 'cybreath:withdraw_approval' recording.pk %}">
           {% csrf_token %}<button type="submit" class="button quiet">Withdraw the approval</button>
         </form>

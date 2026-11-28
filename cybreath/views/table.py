@@ -276,7 +276,8 @@ def move_recordings(request):
 @require_POST
 def process_recordings(request):
     """ "Process" in the bar of the ticked recordings: every one with a file and its phases goes in the queue (To
-    process, a Rerun of To review); approved ones after a question, as they lose their approval. Any member."""
+    process, a Rerun of To review); approved ones after a question: they keep their approval only if the results are
+    identical. Any member."""
     back = back_to_table(request)
     chosen = ticked(request)
     can_go = (Recording.Status.TO_PROCESS, Recording.Status.TO_REVIEW, Recording.Status.APPROVED)
@@ -297,7 +298,7 @@ def process_recordings(request):
     outcomes = Counter()
     for recording in ready:
         if recording.status == Recording.Status.APPROVED:
-            recording.withdraw_approval()
+            recording.open_for_rerun()  # its approval stays if the results are identical (processing.run)
             recording.save(update_fields=["status"])  # only the state: what someone changed meanwhile stays
         outcomes[queue_work(recording)] += 1
     queued, not_queued = outcomes["queued"], outcomes["busy"] + outcomes["failed"]
