@@ -18,8 +18,8 @@ def test_the_presentation_page_opens_the_studies_of_a_logged_in_user(client, use
     client.force_login(user)
 
     response = client.get("/")
-    review = response.text[response.text.index('id="review"') :]
-    assert 'href="/recordings/">Open your recordings</a>' in review  # the button, not only the top bar
+    end = response.text[response.text.index("How a recording goes") :]
+    assert 'href="/recordings/">Open your recordings</a>' in end  # the button, not only the top bar
 
     assert 'href="/recordings/"' in response.text
     assert "Log out" in response.text
@@ -80,21 +80,40 @@ def test_the_first_screen_says_what_the_app_is(client):
     assert "CyBreath" in first and "fastEIT Studio" in first
     assert "EIT recordings of a clinical study" in first
     assert 'href="#organize"' in first  # "See how it works" goes down to the first step
-    # Then the steps of the pipeline, each with its page: organize, segment, review; then the summary.
-    assert (
-        page.index('id="organize"')
-        < page.index('id="segment-view"')
-        < page.index('id="review"')
-        < page.index("How a recording goes")
-    )
 
 
-def test_organizing_the_recordings_is_shown_with_a_picture_of_demo_data(client):
+# The steps of the pipeline, each with its page, in order; then the summary and the button to start.
+SECTIONS = [
+    ("organize", "landing-recordings.webp", "The Recordings page"),
+    ("segment-view", "landing-segment.webp", "The Segment page"),
+    ("review", "landing-review.webp", "The page Review the breaths"),
+    ("results", "landing-results.webp", "The Results page"),
+    ("export", "landing-export.webp", "The summary of an export"),
+]
+
+
+def test_each_step_of_the_pipeline_is_shown_with_a_picture_of_its_page(client):
     page = client.get("/").content.decode()
-    part = page[page.index('id="organize"') : page.index('id="segment-view"')]
+    starts = [page.index(f'id="{section}"') for section, _, _ in SECTIONS] + [page.index("How a recording goes")]
 
-    assert 'src="/static/cybreath/landing-recordings.webp"' in part
-    assert 'alt="The Recordings page' in part
+    assert starts == sorted(starts)
+    for (_, image, alt), start, end in zip(SECTIONS, starts[:-1], starts[1:], strict=True):
+        assert f'src="/static/cybreath/{image}"' in page[start:end]
+        assert f'alt="{alt}' in page[start:end]
+
+
+def test_every_picture_of_the_landing_is_a_real_file(client):
+    from django.contrib.staticfiles import finders
+
+    for _, image, _ in SECTIONS:
+        assert finders.find(f"cybreath/{image}"), image
+
+
+def test_the_log_in_comes_after_the_whole_tour(client):
+    # The visitor scrolls the whole path first: the button is under the summary (the top bar has its own link).
+    page = client.get("/").content.decode()
+
+    assert page.index('class="button" href="/login/"') > page.index("How a recording goes")
 
 
 def test_the_link_to_the_methods_follows_the_installed_fastEIT(client):

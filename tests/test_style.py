@@ -8,9 +8,7 @@ from pathlib import Path
 CSS = Path(__file__).parent.parent / "cybreath" / "static" / "cybreath" / "app.css"
 
 # Values written by hand on purpose, each with its reason.
-FONT_SIZES = {
-    "1.2em",  # the sign of a breath in the legend: as big as the text around it, wherever it is
-}
+FONT_SIZES: set[str] = set()  # none today
 RADII = {
     "50%",  # a circle (the dot of a phase that needs work)
 }
