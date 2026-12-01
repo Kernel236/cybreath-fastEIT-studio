@@ -43,7 +43,7 @@
   --neutral-ink: #4d555d;  /* the text of the chip To segment */
   --neutral-wash: #eef0f2; /* the ground of the chip To segment */
 
-  /* The sizes of the text: four for the text, two for the titles of the pages, three for the landing. */
+  /* The sizes of the text: four for the text, two for the titles of the pages, two for the landing. */
   --text-s: 0.85rem;       /* notes, chips, the names of facts */
   --text-m: 0.9rem;        /* tables, bars, secondary lines */
   --text: 1rem;
@@ -51,7 +51,6 @@
   --title: 1.5rem;         /* the title of a recording, of a card */
   --title-l: 2rem;         /* the title of a page */
   --landing-name: clamp(2.6rem, 2rem + 3vw, 4rem);
-  --landing-hero: clamp(2rem, 1.4rem + 2.2vw, 3rem);
   --landing-heading: clamp(1.8rem, 1.3rem + 1.8vw, 2.5rem);
 
   /* The radii: small (bars, squares), normal (fields, buttons, notices), large (panels, cards, images), the pill. */
@@ -159,7 +158,7 @@ html { scroll-behavior: smooth; }
 @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .intro-down svg { animation: none; } html { scroll-behavior: auto; } }
 
-/* Landing: the Segment page, in a picture of synthetic data */
+/* Landing: each step of the path, with a picture of its page (public recordings) */
 
 .showcase { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
 .showcase .wrap { padding-block: 3.5rem; }
@@ -168,40 +167,6 @@ html { scroll-behavior: smooth; }
 .showcase figure { margin: 0; }
 .showcase img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: var(--radius-l); }
 .showcase figcaption { color: var(--muted); font-size: var(--text-m); margin-top: 0.75rem; }
-
-/* Landing: review every breath */
-
-.hero { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
-.hero .wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  gap: 3rem;
-  align-items: center;
-  padding-block: 4rem 3rem;
-}
-.hero h2 { font-size: var(--landing-hero); max-width: 16ch; }
-.hero .lead { font-size: var(--text-l); color: var(--muted); max-width: 36rem; margin: 1.25rem 0 1.75rem; }
-.hero .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-.hero .note { color: var(--muted); font-size: var(--text-m); margin: 0; }
-
-.trace { margin: 0; }
-.trace svg { display: block; width: 100%; height: auto; }
-.trace .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
-.trace .baseline { stroke: var(--rule); stroke-width: 1; }
-.trace .band-phase { fill: var(--used); opacity: 0.12; }
-.trace .band-excluded { fill: var(--excluded); opacity: 0.22; }
-.trace .phase-name { fill: var(--used-dark); font: 600 13px var(--sans); }
-.trace .used { fill: var(--used); }
-.trace .valid { fill: var(--paper); stroke: var(--used); stroke-width: 2; }
-.trace .flagged { fill: var(--flag); }
-.trace .excluded { stroke: var(--excluded); stroke-width: 2.5; stroke-linecap: round; }
-.trace figcaption { color: var(--muted); font-size: var(--text-m); margin-top: 0.75rem; }
-
-.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; padding: 0; margin: 0.75rem 0 0; font-size: var(--text-m); }
-.legend .mark { font-weight: 700; font-size: 1.2em; margin-right: 0.3rem; }
-.legend .used, .legend .valid { color: var(--used); }
-.legend .flagged { color: var(--flag); }
-.legend .excluded { color: var(--excluded-ink); }  /* the grey of the excluded, darker to be readable as text */
 
 /* Landing: the steps of a recording, a real sequence */
 
@@ -213,6 +178,8 @@ html { scroll-behavior: smooth; }
 .steps li::before { content: counter(step); color: var(--used-dark); font-family: var(--serif); font-weight: 600; font-size: var(--text-l); }
 .steps h3 { font-family: var(--sans); font-size: var(--text); margin: 0.15rem 0 0.35rem; }
 .steps p { margin: 0; color: var(--muted); font-size: var(--text-m); }
+.steps .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; margin-top: 2.25rem; }
+.steps .actions .note { color: var(--muted); font-size: var(--text-m); margin: 0; }
 
 /* Pages and forms */
 
@@ -605,7 +572,6 @@ pre.readme { margin: 0; padding: 0.7rem 0.9rem; background: var(--wash); border:
 /* Narrow screens: one column. minmax(0, 1fr) and not 1fr, so a wide table cannot push the page sideways. */
 
 @media (max-width: 900px) {
-  .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-block: 2.5rem 2rem; }
   .steps ol { grid-template-columns: minmax(0, 1fr); }
   .studies-page { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .edit-layout { grid-template-columns: minmax(0, 1fr); }
