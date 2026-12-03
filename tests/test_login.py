@@ -18,7 +18,7 @@ def test_the_presentation_page_opens_the_studies_of_a_logged_in_user(client, use
     client.force_login(user)
 
     response = client.get("/")
-    end = response.text[response.text.index("How a recording goes") :]
+    end = response.text[response.text.index('id="start"') :]
     assert 'href="/recordings/">Open your recordings</a>' in end  # the button, not only the top bar
 
     assert 'href="/recordings/"' in response.text
@@ -76,13 +76,14 @@ def test_the_presentation_page_names_no_statistics_software(client):
 def test_the_first_screen_says_what_the_app_is(client):
     page = client.get("/").content.decode()
 
-    first = page[page.index('class="intro"') : page.index('id="organize"')]
+    first = page[page.index('class="intro"') : page.index('id="how"')]
     assert "CyBreath" in first and "fastEIT Studio" in first
     assert "EIT recordings of a clinical study" in first
-    assert 'href="#organize"' in first  # "See how it works" goes down to the first step
+    assert "tables ready for statistical analysis.\n" in first  # the sentence ends there (Riccardo, 2026-12-03)
+    assert 'href="#how"' in first  # "See how it works" goes down to the path in one line
 
 
-# The steps of the pipeline, each with its page, in order; then the summary and the button to start.
+# The path in one line, its steps each with a picture of its page, in order; then the button to start.
 SECTIONS = [
     ("organize", "landing-recordings.webp", "The Recordings page"),
     ("segment-view", "landing-segment.webp", "The Segment page"),
@@ -94,8 +95,9 @@ SECTIONS = [
 
 def test_each_step_of_the_pipeline_is_shown_with_a_picture_of_its_page(client):
     page = client.get("/").content.decode()
-    starts = [page.index(f'id="{section}"') for section, _, _ in SECTIONS] + [page.index("How a recording goes")]
+    starts = [page.index(f'id="{section}"') for section, _, _ in SECTIONS] + [page.index('id="start"')]
 
+    assert page.index('id="how"') < starts[0]  # the path first, then its steps one by one
     assert starts == sorted(starts)
     for (_, image, alt), start, end in zip(SECTIONS, starts[:-1], starts[1:], strict=True):
         assert f'src="/static/cybreath/{image}"' in page[start:end]
@@ -109,11 +111,18 @@ def test_every_picture_of_the_landing_is_a_real_file(client):
         assert finders.find(f"cybreath/{image}"), image
 
 
+def test_each_step_of_the_path_opens_its_section(client):
+    page = client.get("/").content.decode()
+    path = page[page.index('id="how"') : page.index('id="organize"')]
+
+    assert [f'href="#{section}"' in path for section, _, _ in SECTIONS] == [True] * len(SECTIONS)
+
+
 def test_the_log_in_comes_after_the_whole_tour(client):
-    # The visitor scrolls the whole path first: the button is under the summary (the top bar has its own link).
+    # The visitor scrolls the whole path first: the button is at the end (the top bar has its own link).
     page = client.get("/").content.decode()
 
-    assert page.index('class="button" href="/login/"') > page.index("How a recording goes")
+    assert page.index('class="button" href="/login/"') > page.index('id="export"')
 
 
 def test_the_link_to_the_methods_follows_the_installed_fastEIT(client):
