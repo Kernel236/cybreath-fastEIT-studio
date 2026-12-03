@@ -56,9 +56,9 @@
       studies to share them with your team, or keep them for yourself. The collection grows with your work.
     </p>
     <figure>
-      <img src="{% static 'cybreath/landing-recordings.webp' %}" width="2080" height="936" loading="lazy"
+      <img src="{% static 'cybreath/landing-recordings.webp' %}" width="2080" height="1033" loading="lazy"
            alt="The Recordings page: an example study, every recording in one table with its patient, label, state, phases and notes.">
-      <figcaption>An example study with public recordings: the state of each one, and what is missing for its analysis.</figcaption>
+      <figcaption>An example study: the state of each recording, and what is missing for its analysis.</figcaption>
     </figure>
   </div>
 </section>
@@ -72,8 +72,8 @@
     </p>
     <figure>
       <img src="{% static 'cybreath/landing-segment.webp' %}" width="2080" height="1619" loading="lazy"
-           alt="The Segment page: the signals of a recording on one timeline, its phase and the image at the cursor.">
-      <figcaption>A tidal phase on the timeline, and the image at the cursor.</figcaption>
+           alt="The Segment page: the signals of a PEEP trial recording on one timeline, its phase and the image at the cursor.">
+      <figcaption>A decremental PEEP trial, from 16 to 0 cmH2O, drawn as one phase.</figcaption>
     </figure>
   </div>
 </section>
@@ -87,8 +87,13 @@
     </p>
     <figure>
       <img src="{% static 'cybreath/landing-review.webp' %}" width="2080" height="1475" loading="lazy"
-           alt="The page Review the breaths: the breaths found by fastEIT on the timeline, each with its mark, and the tidal image of the recording.">
+           alt="The page Review the breaths: the breaths of a tidal phase on the timeline, each with its mark, and the tidal image of the recording.">
       <figcaption>The breaths of a tidal phase, and where fastEIT read the pressures.</figcaption>
+    </figure>
+    <figure>
+      <img src="{% static 'cybreath/landing-review-trial.webp' %}" width="2080" height="1775" loading="lazy"
+           alt="The page Review the breaths of a PEEP trial: the steps found by fastEIT, and the timeline zoomed on the change from PEEP 10 to 8, with the breaths used and where fastEIT read PEEP and plateau.">
+      <figcaption>A PEEP trial, zoomed on the change from PEEP 10 to 8: the first breaths after it are not used, and on each breath the marks of PEEP and plateau.</figcaption>
     </figure>
   </div>
 </section>
@@ -102,9 +107,9 @@
       <a href="{{ fasteit_docs }}">fastEIT</a> library.
     </p>
     <figure>
-      <img src="{% static 'cybreath/landing-results.webp' %}" width="2080" height="1629" loading="lazy"
-           alt="The Results page: the indices of a phase with their figures, for the whole lung and by region.">
-      <figcaption>The results of a tidal phase: the share of the ventilation, the breaths and the medians by region.</figcaption>
+      <img src="{% static 'cybreath/landing-results.webp' %}" width="2080" height="1631" loading="lazy"
+           alt="The Results page of a PEEP trial: collapse and overdistension, compliance and the ventilation by region at each step.">
+      <figcaption>The results of a PEEP trial, step by step.</figcaption>
     </figure>
   </div>
 </section>
@@ -117,9 +122,9 @@
       with three CSV tables ready for statistical analysis and a README, with no names of people.
     </p>
     <figure>
-      <img src="{% static 'cybreath/landing-export.webp' %}" width="2080" height="528" loading="lazy"
+      <img src="{% static 'cybreath/landing-export.webp' %}" width="2080" height="1356" loading="lazy"
            alt="The summary of an export: the recordings that go in, those left out with the reason, and the tables.">
-      <figcaption>The summary before the download.</figcaption>
+      <figcaption>The summary before the download, with a preview of each table: here the steps of the PEEP trial.</figcaption>
     </figure>
   </div>
 </section>

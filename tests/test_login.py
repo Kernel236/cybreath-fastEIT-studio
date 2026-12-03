@@ -91,6 +91,8 @@ SECTIONS = [
     ("results", "landing-results.webp", "The Results page"),
     ("export", "landing-export.webp", "The summary of an export"),
 ]
+# The breaths are reviewed in both kinds of phase: a second picture, of a PEEP trial (Riccardo, 2026-12-03).
+REVIEW_TRIAL = ("landing-review-trial.webp", "The page Review the breaths of a PEEP trial")
 
 
 def test_each_step_of_the_pipeline_is_shown_with_a_picture_of_its_page(client):
@@ -104,10 +106,19 @@ def test_each_step_of_the_pipeline_is_shown_with_a_picture_of_its_page(client):
         assert f'alt="{alt}' in page[start:end]
 
 
+def test_the_breaths_are_shown_in_a_tidal_phase_and_in_a_peep_trial(client):
+    page = client.get("/").content.decode()
+    review = page[page.index('id="review"') : page.index('id="results"')]
+    image, alt = REVIEW_TRIAL
+
+    assert review.index("landing-review.webp") < review.index(f'src="/static/cybreath/{image}"')
+    assert f'alt="{alt}' in review
+
+
 def test_every_picture_of_the_landing_is_a_real_file(client):
     from django.contrib.staticfiles import finders
 
-    for _, image, _ in SECTIONS:
+    for image in [image for _, image, _ in SECTIONS] + [REVIEW_TRIAL[0]]:
         assert finders.find(f"cybreath/{image}"), image
 
 

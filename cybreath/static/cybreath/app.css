@@ -158,13 +158,14 @@ html { scroll-behavior: smooth; }
 @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .intro-down svg { animation: none; } html { scroll-behavior: auto; } }
 
-/* Landing: each step of the path, with a picture of its page (public recordings) */
+/* Landing: each step of the path, with a picture of its page (an example study, without identifiers) */
 
 .showcase { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
 .showcase .wrap { padding-block: 3.5rem; }
 .showcase h2 { font-size: var(--landing-heading); max-width: 22ch; }
 .showcase .lead { color: var(--muted); font-size: var(--text-l); max-width: 44rem; margin: 0.75rem 0 1.75rem; }
 .showcase figure { margin: 0; }
+.showcase figure + figure { margin-top: 2.5rem; }  /* two pictures of one step */
 .showcase img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: var(--radius-l); }
 .showcase figcaption { color: var(--muted); font-size: var(--text-m); margin-top: 0.75rem; }
 
