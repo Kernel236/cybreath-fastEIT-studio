@@ -158,19 +158,20 @@ html { scroll-behavior: smooth; }
 @keyframes nudge { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .intro-down svg { animation: none; } html { scroll-behavior: auto; } }
 
-/* Landing: each step of the path, with a picture of its page (public recordings) */
+/* Landing: each step of the path, with a picture of its page (an example study, without identifiers) */
 
 .showcase { border-top: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
 .showcase .wrap { padding-block: 3.5rem; }
 .showcase h2 { font-size: var(--landing-heading); max-width: 22ch; }
 .showcase .lead { color: var(--muted); font-size: var(--text-l); max-width: 44rem; margin: 0.75rem 0 1.75rem; }
 .showcase figure { margin: 0; }
+.showcase figure + figure { margin-top: 2.5rem; }  /* two pictures of one step */
 .showcase img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); border-radius: var(--radius-l); }
 .showcase figcaption { color: var(--muted); font-size: var(--text-m); margin-top: 0.75rem; }
 
-/* Landing: the steps of a recording, a real sequence */
+/* Landing: the path in one line, under the first screen; each step opens its section */
 
-.steps { background: var(--wash); border-block: 1px solid var(--rule); }
+.steps { background: var(--wash); border-block: 1px solid var(--rule); scroll-margin-top: 3.5rem; }
 .steps .wrap { padding-block: 2.75rem 3rem; }
 .steps h2 { font-size: var(--title); margin-bottom: 1.5rem; }
 .steps ol { list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.5rem; margin: 0; padding: 0; }
@@ -178,8 +179,8 @@ html { scroll-behavior: smooth; }
 .steps li::before { content: counter(step); color: var(--used-dark); font-family: var(--serif); font-weight: 600; font-size: var(--text-l); }
 .steps h3 { font-family: var(--sans); font-size: var(--text); margin: 0.15rem 0 0.35rem; }
 .steps p { margin: 0; color: var(--muted); font-size: var(--text-m); }
-.steps .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; margin-top: 2.25rem; }
-.steps .actions .note { color: var(--muted); font-size: var(--text-m); margin: 0; }
+.showcase .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
+.showcase .actions .note { color: var(--muted); font-size: var(--text-m); margin: 0; }
 
 /* Pages and forms */
 
