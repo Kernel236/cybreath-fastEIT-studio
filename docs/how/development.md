@@ -12,7 +12,9 @@ uv pip install --python .venv/bin/python -r pyproject.toml --group dev --group d
 ./run.sh                                                # http://127.0.0.1:8000: the server and the worker
 ```
 
-The worker does not reload when the code changes (a reload would kill an analysis in progress): after a change, Ctrl-C
+`run.sh` needs Linux with systemd (it keeps the worker in a memory limit with `systemd-run --user`); elsewhere run
+`manage.py runserver` and `manage.py db_worker` in two terminals. The worker does not reload when the code changes (a
+reload would kill an analysis in progress): after a change, Ctrl-C (the worker first ends the analysis in progress)
 and `./run.sh` again.
 
 ## Tests and checks

@@ -1,0 +1,41 @@
+# Style and Django checks on every push and pull request to main and dev: ruff (lint and format, the settings of
+# pyproject.toml), Django's system checks, and the models matching their migrations.
+# https://docs.astral.sh/ruff/
+
+name: lint
+
+on:
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main", "dev"]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Install the dependencies and the tools
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python -r pyproject.toml --group dev
+
+      - name: Check for lint errors
+        run: .venv/bin/ruff check
+
+      - name: Check the formatting
+        run: .venv/bin/ruff format --check
+
+      - name: Django system checks
+        run: .venv/bin/python manage.py check
+
+      - name: The models match their migrations
+        run: .venv/bin/python manage.py makemigrations --check --dry-run
