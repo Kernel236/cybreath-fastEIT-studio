@@ -1,0 +1,80 @@
+# The tests of the app on every push and pull request to main and dev, as on the laptop (README, "Development"):
+# pytest on SQLite (Python 3.12, the venv of development, and 3.14) and on PostgreSQL 17 (the database of an
+# installation, as deploy/test_postgres.sh), and the rules of the pages in JavaScript (node --test).
+# https://docs.github.com/en/actions/use-cases-and-examples/using-containerized-services/creating-postgresql-service-containers
+
+name: tests
+
+on:
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main", "dev"]
+
+jobs:
+  pytest:
+    name: pytest (Python ${{ matrix.python-version }}, ${{ matrix.database }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python-version: "3.12"
+            database: sqlite
+          - python-version: "3.14"
+            database: sqlite
+          - python-version: "3.12"
+            database: postgres
+
+    services:
+      postgres:
+        # Only for the PostgreSQL job: an empty image starts no service.
+        image: ${{ matrix.database == 'postgres' && 'postgres:17' || '' }}
+        env:
+          POSTGRES_USER: cybreath
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: cybreath
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cybreath" --health-interval 5s --health-timeout 5s --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "pyproject.toml"
+
+      - name: Install the dependencies (fastEIT at its fixed tag), the tools and the documentation
+        run: |
+          uv venv --python ${{ matrix.python-version }}
+          uv pip install --python .venv/bin/python -r pyproject.toml --group dev --group docs
+
+      - name: Run the tests on SQLite
+        if: matrix.database == 'sqlite'
+        run: .venv/bin/pytest -q -p no:cacheprovider
+
+      - name: Run the tests on PostgreSQL
+        if: matrix.database == 'postgres'
+        env:
+          CYBREATH_DEBUG: "1"
+          POSTGRES_HOST: 127.0.0.1
+          POSTGRES_PORT: "5432"
+          POSTGRES_PASSWORD: test
+        run: .venv/bin/pytest -q -p no:cacheprovider
+
+  javascript:
+    name: node --test (the rules of the pages)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run the tests of the JavaScript rules
+        run: node --test "tests/js/*.test.js"
