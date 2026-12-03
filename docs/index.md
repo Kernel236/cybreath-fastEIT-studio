@@ -4,7 +4,7 @@
 # CyBreath - fastEIT Studio
 
 A web app for the Electrical Impedance Tomography (EIT) recordings of a clinical study: from the files of the device
-to tables ready for statistical analysis, with every breath checked by a person. All the analysis is done by the
+to tables ready for statistical analysis. All the analysis is done by the
 [fastEIT](https://kernel236.github.io/fastEIT/0.7/) library; CyBreath collects your choices and shows its results.
 
 ![Review the breaths of a PEEP trial](assets/screens/review-peep-trial.webp)
@@ -15,7 +15,8 @@ to tables ready for statistical analysis, with every breath checked by a person.
 2. **Segment** each one: its tidal phases, its PEEP trials, the parts to leave out.
 3. **Process**: fastEIT finds every breath, checks it, and computes the indices.
 4. **Review** the breaths and the results, correct what needs it, and **approve**.
-5. **Export** the approved recordings: one table per recording, breath and PEEP step.
+5. **Export** the approved recordings: three tables, with one row per recording and phase, per breath used, and per
+   PEEP step.
 
 ## Where to start
 

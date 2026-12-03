@@ -13,6 +13,11 @@ start. When Docker starts with the computer, CyBreath comes back by itself after
 before (a new network needs new ones) and without the backups if their disk was not connected yet: open CyBreath once
 after a restart, and it sets both right.
 
+## Your password
+
+A click on your name, at the top of every page, changes your password: the old one, then the new one twice. A forgotten
+password is set again by the administrator (see [Accounts and studies](../admin/accounts.md)).
+
 ## The address
 
 - On the computer where CyBreath runs: `https://localhost/`.
@@ -29,5 +34,5 @@ One CyBreath runs on a computer at a time: they would share the same addresses.
 
 ## A recording in progress
 
-When you stop CyBreath while it is processing a recording, that analysis stops too. Process the recording again later
-(see [Analyse a study](analyse.md#4-process)).
+When you stop CyBreath while it is processing a recording, that analysis stops too. The recording stays *Processing*
+for half an hour, then it can be processed again (see [Analyse a study](analyse.md#4-process)).

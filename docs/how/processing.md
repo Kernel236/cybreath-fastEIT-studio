@@ -21,9 +21,11 @@ not analysable.
    levels of the R/I. A phase fastEIT cannot analyse fails alone, with its words; the others go on.
 5. **The save.** The analysis, its tables (`write_csv` of fastEIT) and what the review pages need, in one transaction,
    then the state *To review*, only if the ticket is still this run's: a run that hung and was claimed again saves
-   nothing.
+   nothing. An approved recording processed again from the table keeps its approval, and goes back to *Approved*,
+   when its results are identical cell by cell to those approved (`processing.kept_approval`, `same_results`).
 
-A failure goes back to *To process* with its message, shown on the Segment page.
+A failure goes back to *To process* with its message, shown on the Segment page; an approval kept for that run goes
+with it.
 
 ## Review, results, export
 
