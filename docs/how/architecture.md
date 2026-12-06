@@ -35,7 +35,7 @@ not connected.
 
 ## The launcher
 
-`Install or open CyBreath.command` calls `deploy/cybreath.sh`, which installs (`deploy/install.sh`), starts
+`CyBreath.command` calls `deploy/cybreath.sh`, which installs (`deploy/install.sh`), starts
 (`deploy/start.sh`) or stops (`deploy/stop.sh`) the installation, with the windows of the system or the terminal
 (`deploy/lib.sh`). Every start reads the address of the moment, makes a new certificate when the addresses changed (or
 the certificate is missing or about two years old), and builds again what changed in the code. The settings of an installation are its `.env` (see [The installation](../admin/installation.md)).

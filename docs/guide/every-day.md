@@ -3,7 +3,7 @@
 ## Open and stop
 
 Open **CyBreath** among your applications (the menu on Linux, Applications or the Dock on the Mac), or double-click
-`Install or open CyBreath.command` in the folder of the app.
+`CyBreath.command` in the folder of the app.
 
 - **When it is stopped**, it starts it (a few seconds) and opens the browser.
 - **When it is running**, it asks whether to stop it. *Leave it running* opens the browser.

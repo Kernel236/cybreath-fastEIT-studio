@@ -28,13 +28,13 @@ developer tools of Apple: accept. Keep the folder: CyBreath runs from it.
 
 ## Run the installation
 
-Double-click **`Install or open CyBreath.command`** in the folder of the app.
+Double-click **`CyBreath.command`** in the folder of the app.
 
 - On a **Mac** it opens in the Terminal. If macOS refuses to open a file downloaded from the internet, right-click it,
   choose *Open*, and confirm.
 - On **Linux** it depends on the file manager: on KDE (Dolphin) choose *Execute*; on GNOME (Files) a double click
   opens it as text, so right-click it and choose *Run as a Program*. If no terminal window appears, open a terminal in
-  the folder of the app and type `./"Install or open CyBreath.command"`: you will see what it is doing. After the
+  the folder of the app and type `./CyBreath.command`: you will see what it is doing. After the
   installation CyBreath is among your applications, and opens its own terminal.
 
 A terminal window stays open behind the questions: it shows what CyBreath is doing. Leave it open until the browser

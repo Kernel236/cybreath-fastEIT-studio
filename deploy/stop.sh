@@ -14,4 +14,4 @@ compose down
 say "CyBreath is stopped. The data stay in:
   $(env_get CYBREATH_DATA)
 
-To start it again: CyBreath, among your applications (or 'Install or open CyBreath', in the folder of the app)."
+To start it again: CyBreath, among your applications (or 'CyBreath.command', in the folder of the app)."

@@ -33,7 +33,7 @@ its window gives.
 
 **On Linux, a double click opens the file as text.**
 Right-click it and choose *Run as a Program* (GNOME), or open a terminal in the folder of the app and type
-`./"Install or open CyBreath.command"`.
+`./CyBreath.command`.
 
 **"CyBreath does not answer at https://localhost/ after 3 minutes".**
 The services started but the app did not answer. In a terminal, in the folder of the app, `docker compose logs app`

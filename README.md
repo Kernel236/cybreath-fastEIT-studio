@@ -37,7 +37,7 @@ You need Docker (Docker Engine on Linux, Docker Desktop on a Mac), Linux or macO
 better on another disk.
 
 1. Download this folder with `git clone` (the updates come with `git pull`).
-2. Double-click **`Install or open CyBreath.command`**.
+2. Double-click **`CyBreath.command`**.
 3. Choose *New installation*, who opens CyBreath (only this computer, or the network too), the folder of the backups,
    and where to keep the key that opens them.
 4. The browser opens: choose *Advanced* and *Proceed* on the warning of the certificate, type the setup code the window

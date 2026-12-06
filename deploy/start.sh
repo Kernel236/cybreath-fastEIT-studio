@@ -10,7 +10,7 @@ set -euo pipefail
 
 need_docker
 refuse_if_elsewhere
-[ -f "$ENV_FILE" ] || fail "CyBreath is not installed here yet: double-click 'Install or open CyBreath', in the folder of the app."
+[ -f "$ENV_FILE" ] || fail "CyBreath is not installed here yet: double-click 'CyBreath.command', in the folder of the app."
 
 data="$(env_get CYBREATH_DATA)"
 [ -f "$data/files/.cybreath" ] || fail "The data folder of CyBreath is not there:
