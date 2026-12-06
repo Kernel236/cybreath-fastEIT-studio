@@ -238,7 +238,7 @@ $report
   The data: $data
   The backups go on in: $backups (with the same key)
 
-The settings are in $ENV_FILE. Next time, open CyBreath among your applications (or 'Install or open CyBreath', in the folder of the app). Now it starts: log in with the account you had."
+The settings are in $ENV_FILE. Next time, open CyBreath among your applications (or 'CyBreath.command', in the folder of the app). Now it starts: log in with the account you had."
 else
     say "CyBreath is installed.
 
@@ -249,7 +249,7 @@ else
 
 Keep a copy of the key elsewhere (a USB stick, a password manager): without it the backups cannot be opened.
 
-The settings are in $ENV_FILE. Next time, open CyBreath among your applications (or 'Install or open CyBreath', in the folder of the app). Now it starts."
+The settings are in $ENV_FILE. Next time, open CyBreath among your applications (or 'CyBreath.command', in the folder of the app). Now it starts."
 fi
 
 exec "$REPO/deploy/start.sh"

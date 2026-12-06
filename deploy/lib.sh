@@ -204,7 +204,7 @@ EOF
         Darwin)
             mkdir -p "$app/MacOS" "$app/Resources"
             cp "$REPO/deploy/CyBreath.icns" "$app/Resources/CyBreath.icns"
-            printf '#!/bin/bash\nexec open -a Terminal %q\n' "$REPO/Install or open CyBreath.command" >"$app/MacOS/CyBreath"
+            printf '#!/bin/bash\nexec open -a Terminal %q\n' "$REPO/CyBreath.command" >"$app/MacOS/CyBreath"
             chmod +x "$app/MacOS/CyBreath"
             cat >"$app/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -300,7 +300,7 @@ installed_elsewhere() {
             # The line written by add_to_applications: exec open -a Terminal <the launcher, quoted with %q>.
             folder="$(sed -n 's|^exec open -a Terminal ||p' "$HOME/Applications/CyBreath.app/Contents/MacOS/CyBreath" \
                 2>/dev/null | sed 's|\\\(.\)|\1|g')"
-            folder="${folder%/Install or open CyBreath.command}"
+            folder="${folder%/CyBreath.command}"
             ;;
     esac
     [ -n "$folder" ] && [ "$folder" != "$REPO" ] && [ -f "$folder/.env" ] && printf '%s\n' "$folder"

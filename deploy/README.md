@@ -1,7 +1,7 @@
 # deploy/
 
 The pieces of the launcher of an installation. **To install, start or stop CyBreath, double-click
-`Install or open CyBreath.command`** in the folder of the app (after the installation, also CyBreath among your
+`CyBreath.command`** in the folder of the app (after the installation, also CyBreath among your
 applications). You do not run these files by hand, except `backup.sh` (a backup now, from a terminal in the folder of
 the app):
 
