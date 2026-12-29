@@ -27,7 +27,7 @@ Is its disk connected? CyBreath starts anyway, without backups. Connect the disk
 fi
 
 # After an update of the app (git pull) its images are built again here; without internet, the ones already built.
-echo "Building what changed..."
+echo "Building what changed: after an update this can take a few minutes..."
 compose build || echo "CyBreath: the images could not be built again (no internet?): the ones already here are used."
 
 hosts="$(current_hosts)"

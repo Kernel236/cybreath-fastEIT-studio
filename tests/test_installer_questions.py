@@ -66,3 +66,39 @@ def test_a_restore_finds_the_backups_inside_the_disk_and_the_key_in_the_home_fol
     assert backups == str(folder)
     assert day == "2026-12-28 03:00:12"  # the last one, without a list to read
     assert key == str(tmp_path / "cybreath-backup-key.txt")  # no window: the copy in the home folder
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# What the terminal shows while CyBreath installs and starts: its own lines ("Starting CyBreath..."), never the emoji
+# of mkcert or the icons of the progress of Docker (Riccardo, 2026-12-29). A failure still shows everything.
+
+FAKE_DOCKER = """#!/bin/sh
+echo "COMPOSE_PROGRESS=${COMPOSE_PROGRESS:-}"
+echo "Created a new certificate valid for the following names 📜"
+exit "${FAIL:-0}"
+"""
+
+
+def with_fake_docker(tmp_path, command, fail=0):
+    """Run a function of lib.sh with a docker that only prints, as mkcert and Docker do, and fails if asked."""
+    folder = tmp_path / "bin"
+    folder.mkdir(exist_ok=True)
+    (folder / "docker").write_text(FAKE_DOCKER)
+    (folder / "docker").chmod(0o755)
+    path = f"{folder}:{os.environ['PATH']}"
+    env = {**os.environ, "CYBREATH_UI": "text", "PATH": path, "FAIL": str(fail)}
+    return subprocess.run(
+        ["bash", "-c", f". deploy/lib.sh; {command}"], capture_output=True, text=True, cwd=ROOT, env=env
+    )
+
+
+def test_the_certificate_is_made_without_the_emoji_of_mkcert_and_a_failure_shows_them(tmp_path):
+    made = with_fake_docker(tmp_path, f'make_certificate "{tmp_path / "data"}" localhost,127.0.0.1')
+    failed = with_fake_docker(tmp_path, f'make_certificate "{tmp_path / "data"}" localhost', fail=1)
+
+    assert made.returncode == 0 and made.stdout + made.stderr == ""
+    assert failed.returncode == 1 and "📜" in failed.stderr
+
+
+def test_docker_compose_draws_no_progress(tmp_path):
+    assert "COMPOSE_PROGRESS=quiet" in with_fake_docker(tmp_path, "compose ps").stdout

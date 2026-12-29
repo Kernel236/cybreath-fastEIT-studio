@@ -316,8 +316,10 @@ installed_elsewhere() {
 }
 
 # docker compose for this installation, from any folder.
+# Without the icons of its progress (an older Compose ignores the variable): the scripts say each step themselves, and
+# errors are printed all the same.
 compose() {
-    docker compose --project-directory "$REPO" -f "$REPO/docker-compose.yml" --env-file "$ENV_FILE" "$@"
+    COMPOSE_PROGRESS=quiet docker compose --project-directory "$REPO" -f "$REPO/docker-compose.yml" --env-file "$ENV_FILE" "$@"
 }
 
 is_running() {
@@ -397,11 +399,13 @@ links_for_others() {
 # mkcert makes it in CYBREATH_DATA/ca the first time, then always uses the same one, so a browser that trusts it keeps
 # trusting it when the IP changes. nginx never sees the authority, only the certificate.
 make_certificate() {
-    local data="$1" hosts="$2" list
+    local data="$1" hosts="$2" list out
     IFS=, read -r -a list <<<"$hosts"
     mkdir -p "$data/ca" "$data/certs"
-    docker run --rm --user "$(id -u):$(id -g)" -e CAROOT=/ca -v "$data/ca:/ca" -v "$data/certs:/certs" \
-        --entrypoint mkcert "$IMAGE" -cert-file /certs/cert.pem -key-file /certs/key.pem "${list[@]}"
+    # What mkcert says (with its emoji) only if it fails.
+    out="$(docker run --rm --user "$(id -u):$(id -g)" -e CAROOT=/ca -v "$data/ca:/ca" -v "$data/certs:/certs" \
+        --entrypoint mkcert "$IMAGE" -cert-file /certs/cert.pem -key-file /certs/key.pem "${list[@]}" 2>&1)" ||
+        { printf '%s\n' "$out" >&2; return 1; }
 }
 
 # nginx and gunicorn answer: asked from inside the container of the app, which has Python (the computer may have no
