@@ -4,10 +4,9 @@
 # The data are never in an image: database and recordings live in the folders of the .env.
 
 FROM python:3.12-slim-trixie AS app
-# git: pip installs fastEIT from GitHub; the client of PostgreSQL 17 (backups); age (their encryption); mkcert (the
-# certificate of the installation).
+# The client of PostgreSQL 17 (backups); age (their encryption); mkcert (the certificate of the installation).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git postgresql-client age mkcert \
+    && apt-get install -y --no-install-recommends postgresql-client age mkcert \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.12.24 /uv /usr/local/bin/uv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

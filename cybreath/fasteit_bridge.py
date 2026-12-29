@@ -58,6 +58,9 @@ def docs_url(version):
 
 
 FASTEIT_DOCS = docs_url(FASTEIT_VERSION)
+# How to cite fastEIT: the DOI of all its versions on Zenodo (each version has its own DOI too); with the version,
+# written next to it, it names the code that made the numbers.
+FASTEIT_DOI = "10.5281/zenodo.25733369"
 # fastEIT widens every exclusion by this much on both sides: the Segment page shows it.
 EXCLUSION_MARGIN = PreprocessingConfig().exclusion_margin_seconds
 

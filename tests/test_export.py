@@ -198,6 +198,17 @@ def test_the_readme_says_what_the_files_are_and_no_name_of_people(member, study,
     assert member.username not in text
 
 
+def test_the_readme_says_how_to_cite_fastEIT(member, study, make_recording):
+    # Whoever receives the tables knows what to cite: the version above and the DOI of all the versions of fastEIT
+    # (Zenodo), which stays right after the next release (fastEIT 1.0.0, 2026-12-29).
+    recording = analysed(make_recording, member, study, "P01", "supine")
+
+    lines = readme_text([recording], now=datetime(2026, 11, 15)).splitlines()
+
+    assert lines[3].startswith("Analysed with fastEIT ")
+    assert lines[4] == "Cite fastEIT with its version and https://doi.org/10.5281/zenodo.25733369"
+
+
 def test_the_readme_of_a_recording_not_approved(member, study, make_recording):
     recording = analysed(make_recording, member, study, "P01", "supine", status="to_review")
 

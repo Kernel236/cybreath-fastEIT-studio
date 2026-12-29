@@ -36,4 +36,4 @@ with it.
   columns that serve only the review, and writes `recordings.csv`, `breaths.csv`, `steps.csv` and `README.txt`.
 
 For the methods themselves (how a breath is found, what each index means and its source) see the
-[documentation of fastEIT](https://kernel236.github.io/fastEIT/0.7/).
+[documentation of fastEIT](https://kernel236.github.io/fastEIT/1.0/).

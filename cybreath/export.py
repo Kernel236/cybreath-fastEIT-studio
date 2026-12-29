@@ -21,7 +21,7 @@ from django.conf import settings
 from django.core.exceptions import SuspiciousFileOperation
 from django.utils.text import get_valid_filename
 
-from .fasteit_bridge import combine_csv, docs_url
+from .fasteit_bridge import FASTEIT_DOI, combine_csv, docs_url
 from .models import Recording
 from .review import READINGS
 
@@ -137,7 +137,8 @@ def _plural(n, word):
 
 
 def readme_text(recordings, now):
-    """README.txt of an export: what the files are, the versions and the date; never the name of a person."""
+    """README.txt of an export: what the files are, the versions, how to cite fastEIT and the date; never the name
+    of a person."""
     n_phases = sum(len(recording.analysis.review["phases"]) for recording in recordings)
     studies = sorted({recording.study.name if recording.study else "Unassigned" for recording in recordings})
     versions = Counter(recording.analysis.fasteit_version for recording in recordings)
@@ -151,6 +152,7 @@ def readme_text(recordings, now):
         f"Study: {studies[0]}" if len(studies) == 1 else f"Studies: {', '.join(studies)}",
         f"Exported on {now:%Y-%m-%d} at {now:%H:%M}",
         f"Analysed with fastEIT {analysed}; app cybreath-fasteit-studio {settings.APP_VERSION}",
+        f"Cite fastEIT with its version and https://doi.org/{FASTEIT_DOI}",
         "",
         "recordings.csv  one row per recording and phase: patient_id, label and phase tell the rows apart",
         "breaths.csv     one row per breath fastEIT used for the medians (flagged and excluded breaths are left out)",

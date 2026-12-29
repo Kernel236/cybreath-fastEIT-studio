@@ -3,11 +3,13 @@ name = "cybreath-fasteit-studio"
 version = "0.1.0"
 description = "A web app to analyse EIT studies with the fastEIT library"
 readme = "README.md"
-# Django 6.1 supports Python 3.12 to 3.14, fastEIT 0.7 supports 3.10 to 3.14; the venv uses 3.12.
+# Django 6.1 supports Python 3.12 to 3.14, fastEIT 1.0 supports 3.10 to 3.14; the venv uses 3.12.
 requires-python = ">=3.12"
 dependencies = [
     "django>=6.1,<6.2",
-    "fasteit @ git+https://github.com/Kernel236/fastEIT.git@v0.7.0a8",
+    # fastEIT, pinned: on PyPI its package is fasteit-lib (the name fasteit was refused), its module is still
+    # `import fasteit`.
+    "fasteit-lib==1.0.0",
     # The database backend of django.tasks (Django has the API, not a backend for production): one worker.
     "django-tasks-db>=0.13,<0.14",
     # The driver of PostgreSQL, the database of the deploy (development keeps SQLite): "binary" brings its own

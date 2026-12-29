@@ -3,7 +3,7 @@
 A recording goes through three pages: **Segment** (you cut it into phases), **Review the breaths** (you check what
 fastEIT found), **Results** (you read the indices and approve). Then the approved recordings of a study are exported
 as tables ready for statistical analysis. All the analysis is done by the
-[fastEIT](https://kernel236.github.io/fastEIT/0.7/) library: the app collects your choices and shows its results.
+[fastEIT](https://kernel236.github.io/fastEIT/1.0/) library: the app collects your choices and shows its results.
 
 ## 1. Recordings
 
@@ -156,7 +156,7 @@ again from the table to have one. Click a file to see its first rows. The zip ho
 - `recordings.csv`: one row per recording and phase;
 - `breaths.csv`: one row per breath used;
 - `steps.csv`: one row per PEEP step;
-- `README.txt`: what each file holds, the versions of CyBreath and fastEIT, and the link to the page of fastEIT that
-  describes every column.
+- `README.txt`: what each file holds, the versions of CyBreath and fastEIT, how to cite fastEIT (its DOI), and the
+  link to the page of fastEIT that describes every column.
 
 No name of a person is in the export: the patients are their codes.
