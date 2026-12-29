@@ -22,6 +22,7 @@ and `./run.sh` again.
 ```bash
 .venv/bin/pytest                                        # the tests, on SQLite (a temporary database)
 deploy/test_postgres.sh                                 # every test on PostgreSQL 17, in a throw-away container
+deploy/preview.sh                                       # the windows of the installation, without installing
 node --test "tests/js/*.test.js"                        # the rules of the interactive pages
 .venv/bin/ruff check && .venv/bin/ruff format --check   # lint and format
 .venv/bin/python manage.py makemigrations --check --dry-run
