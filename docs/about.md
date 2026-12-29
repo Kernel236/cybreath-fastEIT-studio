@@ -9,7 +9,8 @@ for EIT recordings: fastEIT does the analysis, CyBreath organises a study around
 ## Citing
 
 The methods are fastEIT's: cite fastEIT, with the version of fastEIT that every export writes in its `README.txt` and
-its tables. A paper on the software is in preparation.
+its tables, and its DOI, [10.5281/zenodo.25733369](https://doi.org/10.5281/zenodo.25733369) (all the versions; each
+version has its own DOI on Zenodo). A paper on the software is in preparation.
 
 ## Licence
 
