@@ -8,7 +8,7 @@ on another disk). It checks every hour whether a backup is due, so a laptop that
 ```text
 .cybreath-backups            the mark of the folder
 files/recordings/*.bin.age   each recording, encrypted once (a recording never changes)
-database/cybreath-*.tar.age  the database: all of the last 24 hours, then the last of each day, for 14 days
+database/cybreath-*.tar.age  the database: all of the last 24 hours, then the last of each day, for 7 days
 ```
 
 - **A backup now**: in a terminal, in the folder of the app, `deploy/backup.sh`. It answers, for example, "Backup

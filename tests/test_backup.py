@@ -1,10 +1,10 @@
 """The backups (lesson 13), in the folder of the backups (an external disk), encrypted with the padlock of the
-installation: each recording once (they never change), the database every day (the last 14 kept); the app warns when
+installation: each recording once (they never change), the database every day (the last 7 days kept); the app warns when
 they stop.
 
 pg_dump and age live in the image of the app, not on this computer: here the dump of the database is a stand-in file
 and the encryption a plain copy. What is tested is everything around them: what goes in the archive, the folder that
-is not there, each recording once, the last 14, a failure that leaves nothing half written, when one is due, when
+is not there, each recording once, the last 7 days, a failure that leaves nothing half written, when one is due, when
 the app warns. The real
 pg_dump and age are tried in the container (Task 8 of piano_deploy).
 """
@@ -188,7 +188,7 @@ def test_without_its_mark_the_folder_is_not_the_disk_of_the_backups(backups):
     assert archives(backups) == []
 
 
-def test_the_last_14_databases_are_kept_and_nothing_else_is_touched(backups, member, file_recording):
+def test_the_last_7_databases_are_kept_and_nothing_else_is_touched(backups, member, file_recording):
     recording = file_recording(member)
     names = old_backups(backups, 15)
     (backups / "database" / "notes.txt").write_text("a file of Riccardo")
@@ -196,13 +196,14 @@ def test_the_last_14_databases_are_kept_and_nothing_else_is_touched(backups, mem
     run = backup.run()
 
     kept = archives(backups)
-    assert len(kept) == backup.KEEP == 14 and run.file in kept
-    assert names[0] not in kept and names[1] not in kept  # the two oldest made room
+    # 7 days, not 14 (Riccardo, 2026-12-29): two weeks of copies of the whole database took too much space.
+    assert len(kept) == backup.KEEP == 7 and run.file in kept
+    assert names[0] not in kept and names[7] not in kept  # the oldest made room
     assert (backups / "database" / "notes.txt").exists()
     assert (backups / "files" / f"{recording.file.name}.age").exists()  # the recordings are never rotated
 
 
-def test_several_backups_a_day_never_shorten_the_14_days(backups):
+def test_several_backups_a_day_never_shorten_the_7_days(backups):
     (backups / "database").mkdir()
     for day in range(1, 16):  # 15 days of October, three backups each
         for hour in ("020000", "100000", "180000"):
@@ -218,7 +219,7 @@ def test_several_backups_a_day_never_shorten_the_14_days(backups):
     assert set(recent) | {run.file} <= set(kept)  # every backup of the last 24 hours stays
     older = [name for name in kept if name.startswith("cybreath-2026-10-")]
     assert all(name.endswith("-180000.tar.age") for name in older)  # of an older day, its last backup
-    assert len({name[9:19] for name in kept}) == backup.KEEP  # 14 days to go back, however many backups a day
+    assert len({name[9:19] for name in kept}) == backup.KEEP  # 7 days to go back, however many backups a day
 
 
 def test_a_failed_backup_leaves_nothing_half_written(backups, member, file_recording, monkeypatch):

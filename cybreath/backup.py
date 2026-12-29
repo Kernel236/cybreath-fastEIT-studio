@@ -3,14 +3,14 @@
     .cybreath-backups                       the mark, with the fingerprint of the padlock: without it the disk
                                             is not connected
     files/recordings/<uuid>.bin.age         each recording ONCE: they never change after the upload
-    database/cybreath-<date>-<time>.tar.age the database every time (pg_dump + backup.json); the last 14 kept
+    database/cybreath-<date>-<time>.tar.age the database every time (pg_dump + backup.json); 7 days kept
 
 Once a day (the backup service asks every hour: is one due?), and whenever deploy/backup.sh asks, one at a time:
   1. a dump of the database (pg_dump, again if the counts changed meanwhile) and backup.json (versions, counts, the
      recordings of the moment) in one tar, which goes straight through age (the padlock, an age public key):
      nothing unencrypted reaches the disk of the backups;
   2. the recordings not yet in files/, each encrypted with the same padlock;
-  3. only then the archive gets its name; every one of the last 24 hours kept, then the last of each day for 14 days;
+  3. only then the archive gets its name; every one of the last 24 hours kept, then the last of each day for 7 days;
      the result recorded in BackupRun.
 Opening them needs the key that only its owner has (cybreath/restore.py). One folder, one key: the mark holds the
 fingerprint of the padlock, and an installation with another padlock never writes there. Never the padlock itself:
@@ -39,7 +39,7 @@ from .fasteit_bridge import FASTEIT_VERSION
 from .models import Analysis, BackupRun, Patient, Recording, ResultTable, Segment, Study
 
 MARK = ".cybreath-backups"
-KEEP = 14  # days to go back (see remove_old)
+KEEP = 7  # days to go back (see remove_old): each archive is the whole database
 DUE_AFTER = timedelta(hours=24)
 LATE_AFTER = timedelta(days=2)  # older than this, the app warns
 NOT_THERE = "The folder of the backups is not there: is its disk connected?"
@@ -240,7 +240,7 @@ def add_bytes(archive, name, data):
 
 def remove_old(folder):
     """Of the archives of the database keep every one of the last 24 hours (a backup before a mistake and one after:
-    both stay), and of the older ones the last of each day, for the last KEEP days that have one: 14 days to go back,
+    both stay), and of the older ones the last of each day, for the last KEEP days that have one: 7 days to go back,
     however many backups a day (and a laptop off for a month keeps the backups from before). The recordings are never
     rotated. Only CyBreath's archives: other files on the disk stay."""
     recent = timezone.localtime() - DUE_AFTER
