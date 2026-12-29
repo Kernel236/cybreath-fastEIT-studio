@@ -3,7 +3,7 @@
 A recording goes through three pages: **Segment** (you cut it into phases), **Review the breaths** (you check what
 fastEIT found), **Results** (you read the indices and approve). Then the approved recordings of a study are exported
 as tables ready for statistical analysis. All the analysis is done by the
-[fastEIT](https://kernel236.github.io/fastEIT/0.7/) library: the app collects your choices and shows its results.
+[fastEIT](https://kernel236.github.io/fastEIT/1.0/) library: the app collects your choices and shows its results.
 
 ## 1. Recordings
 

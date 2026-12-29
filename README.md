@@ -7,7 +7,7 @@
 | **License** | ![Not chosen yet](https://img.shields.io/badge/License-not_chosen_yet-lightgrey) |
 | **Python** | ![Python](https://img.shields.io/badge/Python-3.12%20to%203.14-blue) |
 | **Django** | ![Django](https://img.shields.io/badge/Django-6.1-blue) |
-| **fastEIT** | ![fastEIT](https://img.shields.io/badge/fastEIT-0.7.0a8-blue) |
+| **fastEIT** | ![fastEIT](https://img.shields.io/badge/fastEIT-1.0.0-blue) |
 | **Docs** | in `docs/`: `.venv/bin/mkdocs serve`, then <http://127.0.0.1:8001/> |
 | **CI** | [![Tests](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/tests.yml/badge.svg)](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/tests.yml) [![Lint](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/lint.yml/badge.svg)](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/lint.yml) |
 

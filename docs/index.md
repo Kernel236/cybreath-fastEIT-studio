@@ -5,7 +5,7 @@
 
 A web app for the Electrical Impedance Tomography (EIT) recordings of a clinical study: from the files of the device
 to tables ready for statistical analysis. All the analysis is done by the
-[fastEIT](https://kernel236.github.io/fastEIT/0.7/) library; CyBreath collects your choices and shows its results.
+[fastEIT](https://kernel236.github.io/fastEIT/1.0/) library; CyBreath collects your choices and shows its results.
 
 ![Review the breaths of a PEEP trial](assets/screens/review-peep-trial.webp)
 

@@ -1,6 +1,6 @@
 # About
 
-**CyBreath - fastEIT Studio** is the web app of [fastEIT](https://kernel236.github.io/fastEIT/0.7/), a Python library
+**CyBreath - fastEIT Studio** is the web app of [fastEIT](https://kernel236.github.io/fastEIT/1.0/), a Python library
 for EIT recordings: fastEIT does the analysis, CyBreath organises a study around it. Both are written by
 [Kernel236](https://github.com/Kernel236).
 
