@@ -33,18 +33,18 @@ results.
 
 ## Install
 
-You need Docker (Docker Engine on Linux, Docker Desktop on a Mac), Linux or macOS, and an empty folder for the backups,
-better on another disk.
+You need Docker (Docker Engine on Linux, Docker Desktop on a Mac), Linux or macOS, and a disk for the backups, better
+an external one.
 
 1. Download this folder with `git clone` (the updates come with `git pull`).
 2. Double-click **`CyBreath.command`**.
-3. Choose *New installation*, who opens CyBreath (only this computer, or the network too), the folder of the backups,
-   and where to keep the key that opens them.
+3. Choose *New installation*, who opens CyBreath (only this computer, or the network too) and the disk of the backups.
+   The key that opens them goes in your home folder.
 4. The browser opens: choose *Advanced* and *Proceed* on the warning of the certificate, type the setup code the window
    shows, and create the administrator.
 
-**Keep three copies of the key** of the backups (`cybreath-backup-key.txt`): the file, your password manager, a printed
-sheet. Without it the backups cannot be opened.
+**Keep three copies of the key** of the backups (`cybreath-backup-key.txt`, in your home folder): the file, your
+password manager, a printed sheet. Without it the backups cannot be opened.
 
 Every day, open **CyBreath** among your applications: it starts it, or offers to stop it. The whole guide (backups,
 restore, update, problems) is in the documentation, in `docs/`.

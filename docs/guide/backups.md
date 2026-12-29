@@ -8,7 +8,7 @@ on another disk). It checks every hour whether a backup is due, so a laptop that
 ```text
 .cybreath-backups            the mark of the folder
 files/recordings/*.bin.age   each recording, encrypted once (a recording never changes)
-database/cybreath-*.tar.age  the database: all of the last 24 hours, then the last of each day, for 14 days
+database/cybreath-*.tar.age  the database: all of the last 24 hours, then the last of each day, for 7 days
 ```
 
 - **A backup now**: in a terminal, in the folder of the app, `deploy/backup.sh`. It answers, for example, "Backup
@@ -28,8 +28,9 @@ To bring the data of an installation to a new computer, or to start again on the
 1. On the new computer, or on the same one after stopping CyBreath and moving the folder `data` and the file `.env` of
    the old installation out of the folder of the app (on Linux `sudo mv`, because the database inside belongs to
    PostgreSQL), double-click `CyBreath.command` and choose **Restore from backups**.
-2. Choose who opens CyBreath, the folder of the backups, the day to restore (the last one first), and the key. A
-   summary says what that backup holds: confirm.
+2. Choose who opens CyBreath and the folder of the backups (or the disk that holds it), then *Restore it* for the last
+   backup, or *Choose an earlier day*. The key is found by itself if `cybreath-backup-key.txt` is in your home folder;
+   otherwise choose it. A summary says what that backup holds: confirm.
 3. CyBreath puts back the database and the recordings, and checks that every recording is identical to the one
    uploaded, and every count the same as in the backup.
 4. Log in with the accounts you had.
