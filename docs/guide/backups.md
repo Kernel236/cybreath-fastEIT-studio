@@ -36,5 +36,10 @@ To bring the data of an installation to a new computer, or to start again on the
 
 The new installation goes on with the same folder of backups and the same key.
 
+A Mac does not read a disk formatted on Linux (ext4, Btrfs): it does not even show it, and if it offers to *Initialize*
+the disk, choose *Ignore*, or it would be erased. To restore on a Mac, copy the folder of the backups to the Mac first
+(with a USB stick or over the network; it is encrypted), with its hidden file `.cybreath-backups`, and choose that
+copy.
+
 A restore goes only into a new installation: an installation that already has a database is never overwritten. If a
 restore stops because a recording is missing from the backups, choose an earlier day.
