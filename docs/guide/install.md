@@ -14,8 +14,7 @@ except Docker, its images, the key of the backups and the entry *CyBreath* among
     Docker Desktop is free for personal use, education and small organisations; a large organisation (more than 250
     employees or 10 million dollars of revenue) needs a subscription.
 - **Disk**: about 2 GB for the app, plus the space of your recordings twice (the app and its backups).
-- **An empty folder for the backups**, better on another disk (for example an external SSD): create it before you
-  start.
+- **A disk for the backups**, better another one (for example an external SSD): CyBreath makes its folder there.
 - **Linux or macOS.** Windows is not supported yet.
 - **Internet during the installation** (Docker builds the app on your computer). Afterwards CyBreath works without a
   network.
@@ -44,16 +43,18 @@ The windows ask, one after the other:
 
 1. **New installation, or Restore from backups.** Choose *New installation*. (To bring here the data of another
    installation, see [Backups and restore](backups.md#restore).)
-2. **Who opens CyBreath.**
+2. **Who will open CyBreath.**
    - *Only this computer*: you work on it alone, at `https://localhost/`.
    - *Also other computers*: a demo, or a server for colleagues on the same network.
 
    You can change it later (see [The installation](../admin/installation.md)).
-3. **The folder of the backups**: the empty folder you created.
-4. **Where to keep the key that opens the backups**: a file, `cybreath-backup-key.txt`, for example in your home
-   folder. Never next to the backups: whoever found the disk would have both.
+3. **Where the backups go**: choose the disk (or a folder on it). CyBreath makes its folder `CyBreath backups` there;
+   an empty folder you chose is used as it is.
 
-Then Docker builds the app: some minutes the first time.
+The key that opens the backups goes in your home folder, `cybreath-backup-key.txt`: never next to the backups, where
+whoever found the disk would have both. The last window says where the backups and the key are.
+
+Then Docker builds the app, which takes a few minutes the first time; a window says when CyBreath is ready.
 
 ## The first opening
 
@@ -72,7 +73,8 @@ After that the page of the setup no longer exists, and the app opens on *Recordi
 
 ## Keep three copies of the key
 
-The file `cybreath-backup-key.txt` is the only thing that opens the backups. Keep three copies, in three places:
+The file `cybreath-backup-key.txt`, in your home folder, is the only thing that opens the backups. Keep three
+copies, in three places:
 
 - the file on the computer;
 - your password manager (the key is one line of text, `AGE-SECRET-KEY-1...`);

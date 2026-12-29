@@ -54,21 +54,21 @@ link="https://localhost/"
 others="$(links_for_others)"
 [ -z "$others" ] || others="
 From the other computers of this network: $others"
-certificate="The browser warns about the certificate, the first time on each computer: choose Advanced, then Proceed."
+certificate="The first time on each computer the browser warns about the certificate: choose Advanced, then Proceed."
 code="$(pending_setup_code)"
 
 if [ -n "$code" ]; then
     open_browser "${link}setup/"
-    say "CyBreath is running: $link$others
+    say "CyBreath is ready: $link$others
 
-This is a new installation: the page that opened creates the administrator. It asks for this setup code:
+In the page that opened, create the administrator with this setup code:
 
     $code
 
 $certificate"
 else
     open_browser "$link"
-    say "CyBreath is running: $link$others
+    say "CyBreath is ready: $link$others
 
 $certificate"
 fi

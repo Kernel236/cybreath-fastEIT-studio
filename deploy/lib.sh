@@ -50,6 +50,15 @@ say() {
     esac
 }
 
+# A notice that asks for nothing (a notification of the system, while a long step runs). Also in the terminal.
+notify() {
+    echo "$1"
+    case "$UI" in
+        mac) apple 'display notification (item 1 of argv) with title "CyBreath"' "$1" >/dev/null 2>&1 || true ;;
+        kde | zenity) notify-send --app-name CyBreath CyBreath "$1" 2>/dev/null || true ;;
+    esac
+}
+
 # An error: the message (in the terminal and in a window), then the end of the script.
 fail() {
     FAILED=1
