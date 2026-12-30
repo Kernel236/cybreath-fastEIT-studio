@@ -2,6 +2,9 @@
 name = "cybreath-fasteit-studio"
 version = "0.1.0"
 description = "A web app to analyse EIT studies with the fastEIT library"
+authors = [{ name = "Riccardo Del Signore" }]
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
 # Django 6.1 supports Python 3.12 to 3.14, fastEIT 1.0 supports 3.10 to 3.14; the venv uses 3.12.
 requires-python = ">=3.12"
