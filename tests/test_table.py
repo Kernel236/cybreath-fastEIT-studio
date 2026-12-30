@@ -353,33 +353,29 @@ def row_of(client, recording, edit=None):
     return client.get(url, {"edit": edit} if edit else {}, **HTMX).content.decode()
 
 
-POLL = 'hx-trigger="every 5s"'
+POLL = 'hx-trigger="every 5s'
 
 
-def test_a_row_being_processed_asks_for_itself_every_5_seconds(client, member, study, make_recording):
+def test_the_table_asks_for_itself_every_5_seconds_while_a_recording_of_it_is_processed(
+    client, member, study, make_recording
+):
     from django.utils import timezone
 
     recording = make_recording(member, study, file="recordings/a.bin", status="processing")
     recording.processing_started_at = timezone.now()
     recording.save()
 
-    content = row_of(client, recording)
+    content = client.get(f"/studies/{study.pk}/", {"state": "approved"}).content.decode()  # not even shown here
 
-    assert POLL in content and f'hx-get="/recordings/{recording.pk}/row/"' in content
+    assert f'<div id="recordings" hx-get="/studies/{study.pk}/?state=approved" {POLL}' in content  # with its filters
+    assert POLL not in row_of(client, recording)  # the table asks, not each row
 
 
-def test_a_row_waiting_for_nothing_does_not_poll(client, member, study, make_recording):
-    from django.utils import timezone
+def test_a_table_waiting_for_nothing_does_not_poll(client, member, study, make_recording):
+    make_recording(member, study, file="recordings/a.bin", status="to_review")
+    make_recording(member, study, file="recordings/b.bin", status="processing")  # taken for dead: no start
 
-    to_review = make_recording(member, study, file="recordings/a.bin", status="to_review")
-    editing = make_recording(member, study, file="recordings/b.bin", status="processing")
-    dead = make_recording(member, study, file="recordings/c.bin", status="processing")  # taken for dead: no start
-    editing.processing_started_at = timezone.now()
-    editing.save()
-
-    assert POLL not in row_of(client, to_review)
-    assert POLL not in row_of(client, editing, edit="notes")  # never under the hands of who is typing
-    assert POLL not in row_of(client, dead)
+    assert POLL not in client.get(f"/studies/{study.pk}/").content.decode()
 
 
 def test_the_tick_of_a_row_survives_its_redraw(client, member, study, make_recording):

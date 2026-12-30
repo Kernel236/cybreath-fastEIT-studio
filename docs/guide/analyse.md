@@ -13,8 +13,8 @@ On the left, the studies you are a member of, *All recordings*, and the *Unassig
 study, seen only by who uploaded them). On the right, the table of the recordings:
 
 - **the state** of each recording: *To segment*, *To process*, *Processing*, *To review*, *Approved*. The state, the
-  patient and the label open the recording at the page it needs next (Segment, Review the breaths or Results); a row
-  *Processing* updates itself when the work is over;
+  patient and the label open the recording at the page it needs next (Segment, Review the breaths or Results); while a
+  recording is *Processing* the table updates itself, filters and numbers included;
 - **what is missing** in yellow (for example *no tidal volume*): click it to type the value; next to *To review*,
   what stops the approval (*needs steps*, *phase not analysed*);
 - **patient, label and notes** are changed in the row: **✎** (or *add a note*), then Enter saves and Esc cancels;

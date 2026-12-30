@@ -17,3 +17,16 @@ document.addEventListener("change", (event) => {
 });
 document.addEventListener("htmx:afterSwap", update);
 update();
+
+// While a recording is processed the table asks for itself every 5 seconds (studies.html): the list stays where it was
+// scrolled. Only for that redraw (the request came from the table: the header HX-Trigger is its id); a new filter starts
+// from the top.
+let scrolled = 0;
+const asked = (event) => event.detail.requestConfig?.headers["HX-Trigger"] === "recordings";
+document.addEventListener("htmx:beforeSwap", (event) => {
+  if (asked(event)) scrolled = document.querySelector(".recordings-scroll")?.scrollTop ?? 0;
+});
+document.addEventListener("htmx:afterSwap", (event) => {
+  const list = document.querySelector(".recordings-scroll");
+  if (asked(event) && list) list.scrollTop = scrolled;
+});

@@ -35,7 +35,7 @@ One Django project (`config/`) with one app (`cybreath/`). Each module has one j
 
 - **Server-rendered HTML** for most pages, with Django templates.
 - **HTMX** in the table of the recordings: the filters, the information of a row and its notes change in place, and
-  a row being processed asks for itself every 5 seconds. The notes in the header of Segment, Review and Results too. The server answers with pieces of template (Django's
+  while a recording is processed the table asks for itself every 5 seconds, with its filters. The notes in the header of Segment, Review and Results too. The server answers with pieces of template (Django's
   template partials), never with JSON.
 - **JavaScript modules** for the interactive pages (Segment, Review the breaths, Results): they ask the server for JSON
   (the signals, one image at a time, the breaths) and draw with Plotly. Their rules are pure functions in their own

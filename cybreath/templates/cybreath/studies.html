@@ -108,7 +108,10 @@
           <span id="n-all" class="n" hx-swap-oob="true">{{ n_found }}</span>
           {% for value, name, n in state_counts %}<span id="n-{{ value }}" class="n" hx-swap-oob="true">{{ n }}</span>{% endfor %}
         {% endif %}
-        <div id="recordings">
+        {# While a recording of this table is processed, the table asks for itself every 5 seconds, with its filters: #}
+        {# the rows and the numbers follow the work (one done joins Approved and leaves Processing). Never while a small #}
+        {# form is open. #}
+        <div id="recordings"{% if processing %} hx-get="{{ request.get_full_path }}" hx-trigger="every 5s [!document.querySelector('#recordings .editing')]" hx-swap="outerHTML"{% endif %}>
           {% if recordings %}
             {# Export, Move and Delete: the boxes of this form are in the table (form="table-form"), outside it, so that #}
             {# the small forms of a row are forms of their own (Enter there never sends this form). #}
@@ -152,8 +155,7 @@
                     {# One row: HTMX asks for it again with its small form (?edit=), and puts the answer in its place. #}
                     {% partialdef row inline %}
                   {% with all=all_recordings|yesno:"?all=1," %}
-                  {# A row being processed asks for itself every 5 seconds, until the work is over (not while edited). #}
-                  <tr id="row-{{ recording.pk }}"{% if editing %} class="editing"{% elif recording.is_being_processed %} hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+                  <tr id="row-{{ recording.pk }}"{% if editing %} class="editing"{% endif %}>
                     <td class="pick">
                       {# hx-preserve: the tick stays when HTMX draws the row again. #}
                       <input type="checkbox" id="pick-{{ recording.pk }}" hx-preserve name="recording" value="{{ recording.pk }}" form="table-form" aria-label="Select {{ recording.filename }}">

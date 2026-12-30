@@ -57,6 +57,8 @@ def table_page(request, recordings, context):
     if state not in Recording.Status.values:
         state = ""  # a state that does not exist filters nothing
     total = recordings.count()
+    # A recording of this table being processed, whatever the filter: the table asks for itself every 5 seconds.
+    processing = any(r.is_being_processed() for r in recordings.filter(status=Recording.Status.PROCESSING))
     if query:
         recordings = recordings.filter(
             Q(patient__code__icontains=query)
@@ -74,6 +76,7 @@ def table_page(request, recordings, context):
         "filters": {"q": query, "state": state},
         "state_counts": [(value, name, found.get(value, 0)) for value, name in Recording.Status.choices],
         "n_found": sum(found.values()),
+        "processing": processing,
         "htmx": bool(request.headers.get("HX-Request")),
         "move_studies": Study.objects.visible_to(request.user)
         .exclude(pk=getattr(context.get("selected"), "pk", None))
