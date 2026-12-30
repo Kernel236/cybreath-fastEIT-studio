@@ -92,18 +92,15 @@ ask() {
     esac
 }
 
-# A folder (folder), a new file (file) or a file that exists (existing): its path; false when the window is closed.
+# A folder (folder) or a file that exists (existing): its path; false when the window is closed.
 choose_path() {
     local kind="$1" title="$2" default="$3" answer
     case "$UI:$kind" in
         mac:folder) answer="$(apple 'POSIX path of (choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))' "$title" "$default")" ;;
-        mac:file) answer="$(apple 'POSIX path of (choose file name with prompt (item 1 of argv) default name (item 2 of argv) default location (POSIX file (item 3 of argv)))' "$title" "$(basename "$default")" "$(dirname "$default")")" ;;
         mac:existing) answer="$(apple 'POSIX path of (choose file with prompt (item 1 of argv) default location (POSIX file (item 2 of argv)))' "$title" "$(dirname "$default")")" ;;
         kde:folder) answer="$(kdialog --title "$title" --getexistingdirectory "$default" 2>/dev/null)" ;;
-        kde:file) answer="$(kdialog --title "$title" --getsavefilename "$default" 2>/dev/null)" ;;
         kde:existing) answer="$(kdialog --title "$title" --getopenfilename "$default" 2>/dev/null)" ;;
         zenity:folder) answer="$(zenity --file-selection --directory --title "$title" --filename "$default/" 2>/dev/null)" ;;
-        zenity:file) answer="$(zenity --file-selection --save --title "$title" --filename "$default" 2>/dev/null)" ;;
         zenity:existing) answer="$(zenity --file-selection --title "$title" --filename "$default" 2>/dev/null)" ;;
         *)
             printf '\n%s\nPress Enter for %s, or type another path: ' "$title" "$default" >&2
