@@ -4,7 +4,7 @@
 | | |
 | :--- | :--- |
 | **Status** | ![Alpha](https://img.shields.io/badge/Status-Alpha-orange) |
-| **License** | ![Not chosen yet](https://img.shields.io/badge/License-not_chosen_yet-lightgrey) |
+| **License** | [![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE) |
 | **Python** | ![Python](https://img.shields.io/badge/Python-3.12%20to%203.14-blue) |
 | **Django** | ![Django](https://img.shields.io/badge/Django-6.1-blue) |
 | **fastEIT** | ![fastEIT](https://img.shields.io/badge/fastEIT-1.0.0-blue) |
@@ -62,5 +62,22 @@ uv pip install --python .venv/bin/python -r pyproject.toml --group dev --group d
 ```
 
 No file of a patient ever goes into this repository.
+
+## Citing
+
+The analysis is fastEIT's: cite fastEIT with the version every export writes in its `README.txt`, and its DOI,
+[10.5281/zenodo.25733369](https://doi.org/10.5281/zenodo.25733369). To cite the app, use
+[CITATION.cff](CITATION.cff) (on GitHub, "Cite this repository").
+
+## Author and AI assistance
+
+CyBreath - fastEIT Studio is designed and maintained by Riccardo Del Signore: what the app does, its screens and its
+rules, and the review of every change are his. He wrote part of the code; the rest was written with an AI coding
+assistant (Claude, Anthropic, through Claude Code) under his direction.
+
+## License
+
+Copyright 2026 Riccardo Del Signore. Licensed under the Apache License 2.0 - see [LICENSE](LICENSE) and
+[NOTICE](NOTICE). Security: [SECURITY.md](SECURITY.md).
 
 *Research use only - not a medical device.*
