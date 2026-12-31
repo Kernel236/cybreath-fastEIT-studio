@@ -110,8 +110,8 @@
         {% endif %}
         {# While a recording of this table is processed, the table asks for itself every 5 seconds, with its filters: #}
         {# the rows and the numbers follow the work (one done joins Approved and leaves Processing). Never while a small #}
-        {# form is open. #}
-        <div id="recordings"{% if processing %} hx-get="{{ request.get_full_path }}" hx-trigger="every 5s [!document.querySelector('#recordings .editing')]" hx-swap="outerHTML"{% endif %}>
+        {# form is open or a row is ticked: the study chosen in Move to and the ticks stay as they are. #}
+        <div id="recordings"{% if processing %} hx-get="{{ request.get_full_path }}" hx-trigger="every 5s [!document.querySelector('#recordings .editing, #recordings input[name=recording]:checked')]" hx-swap="outerHTML"{% endif %}>
           {% if recordings %}
             {# Export, Move and Delete: the boxes of this form are in the table (form="table-form"), outside it, so that #}
             {# the small forms of a row are forms of their own (Enter there never sends this form). #}

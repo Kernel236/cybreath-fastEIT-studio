@@ -378,10 +378,17 @@ def test_a_table_waiting_for_nothing_does_not_poll(client, member, study, make_r
     assert POLL not in client.get(f"/studies/{study.pk}/").content.decode()
 
 
-def test_the_tick_of_a_row_survives_its_redraw(client, member, study, make_recording):
-    recording = make_recording(member, study, file="recordings/a.bin")
+def test_the_table_never_redraws_while_a_row_is_ticked(client, member, study, make_recording):
+    # A redraw would bring back the first study in Move to (and empty the box "select all"): the table waits, as it
+    # waits while a small form is open.
+    from django.utils import timezone
 
-    assert f'id="pick-{recording.pk}" hx-preserve' in row_of(client, recording)
+    make_recording(member, study, file="recordings/a.bin", status="processing", processing_started_at=timezone.now())
+
+    content = client.get(f"/studies/{study.pk}/").content.decode()
+
+    waits = "[!document.querySelector('#recordings .editing, #recordings input[name=recording]:checked')]"
+    assert f'hx-trigger="every 5s {waits}"' in content
 
 
 def test_htmx_after_the_session_expired_reloads_the_whole_page(client, member, study, make_recording):
