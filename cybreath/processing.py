@@ -81,8 +81,9 @@ def phase_inputs(recording):
 def run(recording_id, claimed_at):
     """The work of Process, in the worker: analyse the recording with fastEIT and save what it gives.
 
-    The recording was claimed before (Recording.claim_for_processing), at claimed_at: the run ends only that claim.
-    If it no longer exists, there is nothing to do. A file fastEIT cannot read, or any other error, sends it back to
+    The recording was claimed before (Recording.claim_for_processing), at claimed_at: the run begins and ends only
+    that claim. If it no longer exists, or is no longer this run's, there is nothing to do (an old work in the queue
+    costs nothing). A file fastEIT cannot read, or any other error, sends it back to
     "To process" with a message for the user. If the claim is no longer this run's (the segments changed, or the
     recording was claimed again), its results are old: nothing is saved.
     """
@@ -90,6 +91,10 @@ def run(recording_id, claimed_at):
         recording = Recording.objects.select_related("study", "patient").get(pk=recording_id)
     except Recording.DoesNotExist:
         logger.info("Recording %s was deleted before its processing.", recording_id)
+        return
+    claimed_at = recording.begin_processing(claimed_at)  # the ticket from now: the time it waited does not count
+    if claimed_at is None:
+        logger.info("Recording %s: its claim is no longer this work's, nothing to do.", recording.pk)
         return
 
     try:

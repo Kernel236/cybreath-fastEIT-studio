@@ -187,13 +187,70 @@ def test_a_recording_to_segment_cannot_be_processed(user, make_recording):
 
 
 def test_a_stale_processing_can_be_claimed_again(user, make_recording):
-    # The worker was off, or died: after STALE_AFTER the work can start again.
+    # The worker was off, or died: after STALE_AFTER without a sign of it, the work can start again.
     long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
     recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
-    recent = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
 
     assert Recording.claim_for_processing(recording.pk) is not None
+
+
+def test_a_recording_being_processed_is_not_claimed_again(user, make_recording):
+    recent = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
+
     assert Recording.claim_for_processing(recent.pk) is None
+
+
+def test_a_long_queue_is_never_taken_for_dead(user, make_recording):
+    # Process on twenty ticked recordings: all claimed in the same second, the worker does one at a time. While it
+    # works on one, the others only wait, however long ago they were claimed.
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    queued = {"status": Recording.Status.PROCESSING, "processing_started_at": long_ago}
+    waiting = [make_recording(user, filename=f"P{n:02}.bin", **queued) for n in range(20)]
+    make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())  # the one at work
+
+    assert all(recording.is_being_processed() for recording in waiting)
+    assert Recording.claim_for_processing(waiting[0].pk) is None
+
+
+def test_between_two_recordings_of_the_queue_the_others_still_wait(user, make_recording):
+    # One just finished (its analysis saved), the next not started yet: the worker is alive.
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    waiting = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+    done = make_recording(user, filename="P02.bin", status=Recording.Status.TO_REVIEW)
+    Analysis.objects.create(recording=done, fasteit_version="1.0.0", processed_at=timezone.now())
+
+    assert waiting.is_being_processed()
+    assert Recording.claim_for_processing(waiting.pk) is None
+
+
+def test_a_queue_without_a_sign_of_life_for_30_minutes_is_taken_for_dead(user, make_recording):
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    waiting = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+    done = make_recording(user, filename="P02.bin", status=Recording.Status.TO_REVIEW)
+    Analysis.objects.create(recording=done, fasteit_version="1.0.0", processed_at=long_ago)
+
+    assert not waiting.is_being_processed()
+    assert Recording.claim_for_processing(waiting.pk) is not None
+
+
+def test_a_run_takes_its_ticket_when_it_starts(user, make_recording):
+    # The claim was taken when the recording joined the queue; the run starts later and counts from then.
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
+    recording = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+
+    ticket = recording.begin_processing(long_ago)
+
+    recording.refresh_from_db()
+    assert ticket is not None and ticket > long_ago and recording.processing_started_at == ticket
+    assert recording.finish_processing(long_ago) is False  # the old ticket ends nothing any more
+    assert recording.finish_processing(ticket) is True
+
+
+def test_a_run_whose_claim_is_gone_does_not_begin(user, make_recording):
+    claimed_at = timezone.now()
+    recording = make_recording(user, status=Recording.Status.TO_PROCESS)  # the segments changed meanwhile
+
+    assert recording.begin_processing(claimed_at) is None
 
 
 def test_finish_only_from_processing(user, make_recording):
@@ -259,9 +316,14 @@ def test_an_old_run_cannot_end_a_newer_claim(user, make_recording):
 def test_a_stale_processing_is_not_being_processed(user, make_recording):
     long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=1)
     stale = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+
+    assert stale.is_being_processed() is False
+
+
+def test_a_recording_just_claimed_is_being_processed(user, make_recording):
     running = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
 
-    assert (stale.is_being_processed(), running.is_being_processed()) == (False, True)
+    assert running.is_being_processed() is True
 
 
 def test_new_information_during_a_run_voids_it(user, make_recording):

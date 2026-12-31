@@ -156,7 +156,8 @@ class Recording(models.Model):
     processing_started_at = models.DateTimeField(null=True, blank=True)  # while Processing: the time in the bar
     process_error = models.TextField(blank=True)  # why the last Process failed, shown on the page
 
-    # A work Processing for longer than this is taken for dead (the worker was off, or stopped): it can start again.
+    # Without a sign of the worker for this long, a work Processing is taken for dead (the worker was off, or
+    # stopped): it can start again. A sign: it began a recording, or saved an analysis (worker_seen_since).
     STALE_AFTER = timedelta(minutes=30)
 
     objects = RecordingQuerySet.as_manager()
@@ -255,12 +256,22 @@ class Recording(models.Model):
         return approved
 
     def is_being_processed(self):
-        """Processing and not taken for dead: a run may still be working on it (see STALE_AFTER)."""
+        """Processing and not taken for dead: a run may still be working on it, or it waits in the queue while the
+        worker works on the others (see STALE_AFTER)."""
         started = self.processing_started_at
+        if self.status != Recording.Status.PROCESSING or started is None:
+            return False
+        since = timezone.now() - self.STALE_AFTER
+        return started >= since or Recording.worker_seen_since(since)
+
+    @classmethod
+    def worker_seen_since(cls, since):
+        """Whether the worker showed it is alive since then: it began a recording (processing.run takes its ticket
+        when it starts), or saved an analysis (between two recordings of the queue). One worker for the whole
+        installation: a long queue is never taken for dead while it moves."""
         return (
-            self.status == Recording.Status.PROCESSING
-            and started is not None
-            and started >= timezone.now() - self.STALE_AFTER
+            cls.objects.filter(status=cls.Status.PROCESSING, processing_started_at__gte=since).exists()
+            or Analysis.objects.filter(processed_at__gte=since).exists()
         )
 
     def segments_changed(self, has_phase):
@@ -288,8 +299,11 @@ class Recording(models.Model):
         """
         now = timezone.now()
         ready = models.Q(status__in=[cls.Status.TO_PROCESS, cls.Status.TO_REVIEW])
-        stale = models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=now - cls.STALE_AFTER)
-        changed = cls.objects.filter(ready | stale, pk=pk).update(
+        if cls.worker_seen_since(now - cls.STALE_AFTER):
+            claimable = ready  # the queue moves: a recording Processing waits for its turn
+        else:
+            claimable = ready | models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=now - cls.STALE_AFTER)
+        changed = cls.objects.filter(claimable, pk=pk).update(
             status=cls.Status.PROCESSING, processing_started_at=now, process_error=""
         )
         return now if changed == 1 else None
@@ -302,6 +316,16 @@ class Recording(models.Model):
         return Recording.objects.filter(
             pk=self.pk, status=Recording.Status.PROCESSING, processing_started_at=claimed_at
         )
+
+    def begin_processing(self, claimed_at):
+        """The run begins (processing.run, in the worker): the claim was taken when the recording joined the queue,
+        so its time becomes now, the new ticket of the run. Only if the claim is still this run's.
+
+        Returns:
+            The new ticket; None if the claim is no longer this run's (claimed again, or the segments changed).
+        """
+        now = timezone.now()
+        return now if self._own_claim(claimed_at).update(processing_started_at=now) == 1 else None
 
     def finish_processing(self, claimed_at, approved=False):
         """The work is done: "To review", or "Approved" when the run kept an approval (identical results); only if it
