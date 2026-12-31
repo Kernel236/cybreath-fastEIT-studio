@@ -91,3 +91,10 @@ def test_any_sign_of_a_deploy_turns_debug_off_without_its_variable():
         assert result.returncode != 0 and "CYBREATH_SECRET_KEY is missing" in result.stderr, sign
     without_debug = {k: v for k, v in DEPLOY.items() if k != "CYBREATH_DEBUG"}
     assert settings_with(without_debug)["DEBUG"] is False
+
+
+def test_a_login_lasts_12_hours():
+    # A computer of the ward left on does not stay logged in for two weeks (Django's default).
+    from django.conf import settings
+
+    assert settings.SESSION_COOKIE_AGE == 12 * 60 * 60

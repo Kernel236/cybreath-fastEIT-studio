@@ -17,6 +17,7 @@ clinical decision.
 - Only through HTTPS; with *only this computer*, nobody from the network at all.
 - Every page needs a login, except the landing page and the login itself. Each person sees only the recordings of
   their studies (see [Accounts and studies](accounts.md)).
+- A login lasts 12 hours without using the app.
 - The files of the recordings are never served to the browser: only the pages of the app read them, after checking who
   is asking.
 - The page that creates the first administrator needs a code shown only on the computer of the installation, and
