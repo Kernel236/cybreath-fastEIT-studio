@@ -1,0 +1,117 @@
+# The documentation of CyBreath - fastEIT Studio, built as fastEIT's (MkDocs + Material) so the two carry the same
+# signature. Read it locally: `.venv/bin/mkdocs serve` (with the search), or `.venv/bin/mkdocs build` and open
+# site/index.html (everything but the search). Nothing is taken from the internet: no Google Fonts, no CDN.
+site_name: CyBreath - fastEIT Studio
+site_description: A web app to analyse EIT studies with fastEIT, from the recordings to tables ready for statistical analysis
+copyright: Research use only - not a medical device
+# Pages as files (guide/install.html, not guide/install/): the links work when site/index.html is opened directly.
+use_directory_urls: false
+# mkdocs serve on 8001: ./run.sh has 8000.
+dev_addr: 127.0.0.1:8001
+# The hooks build the site; they are not part of it.
+exclude_docs: |
+  hooks.py
+  __pycache__/
+
+theme:
+  name: material
+  font: false  # the fonts of the system: nothing from Google
+  logo: assets/logo.svg  # the logo of the app, brought by docs/hooks.py (one file in the whole project)
+  favicon: assets/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom  # the blue of the app (docs/assets/cybreath.css)
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+extra_css:
+  - assets/cybreath.css
+
+hooks:
+  - docs/hooks.py
+
+nav:
+  - Home: index.md
+  - User guide:
+      - Install: guide/install.md
+      - Every day: guide/every-day.md
+      - Analyse a study: guide/analyse.md
+      - Backups and restore: guide/backups.md
+      - Update: guide/update.md
+      - Problems and questions: guide/problems.md
+  - Administration:
+      - Accounts and studies: admin/accounts.md
+      - Study settings: admin/study-settings.md
+      - The installation: admin/installation.md
+      - Security and privacy: admin/security.md
+  - How it works:
+      - Architecture: how/architecture.md
+      - The Django app: how/django-app.md
+      - Data model: how/data-model.md
+      - From a file to the results: how/processing.md
+      - Development: how/development.md
+  - About: about.md
+  - Reference:
+      - reference/index.md
+      - cybreath.models: reference/models.md
+      - cybreath.fasteit_bridge: reference/fasteit_bridge.md
+      - cybreath.processing: reference/processing.md
+      - cybreath.review: reference/review.md
+      - cybreath.export: reference/export.md
+      - cybreath.backup: reference/backup.md
+      - cybreath.restore: reference/restore.md
+      - cybreath.importing: reference/importing.md
+      - cybreath.forms: reference/forms.md
+      - cybreath.views: reference/views.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: google
+            # The code of the app has no type annotations, and some docstrings name a few parameters on one line:
+            # the reference shows them as they are, without a warning for each.
+            docstring_options:
+              warn_missing_types: false
+              warn_unknown_params: false
+            members_order: source
+            filters: ["!^_"]
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+      # Anchors as on GitHub (accented letters kept), so links work in both places.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.highlight:
+      default_lang: python

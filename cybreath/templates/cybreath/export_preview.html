@@ -1,0 +1,35 @@
+{% load cybreath_extras %}
+{# The tables to export, drawn by the server: a button per table, then the table chosen (table_chips.js). #}
+{# Used by the Results page and the export summary. Variables: tables (views.export_view), readme (text, optional). #}
+<div class="table-chips">
+  {% for table in tables %}
+    <button type="button" data-table="{{ table.name }}" aria-pressed="{{ forloop.first|yesno:'true,false' }}">
+      {{ table.name }}.csv · {{ table.n_rows }} row{{ table.n_rows|pluralize }}
+    </button>
+  {% endfor %}
+  {% if readme %}<button type="button" data-table="README" aria-pressed="false">README.txt</button>{% endif %}
+</div>
+{% for table in tables %}
+  <div class="export-table" data-table="{{ table.name }}"{% if not forloop.first %} hidden{% endif %}>
+    <div class="table-scroll">
+      <table>
+        <thead><tr>{% for column in table.header %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in table.rows %}
+            <tr>{% for value, column in row %}<td{% if value == "" %} class="empty"{% endif %}>{{ value|cell:column }}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if table.more %}
+      <p class="note-small">The first {{ table.rows|length }} rows of {{ table.n_rows }}: the download has all of them.</p>
+    {% endif %}
+    {% if table.empty %}
+      <p class="empty-note"><span class="empty-swatch"></span>Empty cells (no value):
+        {% for column, n in table.empty.items %}{{ column }} {{ n }}{% if not forloop.last %} · {% endif %}{% endfor %}.</p>
+    {% endif %}
+  </div>
+{% endfor %}
+{% if readme %}
+  <div class="export-table" data-table="README" hidden><pre class="readme">{{ readme }}</pre></div>
+{% endif %}

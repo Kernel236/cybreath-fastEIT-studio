@@ -1,0 +1,98 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+
+{% block title %}Export - {{ block.super }}{% endblock %}
+
+{% block content %}
+{% with included=selection.included %}
+<div class="wrap page export-page">
+  <a class="back-link" href="{{ back }}">Back to the recordings</a>
+  <h1>Export {{ included|length }} recording{{ included|length|pluralize }}</h1>
+  <p class="export-facts">
+    {% if studies|length == 1 %}{{ studies.0 }}{% elif studies %}{{ studies|length }} studies{% endif %}
+    {% if included %} · {{ selection.n_phases }} phase{{ selection.n_phases|pluralize }} ·{% endif %} approved recordings only
+  </p>
+
+  {% if selection.problems %}
+    <div class="panel export-block">
+      <h2>To fix before the export</h2>
+      <ul>
+        {% for message, recordings in selection.problems %}
+          <li>{{ message }}{% if recordings %} ({% for recording in recordings %}<a href="{% url 'cybreath:edit_recording' recording.pk %}">{{ recording.filename }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}){% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="export-grid">
+    <section class="panel">
+      <h2>In the export <small>· {{ included|length }} recording{{ included|length|pluralize }}</small></h2>
+      {% if included %}
+        <div class="table-scroll export-list-scroll">{# many recordings: it scrolls, the page stays short #}
+          <table class="export-list">
+            <thead><tr><th>Patient</th><th>Label</th><th>Phases</th><th>Approved</th><th>fastEIT</th></tr></thead>
+            <tbody>
+              {% for recording in included %}
+                <tr>
+                  <td>{{ recording.patient.code|default:"-" }}</td>
+                  <td>{{ recording.label|default:"-" }}</td>
+                  <td>{% for phase in recording.analysis.review.phases %}{{ phase.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                  <td class="muted">{{ recording.analysis.approved_at|date:"j M, H:i"|default:"-" }}</td>
+                  <td>{{ recording.analysis.fasteit_version }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="note-small">None of the recordings ticked is approved: only approved recordings are exported.</p>
+      {% endif %}
+    </section>
+    <div class="export-side">
+      {% if selection.left_out %}
+        <section class="panel">
+          <h2>Left out <small>· {{ selection.left_out|length }}</small></h2>
+          <ul>
+            {% for recording, state in selection.left_out %}
+              <li>{{ recording.patient.code|default:recording.filename }}{% if recording.label %} · {{ recording.label }}{% endif %}:
+                <span class="state {{ recording.status }}">{{ state }}</span>
+                {% if recording.status == "to_review" %}<a href="{% url 'cybreath:review' recording.pk %}">Review it</a>{% endif %}</li>
+            {% endfor %}
+          </ul>
+          <p class="note-small">Only approved recordings are exported.</p>
+        </section>
+      {% endif %}
+      {% if selection.versions|length > 1 %}
+        <section class="panel export-warn">
+          <h2>Two versions of fastEIT</h2>
+          <p>{% for version, n in selection.versions.items %}{{ version }}: {{ n }} recording{{ n|pluralize }}{% if not forloop.last %} · {% endif %}{% endfor %}.
+            The version is in every row of recordings.csv; for one method, Rerun the older ones and approve them again.</p>
+        </section>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if included and not selection.problems and not tables %}
+    <p class="warning">No tables to export: fastEIT made none for these recordings (the demo analyses only give a
+      state).</p>
+  {% endif %}
+  {% if tables %}
+    <section class="export-files">
+      <h2>The files <small>· a click shows each one</small></h2>
+      {% include "cybreath/export_preview.html" with tables=tables readme=readme %}
+    </section>
+  {% endif %}
+
+  <form method="post" action="{% url 'cybreath:export_download' %}" class="export-download">
+    {% csrf_token %}
+    {% for recording in included %}<input type="hidden" name="recording" value="{{ recording.pk }}">{% endfor %}
+    <input type="hidden" name="back" value="{{ back }}">
+    {% if zip_name %}<span>The zip: <code>{{ zip_name }}</code></span>{% endif %}
+    <span class="spacer"></span>
+    <a class="button quiet" href="{{ back }}">Cancel</a>
+    <button class="button primary" type="submit"{% if blocked %} disabled{% endif %}>Download the zip</button>
+  </form>
+</div>
+{% endwith %}
+<script type="module" src="{% static 'cybreath/table_chips.js' %}"></script>
+{% endblock %}

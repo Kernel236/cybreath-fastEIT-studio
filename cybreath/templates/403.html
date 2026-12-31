@@ -1,0 +1,12 @@
+{% extends "cybreath/base.html" %}
+{# An action the user may not do (PermissionDenied in a view): the reason is the message of the view. #}
+
+{% block title %}Not allowed - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap page narrow-page">
+  <h1>Not allowed</h1>
+  <p>{% if exception %}{{ exception }}{% else %}You cannot do this.{% endif %}</p>
+  <p><a class="button" href="{% url 'cybreath:home' %}">Back to your recordings</a></p>
+</div>
+{% endblock %}

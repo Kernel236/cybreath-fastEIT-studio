@@ -1,0 +1,55 @@
+# Style and Django checks on every push and pull request to main and dev: ruff (lint and format, the settings of
+# pyproject.toml), the known vulnerabilities of the libraries (pip-audit), Django's system checks, and the models
+# matching their migrations.
+# https://docs.astral.sh/ruff/
+
+name: lint
+
+on:
+  push:
+    branches: ["main", "dev"]
+  pull_request:
+    branches: ["main", "dev"]
+
+# The jobs only read the repository.
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            requirements.lock
+            pyproject.toml
+
+      - name: Install the libraries of the lock, then the tools
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python --require-hashes -r requirements.lock
+          uv pip install --python .venv/bin/python --group dev
+
+      - name: No known vulnerability in the libraries of the lock
+        # CVE-2026-137940 (Pillow 13.0.0, ImageMath on a crafted TIFF) has no fixed version yet; neither the app nor
+        # fastEIT uses ImageMath or opens an image sent by a user (2026-12-31). Take the --ignore-vuln away when
+        # Pillow publishes the fix.
+        run: uvx pip-audit@2.10.1 -r requirements.lock --require-hashes --disable-pip --ignore-vuln CVE-2026-137940
+
+      - name: Check for lint errors
+        run: .venv/bin/ruff check
+
+      - name: Check the formatting
+        run: .venv/bin/ruff format --check
+
+      - name: Django system checks
+        run: .venv/bin/python manage.py check
+
+      - name: The models match their migrations
+        run: .venv/bin/python manage.py makemigrations --check --dry-run

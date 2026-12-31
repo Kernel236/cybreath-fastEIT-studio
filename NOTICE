@@ -1,0 +1,8 @@
+CyBreath - fastEIT Studio
+Copyright 2026 Riccardo Del Signore
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes, in cybreath/static/cybreath/:
+- htmx 2.0.4 (https://htmx.org), Zero-Clause BSD licence;
+- plotly.js 3.0.1 (https://plotly.com/javascript/), Copyright 2012-2025 Plotly, Inc., MIT licence.

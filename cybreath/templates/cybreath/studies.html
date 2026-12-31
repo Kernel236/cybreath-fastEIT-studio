@@ -1,0 +1,266 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+
+{% block title %}{% if selected %}{{ selected.name }}{% elif unassigned %}Unassigned files{% else %}Recordings{% endif %} - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap wide studies-page">
+  <aside class="study-list" aria-label="Groups of recordings">
+    <ul>
+      <li>
+        <a class="study{% if all_recordings %} is-selected{% endif %}" href="{% url 'cybreath:home' %}"
+           {% if all_recordings %}aria-current="page"{% endif %}>
+          <span class="study-name">All recordings</span>
+          <span class="study-meta">{{ n_all }} recording{{ n_all|pluralize }}, of every study and unassigned</span>
+        </a>
+      </li>
+      {% for study in studies %}
+        <li>
+          <a class="study{% if study.pk == selected.pk %} is-selected{% endif %}" href="{% url 'cybreath:study' study.pk %}"
+             {% if study.pk == selected.pk %}aria-current="page"{% endif %}>
+            <span class="study-name">{{ study.name }}</span>
+            <span class="study-meta">
+              {{ study.n_patients }} patient{{ study.n_patients|pluralize }}, {{ study.n_recordings }} recording{{ study.n_recordings|pluralize }},
+              {% if study.n_members == 1 %}1 person{% else %}{{ study.n_members }} people{% endif %}
+            </span>
+            <span class="bar" aria-hidden="true">
+              <span class="seg-approved" style="flex-grow: {{ study.n_approved }}"></span>
+              <span class="seg-missing" style="flex-grow: {{ study.n_missing }}"></span>
+              <span class="seg-todo" style="flex-grow: {{ study.n_to_do }}"></span>
+            </span>
+            <span class="counts">
+              {% if study.n_approved %}<span class="c-approved">✓ {{ study.n_approved }} approved</span>{% endif %}
+              {% if study.n_missing %}<span class="c-missing">● {{ study.n_missing }} missing data</span>{% endif %}
+              {% if study.n_to_do %}<span class="c-todo">○ {{ study.n_to_do }} to do</span>{% endif %}
+            </span>
+            {% if study.missing %}
+              <span class="study-missing">Missing: {% for name, n in study.missing %}{{ name }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}</span>
+            {% elif study.n_recordings and study.n_recordings == study.n_approved %}
+              <span class="study-done">Complete</span>
+            {% endif %}
+          </a>
+        </li>
+      {% endfor %}
+      <li>
+        <a class="study{% if unassigned %} is-selected{% endif %}" href="{% url 'cybreath:unassigned' %}"
+           {% if unassigned %}aria-current="page"{% endif %}>
+          <span class="study-name">Unassigned files</span>
+          <span class="study-meta">{{ n_unassigned }} recording{{ n_unassigned|pluralize }}, to assign to a study</span>
+        </a>
+      </li>
+    </ul>
+    {% if user.is_staff %}
+      <a class="button quiet new-study" href="{% url 'admin:cybreath_study_add' %}">New study</a>
+    {% endif %}
+  </aside>
+
+  <section class="recordings">
+    {% if selected %}
+      <div class="recordings-head">
+        <h1>{{ selected.name }}</h1>
+        <a class="button quiet" href="{% url 'cybreath:upload_page' %}?study={{ selected.pk }}">Upload files to this study</a>
+      </div>
+      {% if selected.description %}<p class="about">{{ selected.description }}</p>{% endif %}
+      {% with levels=selected.analysis_settings.peep_levels %}
+        {% if levels %}<p class="about">PEEP levels of the protocol: {{ levels|join:", " }} cmH2O</p>{% endif %}
+      {% endwith %}
+    {% elif all_recordings %}
+      <div class="recordings-head">
+        <h1>All recordings</h1>
+        <a class="button quiet" href="{% url 'cybreath:upload_page' %}">Upload files</a>
+      </div>
+      <p class="about">
+        Every recording you can see. A study groups recordings and shares them with its members; a file not assigned
+        to a study is seen only by the person who uploaded it and the administrator.
+      </p>
+    {% elif unassigned %}
+      <h1>Unassigned files</h1>
+      <p class="about">
+        Files not assigned to a study yet. Only the person who uploaded them and the administrator can see them.
+        Open a file to assign it to a study.
+      </p>
+    {% endif %}
+
+    {% if selected or unassigned or all_recordings %}
+      {% if total %}
+        {# The filters: a form GET, which works without JavaScript too. HTMX sends it while you type and puts the #}
+        {# answer, only the rows, in place of #recordings; the filters go into the address (reload and Back keep them). #}
+        <form class="table-filters" method="get" hx-get="{{ request.path }}" hx-target="#recordings" hx-swap="outerHTML"
+              hx-trigger="input delay:300ms, change, submit" hx-push-url="true">
+          <input type="search" name="q" value="{{ filters.q }}" placeholder="Patient, label, file or notes" aria-label="Search the recordings">
+          {# The states: one choice (radio buttons, the arrows move between them), each with how many the search finds. #}
+          <fieldset class="state-filters">
+            <legend class="visually-hidden">State</legend>
+            <input type="radio" class="visually-hidden" id="state-all" name="state" value=""{% if not filters.state %} checked{% endif %}>
+            <label for="state-all" class="state-chip">All <span id="n-all" class="n">{{ n_found }}</span></label>
+            {% for value, name, n in state_counts %}
+              <input type="radio" class="visually-hidden" id="state-{{ value }}" name="state" value="{{ value }}"{% if value == filters.state %} checked{% endif %}>
+              <label for="state-{{ value }}" class="state-chip{% if not n %} none{% endif %}">{{ name }} <span id="n-{{ value }}" class="n">{{ n }}</span></label>
+            {% endfor %}
+          </fieldset>
+          <noscript><button class="button quiet" type="submit">Filter</button></noscript>
+          <a class="button quiet" href="{{ request.path }}">Clear</a>
+        </form>
+      {% endif %}
+      {% partialdef recordings inline %}
+        {# To HTMX the numbers of the filters too, out of band: HTMX puts each in place of the one with its id. #}
+        {% if htmx %}
+          <span id="n-all" class="n" hx-swap-oob="true">{{ n_found }}</span>
+          {% for value, name, n in state_counts %}<span id="n-{{ value }}" class="n" hx-swap-oob="true">{{ n }}</span>{% endfor %}
+        {% endif %}
+        {# While a recording of this table is processed, the table asks for itself every 5 seconds, with its filters: #}
+        {# the rows and the numbers follow the work (one done joins Approved and leaves Processing). Never while a small #}
+        {# form is open or a row is ticked: the study chosen in Move to and the ticks stay as they are. #}
+        <div id="recordings"{% if processing %} hx-get="{{ request.get_full_path }}" hx-trigger="every 5s [!document.querySelector('#recordings .editing, #recordings input[name=recording]:checked')]" hx-swap="outerHTML"{% endif %}>
+          {% if recordings %}
+            {# Export, Move and Delete: the boxes of this form are in the table (form="table-form"), outside it, so that #}
+            {# the small forms of a row are forms of their own (Enter there never sends this form). #}
+            <form method="post" action="{% url 'cybreath:delete_recordings' %}" id="table-form" class="table-head">
+              {% csrf_token %}
+              {# The table of now, with its filters: where Delete, Export and Move come back to. #}
+              <input type="hidden" name="back" value="{{ request.get_full_path }}">
+              <p class="table-count">{{ recordings|length }} of {{ total }} recording{{ total|pluralize }}</p>
+              {# Shown only while a recording is ticked (recordings_table.js); without JavaScript, always. #}
+              <div class="table-actions" id="table-actions">
+                <span class="ticked-count" id="ticked-count"></span>
+                {# The same ticked recordings, to other views: formaction sends the form elsewhere. #}
+                <button class="button quiet" type="submit" formaction="{% url 'cybreath:process_recordings' %}">Process</button>
+                <button class="button quiet" type="submit" formaction="{% url 'cybreath:export_summary' %}">Export</button>
+                {% if move_studies or not unassigned %}{# somewhere to move them #}
+                  <label for="to-study">Move to</label>
+                  <select name="to_study" id="to-study">
+                    {% for study in move_studies %}<option value="{{ study.pk }}">{{ study.name }}</option>{% endfor %}
+                    {% if not unassigned %}<option value="">Unassigned files</option>{% endif %}
+                  </select>
+                  <button class="button quiet" type="submit" formaction="{% url 'cybreath:move_recordings' %}">Move</button>
+                {% endif %}
+                <button class="button danger-quiet" type="submit">Delete</button>
+              </div>
+            </form>
+            <div class="table-scroll recordings-scroll">
+              <table class="recordings-table">
+                <thead>
+                  <tr>
+                  <th class="pick">
+                    {% if not all_recordings %}{# one click must not tick the recordings of every study #}
+                      <input type="checkbox" id="pick-all" aria-label="Select every recording">
+                    {% endif %}
+                  </th>
+                  {% if all_recordings %}<th>Study</th>{% endif %}
+                  <th>Patient</th><th>Label</th><th>State</th><th>Phases</th><th>Notes</th><th>File</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for recording in recordings %}
+                    {# One row: HTMX asks for it again with its small form (?edit=), and puts the answer in its place. #}
+                    {% partialdef row inline %}
+                  {% with all=all_recordings|yesno:"?all=1," %}
+                  <tr id="row-{{ recording.pk }}"{% if editing %} class="editing"{% endif %}>
+                    <td class="pick">
+                      {# hx-preserve: the tick stays when HTMX draws the row again. #}
+                      <input type="checkbox" id="pick-{{ recording.pk }}" hx-preserve name="recording" value="{{ recording.pk }}" form="table-form" aria-label="Select {{ recording.filename }}">
+                    </td>
+                    {% if all_recordings %}
+                      <td class="study-cell">{% if recording.study %}<a href="{% url 'cybreath:study' recording.study_id %}" title="{{ recording.study.name }}">{{ recording.study.name }}</a>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+                    {% endif %}
+                    {% if editing == "info" %}
+                      <td colspan="2">
+                        <form class="row-form" hx-post="{% url 'cybreath:row_info' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">
+                          <input name="patient" value="{% if form %}{{ form.patient.value|default_if_none:'' }}{% else %}{{ recording.patient.code|default_if_none:'' }}{% endif %}" placeholder="Patient" aria-label="Patient code" autofocus{% if recording.study %} list="codes-{{ recording.pk }}"{% endif %}>
+                          <input name="label" value="{% if form %}{{ form.label.value|default_if_none:'' }}{% else %}{{ recording.label }}{% endif %}" placeholder="Label" aria-label="Label">
+                          <button class="button small primary" type="submit">Save</button>
+                          <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
+                          {% for error in form.patient.errors %}<p class="row-error">{{ error }}</p>{% endfor %}
+                          {% for error in form.label.errors %}<p class="row-error">{{ error }}</p>{% endfor %}
+                          {% if recording.status == "to_review" or recording.status == "approved" or recording.status == "processing" %}
+                            <p class="row-warn">A change sends it back to To process.</p>
+                          {% endif %}
+                          <p class="row-hint">Enter saves, Esc cancels. A new code is added to the study.</p>
+                          {% if recording.study %}
+                            <datalist id="codes-{{ recording.pk }}">{% for patient in recording.study.patients.all %}<option value="{{ patient.code }}">{% endfor %}</datalist>
+                          {% endif %}
+                        </form>
+                      </td>
+                    {% else %}
+                      {# Patient and label open the recording at the page of its state; ✎ changes them in the row. #}
+                      <td><a href="{{ recording.step_url }}">{{ recording.patient.code|default:"-" }}</a></td>
+                      <td class="label-cell"><a href="{{ recording.step_url }}">{{ recording.label|default:"-" }}</a>
+                        <button type="button" class="edit-row" title="Change the patient or the label" aria-label="Change the patient or the label" hx-get="{% url 'cybreath:row' recording.pk %}?edit=info{% if all_recordings %}&amp;all=1{% endif %}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">✎</button>
+                      </td>
+                    {% endif %}
+                    <td>
+                      <div class="state-cell">
+                        {% if recording.analysable %}
+                          <a class="state {{ recording.status }}" href="{{ recording.step_url }}">{{ recording.get_status_display }}</a>
+                          {% if recording.blocked %}<span class="missing blocked" title="Approve is off until it is solved: see the Review page.">{{ recording.blocked }}</span>{% endif %}
+                          {% for name in recording.missing %}
+                            {% if name == "tidal volume" %}
+                              {# A click opens the box of the tidal volume in the row (HTMX). #}
+                              <button type="button" class="missing" title="Type the tidal volume" hx-get="{% url 'cybreath:row' recording.pk %}?edit=vt{% if all_recordings %}&amp;all=1{% endif %}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">no {{ name }}</button>
+                            {% else %}
+                              <span class="missing" title="No airway pressure in the file. Type the PEEP and ΔP of each step on the Review page.">no {{ name }}</span>
+                            {% endif %}
+                          {% endfor %}
+                          {% if editing == "vt" %}
+                            <form class="row-form" hx-post="{% url 'cybreath:row_vt' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">
+                              <input name="tidal_volume_ml" type="number" step="any" min="1" value="{{ form.tidal_volume_ml.value|default_if_none:'' }}" placeholder="Vt (mL)" aria-label="Tidal volume (mL)" autofocus>
+                              <button class="button small primary" type="submit">Save</button>
+                              <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
+                              {% for error in form.tidal_volume_ml.errors %}<p class="row-error">{{ error }}</p>{% endfor %}
+                              {% if recording.status == "to_review" or recording.status == "approved" or recording.status == "processing" %}
+                                <p class="row-warn">A change sends it back to To process.</p>
+                              {% endif %}
+                              <p class="row-hint">The tidal volume of the recording, from the ventilator or the case report form.</p>
+                            </form>
+                          {% endif %}
+                        {% else %}
+                          <span class="state cannot">cannot be analysed</span>
+                        {% endif %}
+                      </div>
+                    </td>
+                    <td>{% if recording.phases %}{{ recording.phases }}{% else %}<span class="muted">No phases yet</span>{% endif %}</td>
+                    {% if editing == "notes" %}
+                      <td class="notes">
+                        <form class="row-form" hx-post="{% url 'cybreath:row_notes' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">
+                          <textarea name="notes" rows="3" aria-label="Notes" autofocus>{{ recording.notes }}</textarea>
+                          <button class="button small primary" type="submit">Save</button>
+                          <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
+                          <p class="row-hint">Only for the people of the study: no names or other personal data.</p>
+                        </form>
+                      </td>
+                    {% else %}
+                      <td class="notes">
+                        {% if recording.notes %}
+                          {{ recording.notes|linebreaksbr }}
+                          <button type="button" class="edit-row" title="Change the notes" aria-label="Change the notes" hx-get="{% url 'cybreath:row' recording.pk %}?edit=notes{% if all_recordings %}&amp;all=1{% endif %}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">✎</button>
+                        {% else %}
+                          <button type="button" class="add-note" hx-get="{% url 'cybreath:row' recording.pk %}?edit=notes{% if all_recordings %}&amp;all=1{% endif %}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">add a note</button>
+                        {% endif %}
+                      </td>
+                    {% endif %}
+                    <td class="file"><a href="{% if recording.analysable and recording.file %}{% url 'cybreath:segment' recording.pk %}{% else %}{% url 'cybreath:edit_recording' recording.pk %}{% endif %}">{{ recording.filename }}</a></td>
+                  </tr>
+                  {% endwith %}
+                    {% endpartialdef %}
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% elif total %}
+            <p class="empty">No recording matches the filters. <a href="{{ request.path }}">Show them all</a></p>
+          {% else %}
+            <p class="empty">
+              No recordings yet.
+              <a href="{% url 'cybreath:upload_page' %}{% if selected %}?study={{ selected.pk }}{% endif %}">Upload files</a>
+            </p>
+          {% endif %}
+        </div>
+      {% endpartialdef %}
+    {% endif %}
+  </section>
+  {% with last=last_backup %}{% if last %}
+    <p class="backup-line">Last backup: {{ last.started_at|date:"j M Y, H:i" }}, to {{ backup_place }}.</p>
+  {% endif %}{% endwith %}
+</div>
+<script type="module" src="{% static 'cybreath/recordings_table.js' %}"></script>
+{% endblock %}

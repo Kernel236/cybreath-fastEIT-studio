@@ -1,0 +1,144 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+{% block content %}
+<section class="intro">
+  <div class="wrap">
+    <img class="intro-logo" src="{% static 'cybreath/logo.svg' %}" alt="" width="96" height="96">
+    <h1>CyBreath</h1>
+    <p class="intro-sub">fastEIT Studio</p>
+    <p class="intro-what">
+      A web app for the EIT recordings of a clinical study: from the files of the device to
+      tables ready for statistical analysis.
+    </p>
+    {% if first_run %}
+      {# A new installation without any user: the first step is the administrator, with the setup code. #}
+      <p class="first-run">A new installation: <a class="button" href="{% url 'cybreath:first_run' %}">Create the administrator</a></p>
+    {% endif %}
+    <a class="intro-down" href="#how">See how it works
+      <svg aria-hidden="true" width="22" height="14" viewBox="0 0 22 14"><path d="M 3 3 L 11 11 L 19 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+  </div>
+</section>
+
+<section class="steps" id="how">
+  <div class="wrap">
+    <h2>How a recording goes through the app</h2>
+    <ol>
+      <li>
+        <h3><a href="#organize">Load</a></h3>
+        <p>Add the recordings of a study: Dräger .bin files and Timpel exports.</p>
+      </li>
+      <li>
+        <h3><a href="#segment-view">Segment</a></h3>
+        <p>Mark the phases to analyse, tidal or PEEP trial, and cut out the parts you do not want.</p>
+      </li>
+      <li>
+        <h3><a href="#review">Review the breaths</a></h3>
+        <p>See each breath fastEIT found, exclude the wrong ones and run the analysis again.</p>
+      </li>
+      <li>
+        <h3><a href="#results">Approve</a></h3>
+        <p>Check the tables that will be exported and approve the recording.</p>
+      </li>
+      <li>
+        <h3><a href="#export">Export</a></h3>
+        <p>Download one analysis, or the whole study, as CSV tables ready for statistical analysis.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="showcase" id="organize">
+  <div class="wrap">
+    <h2>Keep every recording in one place</h2>
+    <p class="lead">
+      Upload the files once: each recording stays in the app with its patient, label, notes and state. Group them in
+      studies to share them with your team, or keep them for yourself. The collection grows with your work.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-recordings.webp' %}" width="2080" height="1033" loading="lazy"
+           alt="The Recordings page: an example study, every recording in one table with its patient, label, state, phases and notes.">
+      <figcaption>An example study: the state of each recording, and what is missing for its analysis.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="showcase" id="segment-view">
+  <div class="wrap">
+    <h2>Cut the whole file into phases on one timeline</h2>
+    <p class="lead">
+      Every sample of the file on one timeline. Draw the phases, tidal or PEEP trial, cut out what you do not want,
+      and look at the image of any instant.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-segment.webp' %}" width="2080" height="1619" loading="lazy"
+           alt="The Segment page: the signals of a PEEP trial recording on one timeline, its phase and the image at the cursor.">
+      <figcaption>A decremental PEEP trial, from 16 to 0 cmH2O, drawn as one phase.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="showcase" id="review">
+  <div class="wrap">
+    <h2>Review every breath</h2>
+    <p class="lead">
+      fastEIT finds the breaths and marks each one: used for the indices, valid outside the phase, flagged or
+      excluded. Exclude the wrong ones, correct the steps of a PEEP trial, and run the analysis again.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-review.webp' %}" width="2080" height="1475" loading="lazy"
+           alt="The page Review the breaths: the breaths of a tidal phase on the timeline, each with its mark, and the tidal image of the recording.">
+      <figcaption>The breaths of a tidal phase, and where fastEIT read the pressures.</figcaption>
+    </figure>
+    <figure>
+      <img src="{% static 'cybreath/landing-review-trial.webp' %}" width="2080" height="1775" loading="lazy"
+           alt="The page Review the breaths of a PEEP trial: the steps found by fastEIT, and the timeline zoomed on the change from PEEP 10 to 8, with the breaths used and where fastEIT read PEEP and plateau.">
+      <figcaption>A PEEP trial, zoomed on the change from PEEP 10 to 8: the first breaths after it are not used, and on each breath the marks of PEEP and plateau.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="showcase" id="results">
+  <div class="wrap">
+    <h2>Check the results, then approve</h2>
+    <p class="lead">
+      The indices of each phase, for the whole lung and by region, with their figures and the tables that will be
+      exported. A person approves each recording. All the analysis is done by the
+      <a href="{{ fasteit_docs }}">fastEIT</a> library.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-results.webp' %}" width="2080" height="1631" loading="lazy"
+           alt="The Results page of a PEEP trial: collapse and overdistension, compliance and the ventilation by region at each step.">
+      <figcaption>The results of a PEEP trial, step by step.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="showcase" id="export">
+  <div class="wrap">
+    <h2>Export the tables for statistical analysis</h2>
+    <p class="lead">
+      Tick the recordings: a summary says what goes in, only the approved ones, what stays out and why. Then one zip
+      with three CSV tables ready for statistical analysis and a README, with no names of people.
+    </p>
+    <figure>
+      <img src="{% static 'cybreath/landing-export.webp' %}" width="2080" height="1356" loading="lazy"
+           alt="The summary of an export: the recordings that go in, those left out with the reason, and the tables.">
+      <figcaption>The summary before the download, with a preview of each table: here the steps of the PEEP trial.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="showcase" id="start">
+  <div class="wrap">
+    <div class="actions">
+      {% if user.is_authenticated %}
+        <a class="button" href="{% url 'cybreath:home' %}">Open your recordings</a>
+      {% else %}
+        <a class="button" href="{% url 'login' %}">Log in</a>
+        <p class="note">Accounts are created by the administrator of this instance.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,48 @@
+{% extends "cybreath/base.html" %}
+
+{% block title %}{{ recording.filename }} - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap page edit-page">
+  <a class="back-link" href="{{ back.0 }}">Back to {{ back.1 }}</a>
+  <h1>{{ recording.filename }}</h1>
+
+  <div class="edit-layout">
+    <form method="post" class="edit-form">
+      {% csrf_token %}
+      {% if return_to %}<input type="hidden" name="back" value="{{ return_to }}">{% endif %}
+      {{ form.as_p }}
+      <div class="form-actions">
+        <button class="button" type="submit">Save</button>
+        <a href="{{ back.0 }}">Cancel</a>
+      </div>
+    </form>
+
+    <aside class="file-facts" aria-label="What fastEIT read from the file">
+      <h2>The file</h2>
+      <dl>
+        <dt>Format</dt><dd>{{ vendor }} .{{ recording.file_format }}</dd>
+        <dt>Duration</dt><dd>{{ recording.duration|floatformat:0 }} s, {{ recording.n_frames }} frames at {{ recording.fs|floatformat:"-1" }} Hz</dd>
+        <dt>Analysable</dt><dd>{% if recording.analysable %}yes{% else %}no: no reconstructed images{% endif %}</dd>
+        <dt>Signals</dt><dd>{{ signals }}</dd>
+        <dt>State</dt>
+        <dd>
+          <div class="state-cell">
+            <span class="state {{ recording.status }}">{{ recording.get_status_display }}</span>
+            {% for name in missing %}<span class="missing">no {{ name }}</span>{% endfor %}
+          </div>
+        </dd>
+        <dt>Uploaded</dt><dd>{{ recording.created_at|date:"j M Y, H:i" }} by {{ recording.uploaded_by }}</dd>
+      </dl>
+      {% if recording.status == "to_review" or recording.status == "approved" %}
+        <p class="note-small">Changing the patient, the label, the volume or the heart rate sends the recording back to "To process": its results no longer hold, and an approval is withdrawn.</p>
+      {% endif %}
+      {% if can_delete %}
+        <div class="danger-zone">
+          <a class="button danger-quiet" href="{% url 'cybreath:delete_recording' recording.pk %}">Delete this recording</a>
+        </div>
+      {% endif %}
+    </aside>
+  </div>
+</div>
+{% endblock %}

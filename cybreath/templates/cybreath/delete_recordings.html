@@ -1,0 +1,33 @@
+{% extends "cybreath/base.html" %}
+
+{% block title %}Delete recordings - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap page narrow-page">
+  <h1>Delete {{ deletable|length }} recording{{ deletable|length|pluralize }}?</h1>
+  <p>Their files, segments and results are deleted for everyone. This cannot be undone.</p>
+  <ul class="plain-list">
+    {% for recording in deletable %}
+      <li>{{ recording.filename }} ({{ recording.study.name|default:"Unassigned" }}){% if recording.status == "approved" %} <span class="state approved">Approved</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  {% if any_approved %}
+    <p class="warning">The approved recordings will not be in the exports any more.</p>
+  {% endif %}
+  {% if kept %}
+    <p class="warning">
+      Kept, because only the person who uploaded them, the study lead and the administrator can delete them:
+      {% for recording in kept %}{{ recording.filename }} ({{ recording.study.name|default:"Unassigned" }}){% if not forloop.last %}, {% endif %}{% endfor %}.
+    </p>
+  {% endif %}
+  <form method="post" class="form-actions">
+    {% csrf_token %}
+    {% for recording in deletable %}<input type="hidden" name="recording" value="{{ recording.pk }}">{% endfor %}
+    <input type="hidden" name="back" value="{{ back }}">
+    <button class="button danger" type="submit" name="confirm" value="yes">
+      Delete {{ deletable|length }} recording{{ deletable|length|pluralize }}
+    </button>
+    <a href="{{ back }}">Keep them</a>
+  </form>
+</div>
+{% endblock %}

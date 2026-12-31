@@ -1,0 +1,110 @@
+{% extends "cybreath/base.html" %}
+{% load static %}
+
+{% block title %}Segment {{ recording.filename }} - {{ block.super }}{% endblock %}
+
+{% block content %}
+<div class="wrap wide segment-page">
+  <a class="back-link" href="{{ back.0 }}">Back to {{ back.1 }}</a>
+
+  <ol class="workflow" aria-label="The steps of a recording">
+    <li aria-current="step">1 Segment</li>
+    {% if recording.reviewable %}
+      <li><a href="{% url 'cybreath:review' recording.pk %}">2 Review the breaths</a></li>
+    {% else %}
+      <li>2 Review the breaths</li>
+    {% endif %}
+    {% if recording.reviewable %}
+      <li><a href="{% url 'cybreath:results' recording.pk %}">3 Results</a></li>
+    {% else %}
+      <li>3 Results</li>
+    {% endif %}
+  </ol>
+
+  {% include "cybreath/recording_header.html" %}
+
+  <div class="segment-top">
+    <section class="panel frame-panel" aria-labelledby="frame-title">
+      <h2 id="frame-title" class="panel-title">Image at the cursor <span id="frame-time"></span></h2>
+      <div id="frame-image" class="frame-image"></div>
+      <p class="note-small">Click the timeline to move the cursor.</p>
+    </section>
+
+    <section class="panel side-panel">
+      <div id="panel-tabs" class="tabs" role="tablist">
+        <button type="button" role="tab" id="tab-segments" aria-controls="segments-tab" aria-selected="true">
+          Segments (<span id="segment-count">0</span>)
+        </button>
+        <button type="button" role="tab" id="tab-information" aria-controls="information-tab" aria-selected="false">
+          Information
+        </button>
+      </div>
+
+      <div id="segments-tab" role="tabpanel" aria-labelledby="tab-segments">
+        <ul id="segment-list" class="segment-list"></ul>
+
+        <div id="segment-editor" class="segment-editor is-empty">
+          <label for="editor-name">Name</label>
+          <input type="text" id="editor-name" maxlength="50">
+          <label for="editor-type" id="editor-type-label">Type</label>
+          <select id="editor-type">
+            <option value="tidal">tidal</option>
+            <option value="peep_trial">PEEP trial</option>
+          </select>
+          <label for="editor-start">Start</label>
+          <input type="text" id="editor-start" inputmode="decimal" placeholder="mm:ss.s">
+          <label for="editor-end">End</label>
+          <input type="text" id="editor-end" inputmode="decimal" placeholder="mm:ss.s">
+          <button type="button" id="editor-delete" class="button danger-quiet">Delete</button>
+        </div>
+
+        <div class="segment-tools">
+          <button type="button" class="button quiet" data-kind="tidal">+ Tidal phase</button>
+          <button type="button" class="button quiet" data-kind="peep_trial">+ PEEP trial phase</button>
+          <button type="button" class="button quiet" data-kind="exclusion">+ Exclusion</button>
+        </div>
+        <p id="tool-message" class="note-small">Choose a button, then drag on the timeline. Outside the phases is cut.</p>
+        <p class="note-small">Keys: ← → move the cursor (Shift: 10 s), Delete removes the chosen segment, Ctrl+S saves.</p>
+      </div>
+
+      <div id="information-tab" role="tabpanel" aria-labelledby="tab-information" hidden>
+        <form method="post" action="{% url 'cybreath:edit_recording' recording.pk %}" class="information-form">
+          {% csrf_token %}
+          <input type="hidden" name="back" value="{{ request.path }}">
+          {{ form.as_p }}
+          {% if recording.status == "to_review" or recording.status == "approved" %}
+            <p class="note-small">Changing the patient, the label, the volume or the heart rate sends the recording back to "To process": its results no longer hold, and an approval is withdrawn.</p>
+          {% endif %}
+          <button class="button" type="submit">Save</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel timeline-panel" aria-labelledby="timeline-title">
+    <div class="timeline-head">
+      <h2 id="timeline-title" class="panel-title">Timeline <span class="muted">· wheel to zoom, drag to move</span></h2>
+      <button type="button" id="whole-file" class="button quiet small">Whole file</button>
+    </div>
+    <div id="timeline" class="timeline"></div>
+    <div id="overview" class="overview" aria-label="The whole file: drag to move the window"></div>
+  </section>
+</div>
+
+<div id="process-bar" class="process-bar">
+  <div class="wrap wide">
+    <p id="process-summary"></p>
+    <div class="bar-actions">
+      <span id="save-state" class="save-state" role="status"></span>
+      <button type="button" id="save-button" disabled class="button quiet">Save</button>
+      <button type="button" id="process-button" disabled class="button">Process</button>
+      {% if next_to_work %}<a id="bar-next" class="button quiet" href="{{ next_to_work.step_url }}" hidden>{{ work_label }}</a>{% endif %}
+      <a id="review-link" class="button" href="{% url 'cybreath:review' recording.pk %}"{% if not recording.reviewable %} hidden{% endif %}>Review the breaths</a>
+    </div>
+  </div>
+</div>
+
+{{ page_data|json_script:"segment-data" }}
+<script src="{% static 'cybreath/plotly-3.0.1.min.js' %}"></script>
+<script type="module" src="{% static 'cybreath/segment.js' %}"></script>
+{% endblock %}
