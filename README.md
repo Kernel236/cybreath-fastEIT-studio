@@ -4,6 +4,7 @@
 | | |
 | :--- | :--- |
 | **Status** | ![Stable](https://img.shields.io/badge/Status-Stable-brightgreen) |
+| **Citation** | [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25819417.svg)](https://doi.org/10.5281/zenodo.25819417) |
 | **License** | [![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE) |
 | **Python** | ![Python](https://img.shields.io/badge/Python-3.12%20to%203.14-blue) |
 | **Django** | ![Django](https://img.shields.io/badge/Django-6.1-blue) |
@@ -69,6 +70,9 @@ No file of a patient ever goes into this repository.
 The analysis is fastEIT's: cite fastEIT with the version every export writes in its `README.txt`, and its DOI,
 [10.5281/zenodo.25733369](https://doi.org/10.5281/zenodo.25733369). To cite the app, use
 [CITATION.cff](CITATION.cff) (on GitHub, "Cite this repository").
+
+For version 1.0.0: Del Signore R. CyBreath - fastEIT Studio (version 1.0.0) [software]. Zenodo; 2026.
+DOI: 10.5281/zenodo.25819418. All versions: DOI: 10.5281/zenodo.25819417.
 
 ## Author and AI assistance
 

@@ -10,7 +10,8 @@ for EIT recordings: fastEIT does the analysis, CyBreath organises a study around
 The methods are fastEIT's: cite fastEIT, with the version of fastEIT that every export writes in its `README.txt` and
 its tables, and its DOI, [10.5281/zenodo.25733369](https://doi.org/10.5281/zenodo.25733369) (all the versions; each
 version has its own DOI on Zenodo). To cite the app, use the file `CITATION.cff` of its repository (on GitHub,
-"Cite this repository"). A paper on the software is in preparation.
+"Cite this repository"), or its DOI on Zenodo: [10.5281/zenodo.25819418](https://doi.org/10.5281/zenodo.25819418) for version 1.0.0,
+[10.5281/zenodo.25819417](https://doi.org/10.5281/zenodo.25819417) for all the versions. A paper on the software is in preparation.
 
 ## Author and AI assistance
 
