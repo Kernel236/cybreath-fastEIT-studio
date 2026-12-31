@@ -22,7 +22,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from django.utils.text import get_valid_filename
 
 from .fasteit_bridge import FASTEIT_DOI, combine_csv, docs_url
-from .models import Recording
+from .models import FORMULA_START, Recording
 from .review import READINGS
 
 EXPORTED = ["recordings", "breaths", "steps"]
@@ -109,6 +109,15 @@ def check_selection(recordings):
     same_keys = {}  # (patient, label, the recordings) -> the phases they share
     by_key = {}
     for recording in included:
+        # Written before the rule of the forms (not_a_formula): a cell that starts so is a formula for a spreadsheet.
+        cells = [("patient code", recording.patient.code if recording.patient else ""), ("label", recording.label)]
+        cells += [("phase", phase["name"]) for phase in recording.analysis.review["phases"]]
+        for what, value in cells:
+            if value.startswith(FORMULA_START):
+                problems.append(
+                    (f'{recording.filename}: the {what} "{value}" starts with = + - or @, a spreadsheet would read it '
+                     "as a formula: change it first.", [recording])
+                )  # fmt: skip
         if recording.patient is None:
             problems.append((f"{recording.filename}: no patient. {KEYS}", [recording]))
         elif not recording.label:

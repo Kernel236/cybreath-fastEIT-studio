@@ -259,3 +259,15 @@ def test_a_save_keeps_the_exclusions_made_by_a_review(client, recording):
 
     sources = dict(recording.segments.values_list("label", "source"))
     assert sources == {"peep_trial": "manual", "breath 00:16.0": "review", "cough": "manual"}
+
+
+def test_a_phase_name_cannot_be_a_formula(client, recording):
+    # The name of a phase is the column phase of the export.
+    response = post(client, recording, [TRIAL | {"phase_name": "-5"}])
+
+    assert response.status_code == 400
+    assert any(
+        "It cannot start with = + - or @: a spreadsheet would read it as a formula." in error
+        for error in response.json()["errors"]
+    )
+    assert saved(recording) == []

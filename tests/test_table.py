@@ -108,6 +108,21 @@ def test_a_new_patient_code_and_label_from_the_row(client, study, three):
     assert content.lstrip().startswith(f'<tr id="row-{to_review.pk}"') and "P07" in content  # only the new row
 
 
+def test_a_label_or_a_code_cannot_be_a_formula(client, three):
+    # A cell of the exported CSV that starts with = + - or @ is a formula for a spreadsheet (Excel, LibreOffice).
+    to_review = three[1]
+
+    for values in ({"patient": "P01", "label": "=1+1"}, {"patient": "+39", "label": "supine"}):
+        content = client.post(row_url(to_review, "info"), values, **HTMX).content.decode()
+        assert "It cannot start with = + - or @: a spreadsheet would read it as a formula." in content
+    to_review.refresh_from_db()
+    assert (to_review.patient, to_review.label) == (None, "park bench")  # nothing changed
+
+    client.post(row_url(to_review, "info"), {"patient": "P-01", "label": "PEEP 5"}, **HTMX)  # inside: fine
+    to_review.refresh_from_db()
+    assert (to_review.patient.code, to_review.label) == ("P-01", "PEEP 5")
+
+
 def test_the_same_values_change_nothing(client, three):
     approved = three[0]
 

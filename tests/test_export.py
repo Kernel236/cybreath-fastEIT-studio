@@ -247,3 +247,19 @@ def test_the_zip_has_the_tables_and_the_readme():
         assert archive.namelist() == ["recordings.csv", "breaths.csv", "README.txt"]
         assert archive.read("recordings.csv").decode() == "a,b\n1,2\n"
         assert archive.read("README.txt").decode() == "Read me"
+
+
+def test_an_old_formula_blocks_the_export(member, study, make_recording):
+    # Written before the rule (or in the database by hand): the export says which and where, never a CSV with it.
+    label = analysed(make_recording, member, study, "P01", "=1+1")
+    code = analysed(make_recording, member, study, "@P02", "supine")
+    phase = analysed(make_recording, member, study, "P03", "supine", phases=("+trial",))
+
+    problems = [message for message, _ in check_selection([label, code, phase]).problems]
+
+    rule = "starts with = + - or @, a spreadsheet would read it as a formula: change it first."
+    assert problems == [
+        f'P01_=1+1.bin: the label "=1+1" {rule}',
+        f'@P02_supine.bin: the patient code "@P02" {rule}',
+        f'P03_supine.bin: the phase "+trial" {rule}',
+    ]

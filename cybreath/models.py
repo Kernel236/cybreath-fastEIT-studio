@@ -14,6 +14,17 @@ from django.utils import timezone
 # An analysis without approval: who, when, and the version of fastEIT it was given on (Analysis.update(**NO_APPROVAL)).
 NO_APPROVAL = {"approved_by": None, "approved_at": None, "approved_version": ""}
 
+# The texts that become cells of the exported CSV (patient code, label, phase name): one that starts with these is a
+# formula for a spreadsheet (Excel, LibreOffice), which could compute it, or open a link, when the file is opened.
+FORMULA_START = ("=", "+", "-", "@")
+FORMULA = "It cannot start with = + - or @: a spreadsheet would read it as a formula."
+
+
+def not_a_formula(value):
+    """The validator of those texts: never a formula in a cell of the export."""
+    if value.startswith(FORMULA_START):
+        raise ValidationError(FORMULA)
+
 
 def recording_path(recording, filename):
     """Where an uploaded file is saved, inside MEDIA_ROOT: a generated name, so no patient name reaches the disk."""
@@ -77,7 +88,7 @@ class Patient(models.Model):
 
     # PROTECT: a study with patients cannot be deleted by mistake.
     study = models.ForeignKey(Study, on_delete=models.PROTECT, related_name="patients")
-    code = models.CharField(max_length=50)
+    code = models.CharField(max_length=50, validators=[not_a_formula])
 
     class Meta:
         ordering = ["code"]
@@ -147,7 +158,7 @@ class Recording(models.Model):
     # Information typed by the user, all optional (fastEIT RecordingContext and the heart rate).
     # Nothing is deduced from the file name, which can be wrong. Tidal or PEEP trial is the label of each phase.
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, null=True, blank=True, related_name="recordings")
-    label = models.CharField(max_length=100, blank=True)  # e.g. "T0"
+    label = models.CharField(max_length=100, blank=True, validators=[not_a_formula])  # e.g. "T0"
     position = models.CharField(max_length=100, blank=True)
     interface = models.CharField(max_length=100, blank=True)
     tidal_volume_ml = models.FloatField(null=True, blank=True)  # asked only if the file has no tidal volume
@@ -404,7 +415,8 @@ class Segment(models.Model):
     start = models.FloatField()  # seconds from the start of the file
     end = models.FloatField()  # seconds from the start of the file
     label = models.CharField(max_length=50, blank=True)  # for a phase: "tidal" or "peep_trial"
-    phase_name = models.CharField(max_length=50, blank=True)  # for a phase: its name in the export, e.g. "baseline"
+    # For a phase: its name in the export, e.g. "baseline".
+    phase_name = models.CharField(max_length=50, blank=True, validators=[not_a_formula])
     source = models.CharField(max_length=20, default="manual")
     # A PEEP step placed by hand: peep, plateau, driving_pressure, tidal_volume.
     # The peep_trial phase: tidal_volumes, the tidal volume of each step found by fastEIT, in time order.

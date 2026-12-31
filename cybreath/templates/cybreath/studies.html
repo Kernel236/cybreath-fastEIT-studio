@@ -171,6 +171,7 @@
                           <button class="button small primary" type="submit">Save</button>
                           <button class="button quiet small" type="button" data-cancel hx-get="{% url 'cybreath:row' recording.pk %}{{ all }}" hx-target="#row-{{ recording.pk }}" hx-swap="outerHTML">Cancel</button>
                           {% for error in form.patient.errors %}<p class="row-error">{{ error }}</p>{% endfor %}
+                          {% for error in form.label.errors %}<p class="row-error">{{ error }}</p>{% endfor %}
                           {% if recording.status == "to_review" or recording.status == "approved" or recording.status == "processing" %}
                             <p class="row-warn">A change sends it back to To process.</p>
                           {% endif %}
