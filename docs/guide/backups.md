@@ -43,4 +43,4 @@ the disk, choose *Ignore*, or it would be erased. To restore on a Mac, copy the 
 copy.
 
 A restore goes only into a new installation: an installation that already has a database is never overwritten. If a
-restore stops because a recording is missing from the backups, choose an earlier day.
+restore stops because the backup is damaged, or a recording is missing from it, choose an earlier day.

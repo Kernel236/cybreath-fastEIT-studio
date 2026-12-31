@@ -69,6 +69,81 @@ def test_a_restore_finds_the_backups_inside_the_disk_and_the_key_in_the_home_fol
 
 
 # ---------------------------------------------------------------------------------------------------------------
+# A restore that stops before the database: from the .env.tmp to the padlock of install.sh, with a docker that builds
+# nothing and answers the summary of the backup with a problem of manage.py restore. Nothing may stay behind: the
+# next double click must find no data folder of an installation that never was (Fable, I4).
+
+RESTORE_DOCKER = """#!/bin/sh
+case "$*" in
+    *--summary*)
+        [ -z "$PROBLEM" ] || { echo "CommandError: $PROBLEM" >&2; exit 1; }
+        echo "2 studies, 3 recordings."
+        ;;
+esac
+exit 0
+"""
+
+
+def restore_until_the_padlock(tmp_path, problem, *answers):
+    script = (ROOT / "deploy" / "install.sh").read_text()
+    part = script[script.index("# The settings go in a .env.tmp") : script.index("# The same padlock")]
+    folder = tmp_path / "bin"
+    folder.mkdir()
+    (folder / "docker").write_text(RESTORE_DOCKER)
+    (folder / "docker").chmod(0o755)
+    key = tmp_path / "cybreath-backup-key.txt"
+    key.write_text("AGE-SECRET-KEY-1ABC\n")
+    start = (
+        f'set -euo pipefail; . deploy/lib.sh; data="{tmp_path / "data"}"; backups="{tmp_path / "backups"}"; '
+        f'key="{key}"; archive=cybreath-2026-12-28-030012.tar.age; restoring=1; listen=127.0.0.1; '
+        'cancelled="Installation cancelled: nothing was changed."\n'
+    )
+    return subprocess.run(
+        ["bash", "-c", start + part + "fi\n"],  # the part ends inside the if of the restore
+        input="".join(line + "\n" for line in answers),  # no answer: the window closed
+        capture_output=True,
+        text=True,
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "CYBREATH_UI": "text",
+            "CYBREATH_ENV": str(tmp_path / ".env"),
+            "HOME": str(tmp_path),
+            "PATH": f"{folder}:{os.environ['PATH']}",
+            "PROBLEM": problem,
+        },
+    )
+
+
+def nothing_left(tmp_path):
+    return not (tmp_path / "data").exists() and not (tmp_path / ".env.tmp").exists()
+
+
+def test_a_restore_cancelled_at_the_key_leaves_nothing(tmp_path):
+    run = restore_until_the_padlock(tmp_path, "This key does not open these backups (no identity matched).")
+
+    assert run.returncode == 1
+    assert "This key does not open these backups" in run.stdout and "nothing was changed" in run.stderr
+    assert nothing_left(tmp_path)
+
+
+def test_a_damaged_backup_stops_with_its_message(tmp_path):
+    run = restore_until_the_padlock(tmp_path, "This backup is damaged: it has no backup.json or no database.")
+
+    assert run.returncode == 1
+    assert "This backup is damaged" in run.stderr and "earlier day" in run.stderr
+    assert "the key of the backups" not in run.stderr  # no key opens it: never asked
+    assert nothing_left(tmp_path)
+
+
+def test_a_restore_cancelled_at_its_summary_leaves_nothing(tmp_path):
+    run = restore_until_the_padlock(tmp_path, "", "2")  # the key opens it; Cancel at "Restore this backup?"
+
+    assert run.returncode == 1 and "2 studies, 3 recordings." in run.stdout
+    assert nothing_left(tmp_path)
+
+
+# ---------------------------------------------------------------------------------------------------------------
 # What the terminal shows while CyBreath installs and starts: its own lines ("Starting CyBreath..."), never the emoji
 # of mkcert or the icons of the progress of Docker (Riccardo, 2026-12-29). A failure still shows everything.
 

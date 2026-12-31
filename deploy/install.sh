@@ -146,6 +146,11 @@ compose build
 # Only this user opens the data folder: it will hold the recordings of patients.
 data_made=""
 [ -e "$data" ] || data_made=1
+# A restore that stops before the database: nothing of this installation stays, the next try starts clean.
+undo() {
+    if [ -n "$data_made" ]; then rm -rf "$data"; else rm -f "$data/files/.cybreath"; fi
+    rm -f "$ENV_FILE" "${errors:-}"
+}
 (umask 077 && mkdir -p "$data/files" "$data/postgres" "$data/certs" "$data/ca")
 touch "$data/files/.cybreath"
 
@@ -159,18 +164,26 @@ if [ -n "$restoring" ]; then
     until summary="$(restore_command --entrypoint python app manage.py restore "$archive" \
         --key /restore/key.txt --summary 2>"$errors")"; do
         problem="$(sed -n '/^CommandError: /,$p' "$errors" | sed 's/^CommandError: //')"
-        [ -n "$problem" ] || { cat "$errors" >&2 && fail "The backup could not be read: the messages are above."; }
+        [ -n "$problem" ] || { cat "$errors" >&2 && undo && fail "The backup could not be read: the messages are above."; }
+        case "$problem" in
+            "This key does not open"*) ;;  # another key may: ask for it
+            *)
+                undo  # a damaged backup: no key opens it
+                fail "$problem
+
+Nothing was changed. To restore an earlier day: open CyBreath again, choose Restore from backups, then Choose an earlier day."
+                ;;
+        esac
         say "$problem"
         key="$(choose_path existing "CyBreath - the key of the backups (cybreath-backup-key.txt)" "$key")" ||
-            fail "$cancelled"
+            { undo && fail "$cancelled"; }
     done
     if ! ask "Restore this backup?
 
 $summary
 
 It becomes the database and the recordings of this installation." "Restore" "Cancel"; then
-        [ -z "$data_made" ] || rm -rf "$data"
-        rm -f "$ENV_FILE" "$errors"
+        undo
         fail "$cancelled"
     fi
     # The same padlock as the backups: the new ones go on in the same folder, opened by the same key.
