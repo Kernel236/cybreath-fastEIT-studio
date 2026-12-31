@@ -6,6 +6,7 @@
 !docker/
 !manage.py
 !pyproject.toml
+!requirements.lock
 # Never, even inside the folders allowed:
 **/__pycache__
 **/*.pyc

@@ -246,3 +246,11 @@ test("no key of the page while typing, nor the arrows on a tab", () => {
   assert.equal(key("s", { ctrlKey: true, typing: true }), null);
   assert.equal(key("ArrowLeft", { onTab: true }), null); // the arrows go to the next tab
 });
+
+test("Delete removes a segment only with the tab Segments open", () => {
+  const key = (k, more) => shortcut({ key: k, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...more });
+  assert.equal(key("Backspace", { segmentsOpen: false }), null); // the tab Information: the segment is not in sight
+  assert.equal(key("Delete", { segmentsOpen: false }), null);
+  assert.deepEqual(key("Delete", { segmentsOpen: true }), { action: "delete" });
+  assert.deepEqual(key("s", { ctrlKey: true, segmentsOpen: false }), { action: "save" }); // saving still works
+});

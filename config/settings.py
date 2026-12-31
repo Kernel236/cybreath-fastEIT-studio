@@ -208,6 +208,10 @@ BACKUP_RECIPIENT = os.environ.get("CYBREATH_BACKUP_RECIPIENT", "")
 LOGIN_URL = "login"  # where a visitor who is not logged in is sent
 LOGIN_REDIRECT_URL = "cybreath:home"  # where you land after the login
 LOGOUT_REDIRECT_URL = "cybreath:landing"  # where you land after the logout
+# A login lasts 12 hours without using the app (Django's default: two weeks): each table opened saves the session, so
+# the 12 hours start again; a computer of the ward left on does not stay logged in.
+# https://docs.djangoproject.com/en/6.1/ref/settings/#session-cookie-age
+SESSION_COOKIE_AGE = 12 * 60 * 60
 
 
 # Email

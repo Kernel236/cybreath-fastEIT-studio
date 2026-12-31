@@ -111,6 +111,8 @@ choose_path() {
     case "$answer" in
         "~") answer="$HOME" ;;
         "~/"*) answer="$HOME/${answer#"~/"}" ;;
+        /*) ;;
+        ?*) answer="$PWD/$answer" ;;  # typed in the terminal from here: the .env needs the whole path
     esac
     [ "$answer" = / ] || answer="${answer%/}"
     [ -n "$answer" ] && printf '%s\n' "$answer"
@@ -232,11 +234,12 @@ EOF
 
 # --- The .env ----------------------------------------------------------------------------------------------------
 
-# The value of a setting, without the quotes around it.
+# The value of a setting, without the quotes around it (single, as env_set writes them, or double, by hand).
 env_get() {
     local value=""
     [ -f "$ENV_FILE" ] && value="$(sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1)"
     case "$value" in \'*\') value="${value#\'}" && value="${value%\'}" ;; esac
+    case "$value" in \"*\") value="${value#\"}" && value="${value%\"}" ;; esac
     printf '%s' "$value"
 }
 
@@ -255,6 +258,23 @@ env_set() {
         ' "$ENV_FILE" >"$ENV_FILE.new"
     )
     mv "$ENV_FILE.new" "$ENV_FILE"
+}
+
+# --- The disks ---------------------------------------------------------------------------------------------------
+
+# The disk of a path (its file system, as df names it), or of its nearest folder that exists.
+disk_of() {
+    local path="$1"
+    while [ ! -e "$path" ]; do path="$(dirname "$path")"; done
+    df -P "$path" 2>/dev/null | awk 'NR == 2 { print $1 }'
+}
+
+# True when two paths are on the same disk.
+same_disk() {
+    local first second
+    first="$(disk_of "$1")"
+    second="$(disk_of "$2")"
+    [ -n "$first" ] && [ "$first" = "$second" ]
 }
 
 # --- Docker ------------------------------------------------------------------------------------------------------

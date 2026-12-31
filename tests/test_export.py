@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from cybreath import processing
 from cybreath.export import check_selection, combined_tables, export_tables, readme_text, zip_bytes, zip_name
-from cybreath.models import Analysis, Patient, Recording, Segment, Study
+from cybreath.models import Analysis, Patient, Recording, ResultTable, Segment, Study
 
 pytestmark = pytest.mark.django_db
 
@@ -247,3 +247,42 @@ def test_the_zip_has_the_tables_and_the_readme():
         assert archive.namelist() == ["recordings.csv", "breaths.csv", "README.txt"]
         assert archive.read("recordings.csv").decode() == "a,b\n1,2\n"
         assert archive.read("README.txt").decode() == "Read me"
+
+
+def test_an_old_formula_blocks_the_export(member, study, make_recording):
+    # The export writes the tables Process saved: their keys are checked, not the information of today (a code
+    # changed in the admin does not send the recording back to Process). Written before the rule of the forms.
+    recording = analysed(make_recording, member, study, "P01", "supine", phases=("trial",))
+    ResultTable.objects.create(
+        analysis=recording.analysis,
+        phase="trial",
+        name="recordings",
+        content="patient_id,label,phase\n@P01,=1+1,+trial\n",
+    )
+
+    problems = [message for message, _ in check_selection([recording]).problems]
+
+    assert problems == [
+        'P01_supine.bin: the patient code "@P01" cannot start with = + - or @: a spreadsheet would read it as a '
+        "formula. Change it, then Process and approve the recording again.",
+        'P01_supine.bin: the label "=1+1" cannot start with = + - or @: a spreadsheet would read it as a formula. '
+        "Change it, then Process and approve the recording again.",
+        'P01_supine.bin: the phase "+trial" cannot start with = + - or @: a spreadsheet would read it as a formula. '
+        "Change it, then Process and approve the recording again.",
+    ]
+
+
+def test_a_semicolon_in_a_saved_key_blocks_the_export(member, study, make_recording):
+    # Excel in Italian opens a CSV splitting the cells at ";": "a;=1+1" would become a cell "=1+1".
+    recording = analysed(make_recording, member, study, "P01", "supine")
+    ResultTable.objects.create(
+        analysis=recording.analysis,
+        phase="trial",
+        name="recordings",
+        content="patient_id,label,phase\nP01,a;=1+1,trial\n",
+    )
+
+    assert [message for message, _ in check_selection([recording]).problems] == [
+        'P01_supine.bin: the label "a;=1+1" cannot contain ; or a tab or a new line: a spreadsheet could split the '
+        "cell there. Change it, then Process and approve the recording again."
+    ]

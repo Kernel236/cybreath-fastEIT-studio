@@ -172,6 +172,35 @@ def test_results_of_old_segments_are_not_kept(processable, monkeypatch):
     assert not Analysis.objects.filter(recording=recording).exists()
 
 
+def test_a_run_whose_claim_was_taken_again_analyses_nothing(processable, monkeypatch):
+    # The recording waited in the queue, was taken for dead and claimed again: the old work must not cost minutes.
+    import cybreath.processing as processing
+
+    recording = processable()
+    first = Recording.claim_for_processing(recording.pk)
+    Recording.objects.filter(pk=recording.pk).update(processing_started_at=timezone.now())  # claimed again
+
+    analysed = []
+    monkeypatch.setattr(processing, "process_recording", lambda *args, **kwargs: analysed.append(args))
+    run(recording.pk, first)
+
+    recording.refresh_from_db()
+    assert analysed == []  # run returned before fastEIT
+    assert recording.status == Recording.Status.PROCESSING and recording.process_error == ""
+
+
+def test_a_work_found_again_after_the_worker_was_off_is_analysed(processable):
+    # Stop and open again in the middle of a queue: the work waiting in it, claimed long ago, is still its own.
+    recording = processable()
+    long_ago = timezone.now() - Recording.STALE_AFTER - timezone.timedelta(minutes=10)
+    Recording.objects.filter(pk=recording.pk).update(status=Recording.Status.PROCESSING, processing_started_at=long_ago)
+
+    run(recording.pk, long_ago)
+
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW and Analysis.objects.filter(recording=recording).exists()
+
+
 def test_names_never_collide_even_with_a_typed_name(user, make_recording):
     recording = make_recording(user)
     Segment.objects.create(recording=recording, category="phase", label="tidal", start=10, end=20)

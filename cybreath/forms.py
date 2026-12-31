@@ -8,7 +8,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .first_run import code_matches
-from .models import Patient, Recording, Segment, Study
+from .models import Patient, Recording, Segment, Study, not_a_formula
 
 # The files fastEIT can open: Dräger .bin (and .eit, kept but not analysable), Timpel .csv, .txt and .asc.
 EIT_EXTENSIONS = {".bin", ".eit", ".csv", ".txt", ".asc"}
@@ -54,6 +54,7 @@ class RecordingForm(forms.ModelForm):
     new_patient = forms.CharField(
         max_length=50,
         required=False,
+        validators=[not_a_formula],
         label="Or a new patient code",
         help_text="Pseudonymised, e.g. P01. It is added to the study of the recording.",
     )
@@ -129,8 +130,8 @@ class RowInfoForm(forms.Form):
     a code is added to the study of the recording, a recording without study has no patient, and a change of what
     fastEIT uses sends a processed recording back to "To process"."""
 
-    patient = forms.CharField(max_length=50, required=False)  # the code; empty: no patient
-    label = forms.CharField(max_length=100, required=False)
+    patient = forms.CharField(max_length=50, required=False, validators=[not_a_formula])  # the code; empty: none
+    label = forms.CharField(max_length=100, required=False, validators=[not_a_formula])
 
     def __init__(self, *args, recording, **kwargs):
         super().__init__(*args, **kwargs)

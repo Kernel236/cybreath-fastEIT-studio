@@ -17,6 +17,9 @@ clinical decision.
 - Only through HTTPS; with *only this computer*, nobody from the network at all.
 - Every page needs a login, except the landing page and the login itself. Each person sees only the recordings of
   their studies (see [Accounts and studies](accounts.md)).
+- A login lasts 12 hours without using the app.
+- Five login attempts a minute from one address, a few more at once: guessing a password becomes slow. Over the
+  limit the page says *Too many attempts: wait a minute, then try again.*
 - The files of the recordings are never served to the browser: only the pages of the app read them, after checking who
   is asking.
 - The page that creates the first administrator needs a code shown only on the computer of the installation, and
@@ -35,6 +38,24 @@ fingerprint of the padlock, never the padlock itself: whoever finds the disk can
 A risk accepted: someone who knows the padlock (it is in the `.env` of the computer, which holds the data anyway) and
 can write on the disk of the backups could prepare a false backup; a restore runs it in the database of a new
 installation. Keep the disk of the backups as you keep the computer.
+
+## The security check of version 1.0.0
+
+Before version 1.0.0 (December 2026), CyBreath had a first security check, made with the help of AI models (Claude,
+by Anthropic), along the OWASP Top 10:2025:
+
+- **a review of the source code**: who can reach each page and each recording, the states of a recording and its
+  approval, the export, the installer, the backups and the restore;
+- **a test from the network** against an installation in a virtual machine, with synthetic data only: the access
+  between studies, HTTPS, the login, damaged or hostile files, the export.
+
+The access between studies, HTTPS, the states of Process and Approve, and the handling of the files held up. The
+check found 7 important problems, all fixed before the release: among them, a text that a spreadsheet would read as a
+formula in the exported tables, no limit to the login attempts, and a version of Django with known vulnerabilities.
+Of the small problems, 15 were fixed; a few remain open (for example, no Content Security Policy yet), and none of
+them lets a person reach data they should not see. Not checked: the logs and the alerts, and heavy load.
+
+This is not an independent security audit, and the app is not certified or compliant with any standard.
 
 ## What is not in the repository
 

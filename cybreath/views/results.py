@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
-from ..export import export_tables
+from ..export import CHANGE_IT, export_tables, unsafe_keys
 from ..fasteit_bridge import (
     FASTEIT_DOCS,
 )
@@ -68,7 +68,10 @@ def approve_recording(request, pk):
     """Approve, on the Results page: a form, then back to the page with a message (Post / Redirect / Get). Any member.
     Only a recording "To review" is approved (Recording.approve)."""
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
-    seen = parse_datetime(request.POST.get("processed_at", ""))  # the ticket: the analysis the page showed
+    try:
+        seen = parse_datetime(request.POST.get("processed_at", ""))  # the ticket: the analysis the page showed
+    except ValueError:  # well written but impossible (30 February): no analysis has it
+        seen = None
     problem = recording.approval_problem()
     if problem:
         messages.error(request, f"Not approved: {problem[0].lower()}{problem[1:]}")
@@ -98,6 +101,11 @@ def results_download(request, pk):
     approved or not (the README says so). Nothing to download before Process, or if fastEIT analysed no phase."""
     recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
     analysis = get_object_or_404(Analysis, recording=recording)
+    unsafe = unsafe_keys(analysis)  # the same check as the export of the table
+    if unsafe:
+        what, value, problem = unsafe[0]
+        messages.error(request, f'Not downloaded: the {what} "{value}" {problem}. {CHANGE_IT}')
+        return redirect("cybreath:results", pk=recording.pk)
     tables = export_tables(analysis)
     if not tables:
         raise Http404("fastEIT analysed no phase of this recording.")

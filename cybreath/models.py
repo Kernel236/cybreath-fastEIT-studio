@@ -11,6 +11,29 @@ from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
+# An analysis without approval: who, when, and the version of fastEIT it was given on (Analysis.update(**NO_APPROVAL)).
+NO_APPROVAL = {"approved_by": None, "approved_at": None, "approved_version": ""}
+
+
+def unsafe_cell(value):
+    """What is wrong with a text as a cell of the exported CSV (a patient code, a label, the name of a phase), or "".
+
+    A spreadsheet (Excel, LibreOffice) reads a cell that starts with = + - or @ as a formula, and could compute it, or
+    open a link, when the file is opened; and Excel in some languages (Italian) splits the cells of a CSV at ";", so a
+    text with one could start a new cell that is a formula.
+    """
+    if value.startswith(("=", "+", "-", "@")):
+        return "cannot start with = + - or @: a spreadsheet would read it as a formula"
+    if any(character in value for character in ";\t\r\n"):
+        return "cannot contain ; or a tab or a new line: a spreadsheet could split the cell there"
+    return ""
+
+
+def not_a_formula(value):
+    """The validator of those texts, in the forms and the admin: never a formula in a cell of the export."""
+    if problem := unsafe_cell(value):
+        raise ValidationError(f"It {problem}.")
+
 
 def recording_path(recording, filename):
     """Where an uploaded file is saved, inside MEDIA_ROOT: a generated name, so no patient name reaches the disk."""
@@ -74,7 +97,7 @@ class Patient(models.Model):
 
     # PROTECT: a study with patients cannot be deleted by mistake.
     study = models.ForeignKey(Study, on_delete=models.PROTECT, related_name="patients")
-    code = models.CharField(max_length=50)
+    code = models.CharField(max_length=50, validators=[not_a_formula])
 
     class Meta:
         ordering = ["code"]
@@ -144,7 +167,7 @@ class Recording(models.Model):
     # Information typed by the user, all optional (fastEIT RecordingContext and the heart rate).
     # Nothing is deduced from the file name, which can be wrong. Tidal or PEEP trial is the label of each phase.
     patient = models.ForeignKey(Patient, on_delete=models.PROTECT, null=True, blank=True, related_name="recordings")
-    label = models.CharField(max_length=100, blank=True)  # e.g. "T0"
+    label = models.CharField(max_length=100, blank=True, validators=[not_a_formula])  # e.g. "T0"
     position = models.CharField(max_length=100, blank=True)
     interface = models.CharField(max_length=100, blank=True)
     tidal_volume_ml = models.FloatField(null=True, blank=True)  # asked only if the file has no tidal volume
@@ -154,9 +177,13 @@ class Recording(models.Model):
     # State. The method of fastEIT is the same for every recording: no settings of its own (decision of 2026-11-07).
     status = models.CharField(max_length=20, choices=Status, default=Status.TO_SEGMENT)
     processing_started_at = models.DateTimeField(null=True, blank=True)  # while Processing: the time in the bar
+    # The worker began the work (processing.run); False: claimed, it waits in the queue. Only the worker writes True:
+    # a click on Process is never a sign that the worker is alive.
+    processing_begun = models.BooleanField(default=False)
     process_error = models.TextField(blank=True)  # why the last Process failed, shown on the page
 
-    # A work Processing for longer than this is taken for dead (the worker was off, or stopped): it can start again.
+    # A work begun this long ago and not ended is taken for dead (it hung, or the worker died on it); a work waiting
+    # in the queue, only after this long without a sign of the worker (worker_seen_since). Then it can start again.
     STALE_AFTER = timedelta(minutes=30)
 
     objects = RecordingQuerySet.as_manager()
@@ -180,7 +207,7 @@ class Recording(models.Model):
             self.status = Recording.Status.TO_PROCESS
             self.processing_started_at = None
         # An approval goes in any state: a Rerun that failed can leave one on a recording "To process".
-        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     def move_to(self, study):
         """Move the recording to another study (None: the unassigned files) and save it. The patient code follows it:
@@ -199,15 +226,25 @@ class Recording(models.Model):
         caller saves the recording."""
         if self.status == Recording.Status.APPROVED:
             self.status = Recording.Status.TO_REVIEW
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+            Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     def open_for_rerun(self):
         """An approved recording sent to Process again (the ticked recordings of the table): "To review", so that
         Process can take it. Its approval stays on the analysis until the run ends: processing.run keeps it if the
         results are identical, and drops it if not. Withdraw (the Results page) is another thing: it drops it at once.
-        The caller saves the recording."""
-        if self.status == Recording.Status.APPROVED:
+
+        One conditional UPDATE: only if it is still approved in the database (a colleague may have changed its
+        information since this request read it), and only the state: what someone changed meanwhile stays.
+
+        Returns:
+            True if it was opened.
+        """
+        opened = Recording.objects.filter(pk=self.pk, status=Recording.Status.APPROVED).update(
+            status=Recording.Status.TO_REVIEW
+        )
+        if opened:
             self.status = Recording.Status.TO_REVIEW
+        return opened == 1
 
     def approval_problem(self):
         """Why the analysis cannot be approved, or None. Every phase must be analysed by fastEIT: a phase that is not
@@ -215,6 +252,8 @@ class Recording(models.Model):
         analysis = Analysis.objects.filter(recording=self).first()
         if analysis is None:
             return "Process the recording first."
+        if not analysis.review.get("phases"):
+            return "The analysis has no phase: add one on the Segment page and Process again."
         phase = unfinished_phase(analysis.review.get("phases", []))
         if phase is None:
             return None
@@ -255,12 +294,26 @@ class Recording(models.Model):
         return approved
 
     def is_being_processed(self):
-        """Processing and not taken for dead: a run may still be working on it (see STALE_AFTER)."""
+        """Processing and not taken for dead: a run may still be working on it, or it waits in the queue while the
+        worker works on the others (see STALE_AFTER)."""
         started = self.processing_started_at
+        if self.status != Recording.Status.PROCESSING or started is None:
+            return False
+        since = timezone.now() - self.STALE_AFTER
+        if self.processing_begun:
+            return started >= since  # the worker is on it (one at a time): at most STALE_AFTER
+        return started >= since or Recording.worker_seen_since(since)
+
+    @classmethod
+    def worker_seen_since(cls, since):
+        """Whether the worker showed it is alive since then: it began a recording, or saved an analysis (between
+        two recordings of the queue). Never a claim: anyone can press Process. One worker for the whole installation:
+        a long queue is never taken for dead while it moves."""
         return (
-            self.status == Recording.Status.PROCESSING
-            and started is not None
-            and started >= timezone.now() - self.STALE_AFTER
+            cls.objects.filter(
+                status=cls.Status.PROCESSING, processing_begun=True, processing_started_at__gte=since
+            ).exists()
+            or Analysis.objects.filter(processed_at__gte=since).exists()
         )
 
     def segments_changed(self, has_phase):
@@ -272,7 +325,7 @@ class Recording(models.Model):
         self.status = Recording.Status.TO_PROCESS if has_phase else Recording.Status.TO_SEGMENT
         self.process_error = ""
         self.processing_started_at = None
-        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     @classmethod
     def claim_for_processing(cls, pk):
@@ -287,10 +340,14 @@ class Recording(models.Model):
             the recording was not claimed.
         """
         now = timezone.now()
+        since = now - cls.STALE_AFTER
         ready = models.Q(status__in=[cls.Status.TO_PROCESS, cls.Status.TO_REVIEW])
-        stale = models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=now - cls.STALE_AFTER)
+        old = models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=since)
+        stale = old & models.Q(processing_begun=True)  # begun and hung
+        if not cls.worker_seen_since(since):
+            stale = old  # no sign of the worker: the ones waiting in the queue too
         changed = cls.objects.filter(ready | stale, pk=pk).update(
-            status=cls.Status.PROCESSING, processing_started_at=now, process_error=""
+            status=cls.Status.PROCESSING, processing_started_at=now, processing_begun=False, process_error=""
         )
         return now if changed == 1 else None
 
@@ -302,6 +359,17 @@ class Recording(models.Model):
         return Recording.objects.filter(
             pk=self.pk, status=Recording.Status.PROCESSING, processing_started_at=claimed_at
         )
+
+    def begin_processing(self, claimed_at):
+        """The run begins (processing.run, in the worker): the claim was taken when the recording joined the queue,
+        so its time becomes now, the new ticket of the run. Only if the claim is still this run's.
+
+        Returns:
+            The new ticket; None if the claim is no longer this run's (claimed again, or the segments changed).
+        """
+        now = timezone.now()
+        begun = self._own_claim(claimed_at).update(processing_started_at=now, processing_begun=True)
+        return now if begun == 1 else None
 
     def finish_processing(self, claimed_at, approved=False):
         """The work is done: "To review", or "Approved" when the run kept an approval (identical results); only if it
@@ -316,7 +384,7 @@ class Recording(models.Model):
             status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
         )
         if failed == 1:
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+            Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     @property
     def reviewable(self):
@@ -356,7 +424,8 @@ class Segment(models.Model):
     start = models.FloatField()  # seconds from the start of the file
     end = models.FloatField()  # seconds from the start of the file
     label = models.CharField(max_length=50, blank=True)  # for a phase: "tidal" or "peep_trial"
-    phase_name = models.CharField(max_length=50, blank=True)  # for a phase: its name in the export, e.g. "baseline"
+    # For a phase: its name in the export, e.g. "baseline".
+    phase_name = models.CharField(max_length=50, blank=True, validators=[not_a_formula])
     source = models.CharField(max_length=20, default="manual")
     # A PEEP step placed by hand: peep, plateau, driving_pressure, tidal_volume.
     # The peep_trial phase: tidal_volumes, the tidal volume of each step found by fastEIT, in time order.

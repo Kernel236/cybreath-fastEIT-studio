@@ -108,6 +108,24 @@ def test_a_new_patient_code_and_label_from_the_row(client, study, three):
     assert content.lstrip().startswith(f'<tr id="row-{to_review.pk}"') and "P07" in content  # only the new row
 
 
+def test_a_label_or_a_code_cannot_be_a_formula(client, three):
+    # A cell of the exported CSV that starts with = + - or @ is a formula for a spreadsheet (Excel, LibreOffice).
+    to_review = three[1]
+
+    for values in ({"patient": "P01", "label": "=1+1"}, {"patient": "+39", "label": "supine"}):
+        content = client.post(row_url(to_review, "info"), values, **HTMX).content.decode()
+        assert "It cannot start with = + - or @: a spreadsheet would read it as a formula." in content
+    to_review.refresh_from_db()
+    assert (to_review.patient, to_review.label) == (None, "park bench")  # nothing changed
+
+    content = client.post(row_url(to_review, "info"), {"patient": "P01", "label": "a;=1+1"}, **HTMX).content.decode()
+    assert "It cannot contain ; or a tab or a new line: a spreadsheet could split the cell there." in content
+
+    client.post(row_url(to_review, "info"), {"patient": "P-01", "label": "PEEP 5"}, **HTMX)  # inside: fine
+    to_review.refresh_from_db()
+    assert (to_review.patient.code, to_review.label) == ("P-01", "PEEP 5")
+
+
 def test_the_same_values_change_nothing(client, three):
     approved = three[0]
 
@@ -378,10 +396,17 @@ def test_a_table_waiting_for_nothing_does_not_poll(client, member, study, make_r
     assert POLL not in client.get(f"/studies/{study.pk}/").content.decode()
 
 
-def test_the_tick_of_a_row_survives_its_redraw(client, member, study, make_recording):
-    recording = make_recording(member, study, file="recordings/a.bin")
+def test_the_table_never_redraws_while_a_row_is_ticked(client, member, study, make_recording):
+    # A redraw would bring back the first study in Move to (and empty the box "select all"): the table waits, as it
+    # waits while a small form is open.
+    from django.utils import timezone
 
-    assert f'id="pick-{recording.pk}" hx-preserve' in row_of(client, recording)
+    make_recording(member, study, file="recordings/a.bin", status="processing", processing_started_at=timezone.now())
+
+    content = client.get(f"/studies/{study.pk}/").content.decode()
+
+    waits = "[!document.querySelector('#recordings .editing, #recordings input[name=recording]:checked')]"
+    assert f'hx-trigger="every 5s {waits}"' in content
 
 
 def test_htmx_after_the_session_expired_reloads_the_whole_page(client, member, study, make_recording):

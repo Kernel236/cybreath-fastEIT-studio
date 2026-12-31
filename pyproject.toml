@@ -9,7 +9,7 @@ readme = "README.md"
 # Django 6.1 supports Python 3.12 to 3.14, fastEIT 1.0 supports 3.10 to 3.14; the venv uses 3.12.
 requires-python = ">=3.12"
 dependencies = [
-    "django>=6.1,<6.2",
+    "django>=6.1.4,<6.2",  # 6.1.4: the fixes of security found by pip-audit (2026-12-30)
     # fastEIT, pinned: on PyPI its package is fasteit-lib (the name fasteit was refused), its module is still
     # `import fasteit`.
     "fasteit-lib==1.0.0",

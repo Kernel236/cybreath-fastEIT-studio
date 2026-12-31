@@ -22,7 +22,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from django.utils.text import get_valid_filename
 
 from .fasteit_bridge import FASTEIT_DOI, combine_csv, docs_url
-from .models import Recording
+from .models import Recording, unsafe_cell
 from .review import READINGS
 
 EXPORTED = ["recordings", "breaths", "steps"]
@@ -72,6 +72,27 @@ def _used_breaths(text):
     return out.getvalue()
 
 
+# The keys of the rows, as the tables name them and as the pages do.
+# The tables checked are those Process saved: a key changed counts once the recording is processed and approved
+# again.
+CHANGE_IT = "Change it, then Process and approve the recording again."
+KEY_COLUMNS = {"patient_id": "patient code", "label": "label", "phase": "phase"}
+
+
+def unsafe_keys(analysis):
+    """The keys of the tables Process saved that a spreadsheet would read as a formula, or split (models.unsafe_cell):
+    [(what, value, problem)], each once. The tables as saved, not the information of today: they are what the export
+    writes. Written before the rule of the forms (not_a_formula), or by an older version."""
+    found = []
+    for table in analysis.tables.filter(name="recordings"):
+        for row in csv.DictReader(io.StringIO(table.content)):
+            for column, what in KEY_COLUMNS.items():
+                value = row.get(column) or ""
+                if (problem := unsafe_cell(value)) and (what, value, problem) not in found:
+                    found.append((what, value, problem))
+    return found
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # The export of several recordings (lesson 11): checked first, then one zip with a README.
 
@@ -109,6 +130,8 @@ def check_selection(recordings):
     same_keys = {}  # (patient, label, the recordings) -> the phases they share
     by_key = {}
     for recording in included:
+        for what, value, problem in unsafe_keys(recording.analysis):
+            problems.append((f'{recording.filename}: the {what} "{value}" {problem}. {CHANGE_IT}', [recording]))
         if recording.patient is None:
             problems.append((f"{recording.filename}: no patient. {KEYS}", [recording]))
         elif not recording.label:

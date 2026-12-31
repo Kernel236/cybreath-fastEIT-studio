@@ -11,6 +11,10 @@ on:
   pull_request:
     branches: ["main", "dev"]
 
+# The jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   pytest:
     name: pytest (Python ${{ matrix.python-version }}, ${{ matrix.database }})
@@ -39,18 +43,21 @@ jobs:
           --health-cmd "pg_isready -U cybreath" --health-interval 5s --health-timeout 5s --health-retries 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
         with:
           enable-cache: true
-          cache-dependency-glob: "pyproject.toml"
+          cache-dependency-glob: |
+            requirements.lock
+            pyproject.toml
 
-      - name: Install the dependencies (fastEIT at its fixed tag), the tools and the documentation
+      - name: Install the libraries of the lock (as an installation), then the tools and the documentation
         run: |
           uv venv --python ${{ matrix.python-version }}
-          uv pip install --python .venv/bin/python -r pyproject.toml --group dev --group docs
+          uv pip install --python .venv/bin/python --require-hashes -r requirements.lock
+          uv pip install --python .venv/bin/python --group dev --group docs
 
       - name: Run the tests on SQLite
         if: matrix.database == 'sqlite'
@@ -69,10 +76,10 @@ jobs:
     name: node --test (the rules of the pages)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
 
       - name: Set up Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020  # v4.4.0
         with:
           node-version: "22"
 

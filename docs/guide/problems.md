@@ -19,8 +19,8 @@ Another CyBreath is running: stop it first. One runs at a time on a computer.
 Its disk is not connected. CyBreath starts without backups: connect the disk, then open CyBreath again.
 
 **A recording stays "Processing".**
-The worker analyses one recording at a time: the others wait. If one stays *Processing* for more than half an hour, it
-can be processed again; if none moves, stop CyBreath and open it again.
+The worker analyses one recording at a time: the others wait, however long the queue. If nothing moves for half an
+hour, they can be processed again; if still none moves, stop CyBreath and open it again.
 
 **A colleague cannot open the address.**
 CyBreath must be open to the network (*Also other computers*, see [The installation](../admin/installation.md)), and

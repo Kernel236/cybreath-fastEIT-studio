@@ -71,6 +71,8 @@ Choose their folder, or the disk that holds it." "Choose the folder" "Cancel" ||
             problem="There are no backups of CyBreath here."
         elif [ -z "$days" ]; then
             problem="This folder of backups has no backup of the database yet."
+        elif [[ "$backups" == *"'"* ]]; then
+            problem="CyBreath cannot use a folder with a quote (') in its path: rename the disk or the folder, or copy the backups to another place."
         else
             break
         fi
@@ -78,7 +80,9 @@ Choose their folder, or the disk that holds it." "Choose the folder" "Cancel" ||
     done
 
     day="$(printf '%s\n' "$days" | head -n 1)"
-    if ! ask "Restore the last backup, made on $day?" "Restore it" "Choose an earlier day"; then
+    if ! ask "Restore the last backup, made on $day?
+
+From: $backups" "Restore it" "Choose an earlier day"; then
         old_ifs="$IFS"
         IFS='
 '
@@ -119,7 +123,15 @@ To bring their data here instead, cancel, then install again and choose Restore 
             problem="There is already a folder \"CyBreath backups\" here, with files in it. Choose another place."
         fi
         [ -d "$chosen" ] && [ -w "$chosen" ] || problem="CyBreath cannot write in $chosen. Choose another place."
-        [ -n "$problem" ] || break
+        [[ "$backups" != *"'"* ]] ||
+            problem="CyBreath cannot use a place with a quote (') in its path: rename the disk or the folder, or choose another place."
+        if [ -z "$problem" ]; then
+            # The window opens on the home folder: OK there puts the backups on the disk of the data.
+            same_disk "$chosen" "$data" || break
+            ask "These backups would be on the same disk as the data of CyBreath: they help after a mistake, not when the disk breaks. Another disk is safer, for example an external one." \
+                "Keep this place" "Choose another place" && break
+            continue
+        fi
         say "$problem"
     done
     key="$HOME/cybreath-backup-key.txt"  # on this computer, never on the disk of the backups
@@ -146,6 +158,11 @@ compose build
 # Only this user opens the data folder: it will hold the recordings of patients.
 data_made=""
 [ -e "$data" ] || data_made=1
+# A restore that stops before the database: nothing of this installation stays, the next try starts clean.
+undo() {
+    if [ -n "$data_made" ]; then rm -rf "$data"; else rm -f "$data/files/.cybreath"; fi
+    rm -f "$ENV_FILE" "${errors:-}"
+}
 (umask 077 && mkdir -p "$data/files" "$data/postgres" "$data/certs" "$data/ca")
 touch "$data/files/.cybreath"
 
@@ -159,18 +176,26 @@ if [ -n "$restoring" ]; then
     until summary="$(restore_command --entrypoint python app manage.py restore "$archive" \
         --key /restore/key.txt --summary 2>"$errors")"; do
         problem="$(sed -n '/^CommandError: /,$p' "$errors" | sed 's/^CommandError: //')"
-        [ -n "$problem" ] || { cat "$errors" >&2 && fail "The backup could not be read: the messages are above."; }
+        [ -n "$problem" ] || { cat "$errors" >&2 && undo && fail "The backup could not be read: the messages are above."; }
+        case "$problem" in
+            "This key does not open"*) ;;  # another key may: ask for it
+            *)
+                undo  # a damaged backup: no key opens it
+                fail "$problem
+
+Nothing was changed. To restore an earlier day: open CyBreath again, choose Restore from backups, then Choose an earlier day."
+                ;;
+        esac
         say "$problem"
         key="$(choose_path existing "CyBreath - the key of the backups (cybreath-backup-key.txt)" "$key")" ||
-            fail "$cancelled"
+            { undo && fail "$cancelled"; }
     done
     if ! ask "Restore this backup?
 
 $summary
 
 It becomes the database and the recordings of this installation." "Restore" "Cancel"; then
-        [ -z "$data_made" ] || rm -rf "$data"
-        rm -f "$ENV_FILE" "$errors"
+        undo
         fail "$cancelled"
     fi
     # The same padlock as the backups: the new ones go on in the same folder, opened by the same key.

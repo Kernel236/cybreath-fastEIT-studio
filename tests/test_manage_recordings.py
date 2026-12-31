@@ -52,6 +52,15 @@ def test_a_member_renames_a_recording_and_types_its_label(client, member, study,
     assert (recording.filename, recording.label) == ("anonymous_01.bin", "T0")
 
 
+def test_a_new_patient_cannot_be_a_formula(client, member, study, make_recording):
+    recording = make_recording(member, study=study)
+
+    response = client.post(f"/recordings/{recording.pk}/", form_data(recording, new_patient="@x"))
+
+    assert "It cannot start with = + - or @: a spreadsheet would read it as a formula." in response.content.decode()
+    assert not Patient.objects.filter(code="@x").exists()
+
+
 def test_an_unassigned_file_goes_to_a_study_with_a_new_patient(client, member, study, make_recording):
     recording = make_recording(member)  # unassigned
 

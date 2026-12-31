@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = {
     "CYBREATH_DEBUG": "0",
@@ -91,3 +93,24 @@ def test_any_sign_of_a_deploy_turns_debug_off_without_its_variable():
         assert result.returncode != 0 and "CYBREATH_SECRET_KEY is missing" in result.stderr, sign
     without_debug = {k: v for k, v in DEPLOY.items() if k != "CYBREATH_DEBUG"}
     assert settings_with(without_debug)["DEBUG"] is False
+
+
+def test_a_login_lasts_12_hours():
+    # A computer of the ward left on does not stay logged in for two weeks (Django's default).
+    from django.conf import settings
+
+    assert settings.SESSION_COOKIE_AGE == 12 * 60 * 60
+
+
+@pytest.mark.django_db
+def test_opening_a_recording_renews_the_login(client, member, study, file_recording):
+    # The 12 hours run from the last page opened: work on Segment, Review and Results without opening the table again
+    # does not end in a Save refused.
+    from django.urls import reverse
+
+    recording = file_recording(member, study)
+
+    response = client.get(reverse("cybreath:segment", args=[recording.pk]))
+
+    assert response.status_code == 200
+    assert int(response.cookies["sessionid"]["max-age"]) == 12 * 60 * 60

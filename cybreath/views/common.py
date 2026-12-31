@@ -127,6 +127,8 @@ def page_context(request, recording, page):
     """What the pages Segment, Review the breaths and Results share: the header of the recording and the data of the
     timeline and of the Process bar (page_data, written by json_script: safe whatever the names typed by the users)."""
     minutes, seconds = divmod(round(recording.duration), 60)
+    # Each page of a recording renews the login (SESSION_COOKIE_AGE), as the table does: 12 hours from the last one.
+    request.session.modified = True
     return {
         "recording": recording,
         "signal_marks": signal_marks(recording.signals),

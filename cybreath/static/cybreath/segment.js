@@ -336,7 +336,8 @@ document.addEventListener("keydown", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   const typing = Boolean(target?.closest("input, select, textarea, [contenteditable]"));
   const onTab = Boolean(target?.closest('[role="tab"]'));
-  const key = shortcut({ ...pick(event), typing, onTab });
+  const segmentsOpen = !$("segments-tab").hidden;
+  const key = shortcut({ ...pick(event), typing, onTab, segmentsOpen });
   if (!key) return;
   if (key.action === "save") {
     event.preventDefault(); // never the "save the page" of the browser
