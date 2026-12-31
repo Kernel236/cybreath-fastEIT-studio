@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = {
     "CYBREATH_DEBUG": "0",
@@ -98,3 +100,17 @@ def test_a_login_lasts_12_hours():
     from django.conf import settings
 
     assert settings.SESSION_COOKIE_AGE == 12 * 60 * 60
+
+
+@pytest.mark.django_db
+def test_opening_a_recording_renews_the_login(client, member, study, file_recording):
+    # The 12 hours run from the last page opened: work on Segment, Review and Results without opening the table again
+    # does not end in a Save refused.
+    from django.urls import reverse
+
+    recording = file_recording(member, study)
+
+    response = client.get(reverse("cybreath:segment", args=[recording.pk]))
+
+    assert response.status_code == 200
+    assert int(response.cookies["sessionid"]["max-age"]) == 12 * 60 * 60
