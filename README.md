@@ -8,8 +8,8 @@
 | **Python** | ![Python](https://img.shields.io/badge/Python-3.12%20to%203.14-blue) |
 | **Django** | ![Django](https://img.shields.io/badge/Django-6.1-blue) |
 | **fastEIT** | ![fastEIT](https://img.shields.io/badge/fastEIT-1.0.0-blue) |
-| **Docs** | in `docs/`: `.venv/bin/mkdocs serve`, then <http://127.0.0.1:8001/> |
-| **CI** | [![Tests](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/tests.yml/badge.svg)](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/tests.yml) [![Lint](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/lint.yml/badge.svg)](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/lint.yml) |
+| **Docs** | [![Docs](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/docs.yml/badge.svg?branch=main)](https://kernel236.github.io/cybreath-fastEIT-studio/) |
+| **CI** | [![Tests](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/tests.yml) [![Lint](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/lint.yml/badge.svg?branch=main)](https://github.com/Kernel236/cybreath-fastEIT-studio/actions/workflows/lint.yml) |
 
 A web app for the Electrical Impedance Tomography (EIT) recordings of a clinical study: from the files of the device
 to tables ready for statistical analysis. All the analysis is done by the
