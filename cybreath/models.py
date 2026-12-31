@@ -154,10 +154,13 @@ class Recording(models.Model):
     # State. The method of fastEIT is the same for every recording: no settings of its own (decision of 2026-11-07).
     status = models.CharField(max_length=20, choices=Status, default=Status.TO_SEGMENT)
     processing_started_at = models.DateTimeField(null=True, blank=True)  # while Processing: the time in the bar
+    # The worker began the work (processing.run); False: claimed, it waits in the queue. Only the worker writes True:
+    # a click on Process is never a sign that the worker is alive.
+    processing_begun = models.BooleanField(default=False)
     process_error = models.TextField(blank=True)  # why the last Process failed, shown on the page
 
-    # Without a sign of the worker for this long, a work Processing is taken for dead (the worker was off, or
-    # stopped): it can start again. A sign: it began a recording, or saved an analysis (worker_seen_since).
+    # A work begun this long ago and not ended is taken for dead (it hung, or the worker died on it); a work waiting
+    # in the queue, only after this long without a sign of the worker (worker_seen_since). Then it can start again.
     STALE_AFTER = timedelta(minutes=30)
 
     objects = RecordingQuerySet.as_manager()
@@ -262,15 +265,19 @@ class Recording(models.Model):
         if self.status != Recording.Status.PROCESSING or started is None:
             return False
         since = timezone.now() - self.STALE_AFTER
+        if self.processing_begun:
+            return started >= since  # the worker is on it (one at a time): at most STALE_AFTER
         return started >= since or Recording.worker_seen_since(since)
 
     @classmethod
     def worker_seen_since(cls, since):
-        """Whether the worker showed it is alive since then: it began a recording (processing.run takes its ticket
-        when it starts), or saved an analysis (between two recordings of the queue). One worker for the whole
-        installation: a long queue is never taken for dead while it moves."""
+        """Whether the worker showed it is alive since then: it began a recording, or saved an analysis (between
+        two recordings of the queue). Never a claim: anyone can press Process. One worker for the whole installation:
+        a long queue is never taken for dead while it moves."""
         return (
-            cls.objects.filter(status=cls.Status.PROCESSING, processing_started_at__gte=since).exists()
+            cls.objects.filter(
+                status=cls.Status.PROCESSING, processing_begun=True, processing_started_at__gte=since
+            ).exists()
             or Analysis.objects.filter(processed_at__gte=since).exists()
         )
 
@@ -298,13 +305,14 @@ class Recording(models.Model):
             the recording was not claimed.
         """
         now = timezone.now()
+        since = now - cls.STALE_AFTER
         ready = models.Q(status__in=[cls.Status.TO_PROCESS, cls.Status.TO_REVIEW])
-        if cls.worker_seen_since(now - cls.STALE_AFTER):
-            claimable = ready  # the queue moves: a recording Processing waits for its turn
-        else:
-            claimable = ready | models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=now - cls.STALE_AFTER)
-        changed = cls.objects.filter(claimable, pk=pk).update(
-            status=cls.Status.PROCESSING, processing_started_at=now, process_error=""
+        old = models.Q(status=cls.Status.PROCESSING, processing_started_at__lt=since)
+        stale = old & models.Q(processing_begun=True)  # begun and hung
+        if not cls.worker_seen_since(since):
+            stale = old  # no sign of the worker: the ones waiting in the queue too
+        changed = cls.objects.filter(ready | stale, pk=pk).update(
+            status=cls.Status.PROCESSING, processing_started_at=now, processing_begun=False, process_error=""
         )
         return now if changed == 1 else None
 
@@ -325,7 +333,8 @@ class Recording(models.Model):
             The new ticket; None if the claim is no longer this run's (claimed again, or the segments changed).
         """
         now = timezone.now()
-        return now if self._own_claim(claimed_at).update(processing_started_at=now) == 1 else None
+        begun = self._own_claim(claimed_at).update(processing_started_at=now, processing_begun=True)
+        return now if begun == 1 else None
 
     def finish_processing(self, claimed_at, approved=False):
         """The work is done: "To review", or "Approved" when the run kept an approval (identical results); only if it
