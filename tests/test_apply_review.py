@@ -249,3 +249,18 @@ def test_the_review_page_knows_which_exclusions_it_made(client, processed):
     segments = client.get(reverse("cybreath:review", args=[recording.pk])).context["page_data"]["segments"]
 
     assert [s["source"] for s in segments if s["category"] == "exclusion"] == ["review"]
+
+
+def test_rerun_with_the_changes_needs_a_phase(client, processed):
+    # The Review open in one tab, every phase deleted on the Segment page in another: nothing to analyse.
+    recording = processed()
+    recording.segments.filter(category=Segment.Category.PHASE).delete()
+    Recording.objects.filter(pk=recording.pk).update(status=Recording.Status.TO_SEGMENT)
+    exclusion = {"start": 20.0, "end": 20.5, "label": "cough"}
+
+    response = apply(client, recording, exclusions=[exclusion])
+
+    assert response.status_code == 400 and response.json() == {"errors": ["Add a phase and save first."]}
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_SEGMENT
+    assert not recording.segments.filter(label="cough").exists()  # nothing changed

@@ -92,6 +92,8 @@ def apply_review(request, pk):
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
     if recording.status == Recording.Status.APPROVED or recording.is_being_processed():
         return JsonResponse({"errors": ["It is being processed, or approved: nothing changed."]}, status=409)
+    if not recording.segments.filter(category=Segment.Category.PHASE).exists():  # deleted on the Segment page
+        return JsonResponse({"errors": ["Add a phase and save first."]}, status=400)
     try:
         body = json.loads(request.body)
         exclusions, steps = body["exclusions"], body["steps"]

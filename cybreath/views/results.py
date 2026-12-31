@@ -68,7 +68,10 @@ def approve_recording(request, pk):
     """Approve, on the Results page: a form, then back to the page with a message (Post / Redirect / Get). Any member.
     Only a recording "To review" is approved (Recording.approve)."""
     recording = get_object_or_404(analysable_recordings(request.user), pk=pk)
-    seen = parse_datetime(request.POST.get("processed_at", ""))  # the ticket: the analysis the page showed
+    try:
+        seen = parse_datetime(request.POST.get("processed_at", ""))  # the ticket: the analysis the page showed
+    except ValueError:  # well written but impossible (30 February): no analysis has it
+        seen = None
     problem = recording.approval_problem()
     if problem:
         messages.error(request, f"Not approved: {problem[0].lower()}{problem[1:]}")

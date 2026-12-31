@@ -167,6 +167,18 @@ def test_approve_from_a_page_older_than_the_analysis_is_refused(client, processe
     )
 
 
+def test_an_impossible_date_is_not_approved(client, processed):
+    # A form made by hand: a date written well but impossible (30 February) is a refusal, never the page of error.
+    recording = processed()
+
+    response = client.post(url("approve", recording), {"processed_at": "2026-02-30T10:00:00"})
+
+    assert response.status_code == 302 and response.url == url("results", recording)
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+    assert messages_of(response)[-1].startswith("Not approved")
+
+
 def test_a_trial_that_needs_its_steps_cannot_be_approved(client, processed):
     recording = processed(pressure=False)
 

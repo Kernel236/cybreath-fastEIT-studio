@@ -302,7 +302,6 @@ def process_recordings(request):
     for recording in ready:
         if recording.status == Recording.Status.APPROVED:
             recording.open_for_rerun()  # its approval stays if the results are identical (processing.run)
-            recording.save(update_fields=["status"])  # only the state: what someone changed meanwhile stays
         outcomes[queue_work(recording)] += 1
     queued, not_queued = outcomes["queued"], outcomes["busy"] + outcomes["failed"]
     if queued:

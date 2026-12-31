@@ -12,7 +12,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .fasteit_bridge import EXCLUSION_MARGIN, UnreadableFile, process_recording
-from .models import Analysis, Recording, ResultTable, Segment, unfinished_phase
+from .models import NO_APPROVAL, Analysis, Recording, ResultTable, Segment, unfinished_phase
 
 logger = logging.getLogger(__name__)
 
@@ -160,7 +160,7 @@ def kept_approval(recording, result):
                 "approved_at": old.approved_at,
                 "approved_version": old.approved_version or old.fasteit_version,
             }
-    return {"approved_by": None, "approved_at": None, "approved_version": ""}
+    return dict(NO_APPROVAL)
 
 
 def same_results(old, new):

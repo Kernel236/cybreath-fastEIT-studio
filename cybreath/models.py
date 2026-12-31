@@ -11,6 +11,9 @@ from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
+# An analysis without approval: who, when, and the version of fastEIT it was given on (Analysis.update(**NO_APPROVAL)).
+NO_APPROVAL = {"approved_by": None, "approved_at": None, "approved_version": ""}
+
 
 def recording_path(recording, filename):
     """Where an uploaded file is saved, inside MEDIA_ROOT: a generated name, so no patient name reaches the disk."""
@@ -184,7 +187,7 @@ class Recording(models.Model):
             self.status = Recording.Status.TO_PROCESS
             self.processing_started_at = None
         # An approval goes in any state: a Rerun that failed can leave one on a recording "To process".
-        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     def move_to(self, study):
         """Move the recording to another study (None: the unassigned files) and save it. The patient code follows it:
@@ -203,15 +206,25 @@ class Recording(models.Model):
         caller saves the recording."""
         if self.status == Recording.Status.APPROVED:
             self.status = Recording.Status.TO_REVIEW
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+            Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     def open_for_rerun(self):
         """An approved recording sent to Process again (the ticked recordings of the table): "To review", so that
         Process can take it. Its approval stays on the analysis until the run ends: processing.run keeps it if the
         results are identical, and drops it if not. Withdraw (the Results page) is another thing: it drops it at once.
-        The caller saves the recording."""
-        if self.status == Recording.Status.APPROVED:
+
+        One conditional UPDATE: only if it is still approved in the database (a colleague may have changed its
+        information since this request read it), and only the state: what someone changed meanwhile stays.
+
+        Returns:
+            True if it was opened.
+        """
+        opened = Recording.objects.filter(pk=self.pk, status=Recording.Status.APPROVED).update(
+            status=Recording.Status.TO_REVIEW
+        )
+        if opened:
             self.status = Recording.Status.TO_REVIEW
+        return opened == 1
 
     def approval_problem(self):
         """Why the analysis cannot be approved, or None. Every phase must be analysed by fastEIT: a phase that is not
@@ -219,6 +232,8 @@ class Recording(models.Model):
         analysis = Analysis.objects.filter(recording=self).first()
         if analysis is None:
             return "Process the recording first."
+        if not analysis.review.get("phases"):
+            return "The analysis has no phase: add one on the Segment page and Process again."
         phase = unfinished_phase(analysis.review.get("phases", []))
         if phase is None:
             return None
@@ -290,7 +305,7 @@ class Recording(models.Model):
         self.status = Recording.Status.TO_PROCESS if has_phase else Recording.Status.TO_SEGMENT
         self.process_error = ""
         self.processing_started_at = None
-        Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+        Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     @classmethod
     def claim_for_processing(cls, pk):
@@ -349,7 +364,7 @@ class Recording(models.Model):
             status=Recording.Status.TO_PROCESS, processing_started_at=None, process_error=message
         )
         if failed == 1:
-            Analysis.objects.filter(recording=self).update(approved_by=None, approved_at=None)
+            Analysis.objects.filter(recording=self).update(**NO_APPROVAL)
 
     @property
     def reviewable(self):

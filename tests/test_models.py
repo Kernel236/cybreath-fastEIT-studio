@@ -371,7 +371,8 @@ def test_new_information_during_a_run_voids_it(user, make_recording):
 
 def processed_recording(user, make_recording, status=Recording.Status.TO_REVIEW):
     recording = make_recording(user, status=status)
-    Analysis.objects.create(recording=recording, fasteit_version="0.7.0a2", processed_at=timezone.now())
+    done = {"phases": [{"name": "tidal", "type": "tidal", "status": "done"}]}  # fastEIT analysed its phase
+    Analysis.objects.create(recording=recording, fasteit_version="0.7.0a2", processed_at=timezone.now(), review=done)
     return recording
 
 
@@ -444,3 +445,47 @@ def test_a_recording_with_a_phase_not_analysed_is_not_approved(user, make_record
         "Segment page."
     )
     assert recording.approve(user, recording.analysis.processed_at) is False
+
+
+def test_an_analysis_without_phases_cannot_be_approved(user, make_recording):
+    recording = make_recording(user, status=Recording.Status.TO_REVIEW)
+    Analysis.objects.create(
+        recording=recording, fasteit_version="1.0.0", processed_at=timezone.now(), review={"phases": []}
+    )
+
+    assert recording.approval_problem() == "The analysis has no phase: add one on the Segment page and Process again."
+
+
+def test_a_rerun_never_reopens_a_recording_changed_meanwhile(user, make_recording):
+    # Read Approved at the start of the request; a colleague changed its information meanwhile (To process).
+    recording = make_recording(user, status=Recording.Status.APPROVED)
+    Recording.objects.filter(pk=recording.pk).update(status=Recording.Status.TO_PROCESS)
+
+    assert recording.open_for_rerun() is False
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_PROCESS
+
+
+def test_a_rerun_opens_an_approved_recording(user, make_recording):
+    recording = make_recording(user, status=Recording.Status.APPROVED)
+
+    assert recording.open_for_rerun() is True
+    recording.refresh_from_db()
+    assert recording.status == Recording.Status.TO_REVIEW
+
+
+def test_withdrawing_an_approval_clears_its_version(user, make_recording):
+    recording = make_recording(user, status=Recording.Status.APPROVED)
+    Analysis.objects.create(
+        recording=recording,
+        fasteit_version="1.0.0",
+        processed_at=timezone.now(),
+        approved_by=user,
+        approved_at=timezone.now(),
+        approved_version="1.0.0",
+    )
+
+    recording.withdraw_approval()
+
+    analysis = Analysis.objects.get(recording=recording)
+    assert (analysis.approved_by, analysis.approved_at, analysis.approved_version) == (None, None, "")
