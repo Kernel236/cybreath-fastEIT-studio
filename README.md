@@ -76,6 +76,11 @@ CyBreath - fastEIT Studio is designed and maintained by Riccardo Del Signore: wh
 rules, and the review of every change are his. He wrote part of the code; the rest was written with an AI coding
 assistant (Claude, Anthropic, through Claude Code) under his direction.
 
+## Contributing
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). This project follows the
+[Contributor Covenant](CODE_OF_CONDUCT.md) code of conduct.
+
 ## License
 
 Copyright 2026 Riccardo Del Signore. Licensed under the Apache License 2.0 - see [LICENSE](LICENSE) and
