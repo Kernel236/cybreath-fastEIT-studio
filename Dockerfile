@@ -11,9 +11,10 @@ RUN apt-get update \
 COPY --from=ghcr.io/astral-sh/uv:0.12.24 /uv /usr/local/bin/uv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-# The dependencies alone first: this layer is built again only when pyproject.toml changes.
-COPY pyproject.toml ./
-RUN uv pip install --system --no-cache -r pyproject.toml --group deploy
+# The libraries alone first: this layer is built again only when requirements.lock changes. The lock fixes the
+# version and the hash of every library (the command that makes it is at its top): each installation gets the same.
+COPY requirements.lock ./
+RUN uv pip install --system --no-cache --require-hashes -r requirements.lock
 COPY . .
 # The static files with a hash in their names (app.3f2a1c.css), in /app/staticfiles: the app reads their list,
 # nginx serves them (copied into its image below). The variables only let the settings load for this command.

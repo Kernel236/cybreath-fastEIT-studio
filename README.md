@@ -51,11 +51,12 @@ restore, update, problems) is in the documentation, in `docs/`.
 
 ## For developers
 
-Python 3.12, Django 6.1, fastEIT fixed in `pyproject.toml`; development runs without Docker, on SQLite, with synthetic
-data only. See `docs/how/development.md`.
+Python 3.12, Django 6.1, every library at a fixed version in `requirements.lock`; development runs without Docker,
+on SQLite, with synthetic data only. See `docs/how/development.md`.
 
 ```bash
-uv pip install --python .venv/bin/python -r pyproject.toml --group dev --group docs
+uv pip install --python .venv/bin/python --require-hashes -r requirements.lock   # the libraries
+uv pip install --python .venv/bin/python --group dev --group docs                # the tools, the documentation
 ./run.sh                     # http://127.0.0.1:8000 (Linux with systemd: server and worker together)
 .venv/bin/pytest             # the tests
 .venv/bin/mkdocs serve       # this documentation, http://127.0.0.1:8001

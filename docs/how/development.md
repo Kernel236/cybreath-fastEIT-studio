@@ -1,11 +1,12 @@
 # Development
 
-Python 3.12, Django 6.1, fastEIT fixed in `pyproject.toml`. Development runs without Docker, on SQLite, with
-synthetic data only.
+Python 3.12, Django 6.1, every library at a fixed version in `requirements.lock`. Development runs without Docker,
+on SQLite, with synthetic data only.
 
 ```bash
 uv venv --python 3.12
-uv pip install --python .venv/bin/python -r pyproject.toml --group dev --group docs
+uv pip install --python .venv/bin/python --require-hashes -r requirements.lock   # the libraries
+uv pip install --python .venv/bin/python --group dev --group docs                # the tools, the documentation
 .venv/bin/python manage.py migrate
 .venv/bin/python manage.py createsuperuser
 .venv/bin/python manage.py demo_data --user <name>     # synthetic studies and recordings
@@ -37,6 +38,9 @@ installation (`pg_dump`, `pg_restore`, `age`) have stand-ins in the tests, and a
 
 - **No file of a patient in the repository**: not in `media/`, not in the tests, not in a commit.
 - **All the analysis in fastEIT**: a change the app needs from the library is a pull request on fastEIT.
+- **The libraries**: `requirements.lock` fixes the version and the hash of each one; the image of an installation, the
+  CI and development install it. It is made from `pyproject.toml` with the command at its top. A new numpy, scipy or
+  fastEIT can change the last digits of the results, so a new lock is a change of its own, with all the tests.
 - **One small commit per concept**; `dev` for the work, `main` for the releases, features on a branch.
 - **Short hyphens** in texts and code (`-`, never the long dashes).
 - **Nothing from the internet** in the pages of the app and of this documentation.

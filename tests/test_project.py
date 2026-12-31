@@ -31,3 +31,37 @@ def test_the_tasks_go_to_the_database_queue():
 def test_in_the_tests_the_tasks_run_at_once(settings):
     # No worker in the tests: the immediate backend runs a task as soon as it is enqueued.
     assert settings.TASKS["default"]["BACKEND"] == "django.tasks.backends.immediate.ImmediateBackend"
+
+
+def test_the_lock_pins_every_dependency():
+    # requirements.lock is what the image installs (Dockerfile) and the CI tests: every library at one version, with
+    # its hashes. Each dependency of pyproject.toml must be there, at a version its rule accepts.
+    import re
+    import tomllib
+    from pathlib import Path
+
+    from packaging.requirements import Requirement
+
+    root = Path(__file__).resolve().parent.parent
+    project = tomllib.loads((root / "pyproject.toml").read_text())
+    wanted = [Requirement(line) for line in project["project"]["dependencies"] + project["dependency-groups"]["deploy"]]
+    lock = (root / "requirements.lock").read_text()
+    pinned = {name.lower(): version for name, version in re.findall(r"^([A-Za-z0-9_.-]+)==(\S+)", lock, re.M)}
+
+    for requirement in wanted:
+        version = pinned.get(requirement.name.lower())
+        assert version is not None and requirement.specifier.contains(version), requirement
+    assert tuple(int(n) for n in pinned["django"].split(".")) >= (6, 1, 4)  # the fixes of security of 6.1.4
+    assert "--hash=sha256:" in lock
+
+
+def test_the_image_installs_the_lock():
+    # The image installs the lock with its hashes, not the looser rules of pyproject.toml; .dockerignore lets it in.
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    dockerfile = (root / "Dockerfile").read_text()
+
+    assert "--require-hashes -r requirements.lock" in dockerfile
+    assert "-r pyproject.toml" not in dockerfile
+    assert "!requirements.lock" in (root / ".dockerignore").read_text().splitlines()
