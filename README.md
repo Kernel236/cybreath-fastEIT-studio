@@ -3,7 +3,7 @@
 
 | | |
 | :--- | :--- |
-| **Status** | ![Alpha](https://img.shields.io/badge/Status-Alpha-orange) |
+| **Status** | ![Stable](https://img.shields.io/badge/Status-Stable-brightgreen) |
 | **License** | [![Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue)](LICENSE) |
 | **Python** | ![Python](https://img.shields.io/badge/Python-3.12%20to%203.14-blue) |
 | **Django** | ![Django](https://img.shields.io/badge/Django-6.1-blue) |

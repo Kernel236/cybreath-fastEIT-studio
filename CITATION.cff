@@ -2,6 +2,8 @@ cff-version: 1.2.0
 message: "If you use CyBreath - fastEIT Studio, please cite it using these metadata, and cite fastEIT, which does the analysis."
 type: software
 title: "CyBreath - fastEIT Studio"
+version: "1.0.0"
+date-released: "2026-12-31"
 abstract: >-
   Web app for the electrical impedance tomography recordings of a clinical study:
   from the files of the device to tables ready for statistical analysis. All the
