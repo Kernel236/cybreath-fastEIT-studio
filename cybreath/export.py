@@ -22,7 +22,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from django.utils.text import get_valid_filename
 
 from .fasteit_bridge import FASTEIT_DOI, combine_csv, docs_url
-from .models import FORMULA_START, Recording
+from .models import Recording, unsafe_cell
 from .review import READINGS
 
 EXPORTED = ["recordings", "breaths", "steps"]
@@ -72,6 +72,24 @@ def _used_breaths(text):
     return out.getvalue()
 
 
+# The keys of the rows, as the tables name them and as the pages do.
+KEY_COLUMNS = {"patient_id": "patient code", "label": "label", "phase": "phase"}
+
+
+def unsafe_keys(analysis):
+    """The keys of the tables Process saved that a spreadsheet would read as a formula, or split (models.unsafe_cell):
+    [(what, value, problem)], each once. The tables as saved, not the information of today: they are what the export
+    writes. Written before the rule of the forms (not_a_formula), or by an older version."""
+    found = []
+    for table in analysis.tables.filter(name="recordings"):
+        for row in csv.DictReader(io.StringIO(table.content)):
+            for column, what in KEY_COLUMNS.items():
+                value = row.get(column) or ""
+                if (problem := unsafe_cell(value)) and (what, value, problem) not in found:
+                    found.append((what, value, problem))
+    return found
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # The export of several recordings (lesson 11): checked first, then one zip with a README.
 
@@ -109,15 +127,8 @@ def check_selection(recordings):
     same_keys = {}  # (patient, label, the recordings) -> the phases they share
     by_key = {}
     for recording in included:
-        # Written before the rule of the forms (not_a_formula): a cell that starts so is a formula for a spreadsheet.
-        cells = [("patient code", recording.patient.code if recording.patient else ""), ("label", recording.label)]
-        cells += [("phase", phase["name"]) for phase in recording.analysis.review["phases"]]
-        for what, value in cells:
-            if value.startswith(FORMULA_START):
-                problems.append(
-                    (f'{recording.filename}: the {what} "{value}" starts with = + - or @, a spreadsheet would read it '
-                     "as a formula: change it first.", [recording])
-                )  # fmt: skip
+        for what, value, problem in unsafe_keys(recording.analysis):
+            problems.append((f'{recording.filename}: the {what} "{value}" {problem}. Change it first.', [recording]))
         if recording.patient is None:
             problems.append((f"{recording.filename}: no patient. {KEYS}", [recording]))
         elif not recording.label:

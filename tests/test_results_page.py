@@ -179,6 +179,28 @@ def test_an_impossible_date_is_not_approved(client, processed):
     assert messages_of(response)[-1].startswith("Not approved")
 
 
+def test_the_download_of_one_recording_refuses_a_formula(client, processed):
+    # The button of the Results page writes the same tables as the export of the table: the same check.
+    import csv
+    import io
+
+    recording = processed()
+    table = recording.analysis.tables.filter(name="recordings").first()
+    rows = list(csv.DictReader(io.StringIO(table.content)))
+    rows[0]["label"] = "=1+1"  # saved by an older version, before the rule
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=list(rows[0]))
+    writer.writeheader()
+    writer.writerows(rows)
+    table.content = out.getvalue()
+    table.save()
+
+    response = client.get(url("results_download", recording))
+
+    assert response.status_code == 302 and response.url == url("results", recording)
+    assert messages_of(response)[-1].startswith('Not downloaded: the label "=1+1" cannot start with = + - or @')
+
+
 def test_a_trial_that_needs_its_steps_cannot_be_approved(client, processed):
     recording = processed(pressure=False)
 

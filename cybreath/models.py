@@ -14,16 +14,25 @@ from django.utils import timezone
 # An analysis without approval: who, when, and the version of fastEIT it was given on (Analysis.update(**NO_APPROVAL)).
 NO_APPROVAL = {"approved_by": None, "approved_at": None, "approved_version": ""}
 
-# The texts that become cells of the exported CSV (patient code, label, phase name): one that starts with these is a
-# formula for a spreadsheet (Excel, LibreOffice), which could compute it, or open a link, when the file is opened.
-FORMULA_START = ("=", "+", "-", "@")
-FORMULA = "It cannot start with = + - or @: a spreadsheet would read it as a formula."
+
+def unsafe_cell(value):
+    """What is wrong with a text as a cell of the exported CSV (a patient code, a label, the name of a phase), or "".
+
+    A spreadsheet (Excel, LibreOffice) reads a cell that starts with = + - or @ as a formula, and could compute it, or
+    open a link, when the file is opened; and Excel in some languages (Italian) splits the cells of a CSV at ";", so a
+    text with one could start a new cell that is a formula.
+    """
+    if value.startswith(("=", "+", "-", "@")):
+        return "cannot start with = + - or @: a spreadsheet would read it as a formula"
+    if any(character in value for character in ";\t\r\n"):
+        return "cannot contain ; or a tab or a new line: a spreadsheet could split the cell there"
+    return ""
 
 
 def not_a_formula(value):
-    """The validator of those texts: never a formula in a cell of the export."""
-    if value.startswith(FORMULA_START):
-        raise ValidationError(FORMULA)
+    """The validator of those texts, in the forms and the admin: never a formula in a cell of the export."""
+    if problem := unsafe_cell(value):
+        raise ValidationError(f"It {problem}.")
 
 
 def recording_path(recording, filename):

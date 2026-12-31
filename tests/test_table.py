@@ -118,6 +118,9 @@ def test_a_label_or_a_code_cannot_be_a_formula(client, three):
     to_review.refresh_from_db()
     assert (to_review.patient, to_review.label) == (None, "park bench")  # nothing changed
 
+    content = client.post(row_url(to_review, "info"), {"patient": "P01", "label": "a;=1+1"}, **HTMX).content.decode()
+    assert "It cannot contain ; or a tab or a new line: a spreadsheet could split the cell there." in content
+
     client.post(row_url(to_review, "info"), {"patient": "P-01", "label": "PEEP 5"}, **HTMX)  # inside: fine
     to_review.refresh_from_db()
     assert (to_review.patient.code, to_review.label) == ("P-01", "PEEP 5")

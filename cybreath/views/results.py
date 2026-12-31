@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_POST
 
-from ..export import export_tables
+from ..export import export_tables, unsafe_keys
 from ..fasteit_bridge import (
     FASTEIT_DOCS,
 )
@@ -101,6 +101,11 @@ def results_download(request, pk):
     approved or not (the README says so). Nothing to download before Process, or if fastEIT analysed no phase."""
     recording = get_object_or_404(Recording.objects.visible_to(request.user), pk=pk)
     analysis = get_object_or_404(Analysis, recording=recording)
+    unsafe = unsafe_keys(analysis)  # the same check as the export of the table
+    if unsafe:
+        what, value, problem = unsafe[0]
+        messages.error(request, f'Not downloaded: the {what} "{value}" {problem}. Change it first.')
+        return redirect("cybreath:results", pk=recording.pk)
     tables = export_tables(analysis)
     if not tables:
         raise Http404("fastEIT analysed no phase of this recording.")
