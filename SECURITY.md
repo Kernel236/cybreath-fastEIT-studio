@@ -15,3 +15,11 @@ Only the latest release receives fixes. How to update an installation: `docs/gui
 ## How CyBreath protects the data
 
 Accounts and studies, HTTPS, the encrypted backups, what never leaves the computer: `docs/admin/security.md`.
+
+## The security check of 1.0.0
+
+Before version 1.0.0 the code was reviewed, and an installation with synthetic data was tested from the network,
+along the OWASP Top 10:2025, with the help of AI models (Claude, by Anthropic). The important problems found, and
+most of the small ones, were fixed before the release; what was checked, and what was not, is in
+`docs/admin/security.md`. This is not an independent security audit, and the app is not certified or compliant with
+any standard.

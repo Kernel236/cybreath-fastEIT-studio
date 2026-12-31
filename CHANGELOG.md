@@ -18,3 +18,7 @@ The first release, with fastEIT 1.0.0.
   fastEIT.
 - Installation on Linux and macOS with a double click: Docker, PostgreSQL, HTTPS, encrypted daily backups and a
   checked restore.
+- A security check before the release (`docs/admin/security.md`), and its fixes: every library at a fixed version
+  with its hash (`requirements.lock`), Django 6.1.4, five login attempts a minute, a login that lasts 12 hours,
+  patient codes, labels and phase names that a spreadsheet cannot read as a formula, a long queue of Process never
+  taken for dead, and a restore that leaves nothing behind when it stops.
