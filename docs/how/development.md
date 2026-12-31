@@ -39,8 +39,9 @@ installation (`pg_dump`, `pg_restore`, `age`) have stand-ins in the tests, and a
 - **No file of a patient in the repository**: not in `media/`, not in the tests, not in a commit.
 - **All the analysis in fastEIT**: a change the app needs from the library is a pull request on fastEIT.
 - **The libraries**: `requirements.lock` fixes the version and the hash of each one; the image of an installation, the
-  CI and development install it. It is made from `pyproject.toml` with the command at its top. A new numpy, scipy or
-  fastEIT can change the last digits of the results, so a new lock is a change of its own, with all the tests.
+  CI and development install it. It is made from `pyproject.toml` with the command at its top, which keeps the
+  versions already in the lock (`--upgrade-package <name>` moves one). A new numpy, scipy or fastEIT can change the
+  last digits of the results, so a new lock is a change of its own, with all the tests.
 - **One small commit per concept**; `dev` for the work, `main` for the releases, features on a branch.
 - **Short hyphens** in texts and code (`-`, never the long dashes).
 - **Nothing from the internet** in the pages of the app and of this documentation.
