@@ -65,3 +65,25 @@ def test_the_image_installs_the_lock():
     assert "--require-hashes -r requirements.lock" in dockerfile
     assert "-r pyproject.toml" not in dockerfile
     assert "!requirements.lock" in (root / ".dockerignore").read_text().splitlines()
+
+
+def test_nginx_hides_its_version_and_slows_down_the_login():
+    # The pentest of 1.0: nginx told its version, and nothing slowed down someone guessing the passwords.
+    import re
+    from pathlib import Path
+
+    conf = (Path(__file__).resolve().parent.parent / "docker/nginx.conf").read_text()
+
+    def lines_of(location):
+        # The lines of a location block, without their comments.
+        found = re.search(re.escape(location) + r" \{\n(.*?)\n    \}", conf, re.S)
+        assert found, location
+        return [line.split("#")[0].strip() for line in found.group(1).splitlines()]
+
+    login = lines_of("location ~ ^/(admin/)?login/$")
+    proxy = [line for line in lines_of("location /") if line.startswith("proxy_")]
+
+    assert "server_tokens off;" in conf
+    assert "limit_req zone=login burst=5 nodelay;" in login
+    assert all(line in login for line in proxy)  # the same way to the app as every other page
+    assert 'return 429 "Too many attempts: wait a minute, then try again.\\n";' in conf
