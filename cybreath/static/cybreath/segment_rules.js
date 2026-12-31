@@ -233,13 +233,14 @@ export function timelineGeometry(rows) {
 /**
  * The keys of the Segment page: Delete (or Backspace) removes the chosen segment, Ctrl+S (Cmd+S) saves, the arrows move
  * the cursor by a second (with Shift by ten). Nothing while typing in a field, nor the arrows on a tab (they move
- * between the tabs), nor with other modifiers (shortcuts of the browser or of the system).
+ * between the tabs), nor with other modifiers (shortcuts of the browser or of the system). Delete only with the tab
+ * Segments open (segmentsOpen): with Information open the chosen segment is not in sight.
  */
-export function shortcut({ key, ctrlKey, metaKey, shiftKey, altKey, typing = false, onTab = false }) {
+export function shortcut({ key, ctrlKey, metaKey, shiftKey, altKey, typing = false, onTab = false, segmentsOpen = true }) {
   if (typing || altKey) return null;
   if ((ctrlKey || metaKey) && key.toLowerCase() === "s") return { action: "save" };
   if (ctrlKey || metaKey) return null;
-  if (key === "Delete" || key === "Backspace") return { action: "delete" };
+  if (key === "Delete" || key === "Backspace") return segmentsOpen ? { action: "delete" } : null;
   if ((key === "ArrowLeft" || key === "ArrowRight") && !onTab) {
     const seconds = shiftKey ? 10 : 1;
     return { action: "cursor", seconds: key === "ArrowLeft" ? -seconds : seconds };
