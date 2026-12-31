@@ -489,3 +489,22 @@ def test_withdrawing_an_approval_clears_its_version(user, make_recording):
 
     analysis = Analysis.objects.get(recording=recording)
     assert (analysis.approved_by, analysis.approved_at, analysis.approved_version) == (None, None, "")
+
+
+@pytest.mark.django_db
+def test_a_work_running_at_the_update_keeps_the_rule_of_its_own_30_minutes(user, make_recording):
+    # Migration 0013: a recording Processing when CyBreath was updated may have lost its task (Stop in the middle of a
+    # run). Taken as begun, it is taken for dead 30 minutes after its claim, never kept waiting by the rest of a queue.
+    import importlib
+
+    from django.apps import apps
+
+    migration = importlib.import_module("cybreath.migrations.0013_recording_processing_begun")
+    running = make_recording(user, status=Recording.Status.PROCESSING, processing_started_at=timezone.now())
+    waiting = make_recording(user, filename="P02.bin", status=Recording.Status.TO_PROCESS)
+
+    migration.take_the_running_as_begun(apps, None)
+
+    running.refresh_from_db()
+    waiting.refresh_from_db()
+    assert running.processing_begun and not waiting.processing_begun
