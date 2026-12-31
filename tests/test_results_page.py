@@ -199,6 +199,7 @@ def test_the_download_of_one_recording_refuses_a_formula(client, processed):
 
     assert response.status_code == 302 and response.url == url("results", recording)
     assert messages_of(response)[-1].startswith('Not downloaded: the label "=1+1" cannot start with = + - or @')
+    assert messages_of(response)[-1].endswith("Change it, then Process and approve the recording again.")
 
 
 def test_a_trial_that_needs_its_steps_cannot_be_approved(client, processed):

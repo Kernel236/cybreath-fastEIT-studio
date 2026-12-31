@@ -264,11 +264,11 @@ def test_an_old_formula_blocks_the_export(member, study, make_recording):
 
     assert problems == [
         'P01_supine.bin: the patient code "@P01" cannot start with = + - or @: a spreadsheet would read it as a '
-        "formula. Change it first.",
+        "formula. Change it, then Process and approve the recording again.",
         'P01_supine.bin: the label "=1+1" cannot start with = + - or @: a spreadsheet would read it as a formula. '
-        "Change it first.",
+        "Change it, then Process and approve the recording again.",
         'P01_supine.bin: the phase "+trial" cannot start with = + - or @: a spreadsheet would read it as a formula. '
-        "Change it first.",
+        "Change it, then Process and approve the recording again.",
     ]
 
 
@@ -284,5 +284,5 @@ def test_a_semicolon_in_a_saved_key_blocks_the_export(member, study, make_record
 
     assert [message for message, _ in check_selection([recording]).problems] == [
         'P01_supine.bin: the label "a;=1+1" cannot contain ; or a tab or a new line: a spreadsheet could split the '
-        "cell there. Change it first."
+        "cell there. Change it, then Process and approve the recording again."
     ]

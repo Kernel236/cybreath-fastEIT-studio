@@ -73,6 +73,9 @@ def _used_breaths(text):
 
 
 # The keys of the rows, as the tables name them and as the pages do.
+# The tables checked are those Process saved: a key changed counts once the recording is processed and approved
+# again.
+CHANGE_IT = "Change it, then Process and approve the recording again."
 KEY_COLUMNS = {"patient_id": "patient code", "label": "label", "phase": "phase"}
 
 
@@ -128,7 +131,7 @@ def check_selection(recordings):
     by_key = {}
     for recording in included:
         for what, value, problem in unsafe_keys(recording.analysis):
-            problems.append((f'{recording.filename}: the {what} "{value}" {problem}. Change it first.', [recording]))
+            problems.append((f'{recording.filename}: the {what} "{value}" {problem}. {CHANGE_IT}', [recording]))
         if recording.patient is None:
             problems.append((f"{recording.filename}: no patient. {KEYS}", [recording]))
         elif not recording.label:
