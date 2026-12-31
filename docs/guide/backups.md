@@ -35,7 +35,8 @@ To bring the data of an installation to a new computer, or to start again on the
    uploaded, and every count the same as in the backup.
 4. Log in with the accounts you had.
 
-The new installation goes on with the same folder of backups and the same key.
+The new installation goes on with the same folder of backups and the same key. If the old installation still runs,
+stop it: two installations making backups in the same folder would mix their archives.
 
 A Mac does not read a disk formatted on Linux (ext4, Btrfs): it does not even show it, and if it offers to *Initialize*
 the disk, choose *Ignore*, or it would be erased. To restore on a Mac, copy the folder of the backups to the Mac first

@@ -71,6 +71,8 @@ Choose their folder, or the disk that holds it." "Choose the folder" "Cancel" ||
             problem="There are no backups of CyBreath here."
         elif [ -z "$days" ]; then
             problem="This folder of backups has no backup of the database yet."
+        elif [[ "$backups" == *"'"* ]]; then
+            problem="CyBreath cannot use a folder with a quote (') in its path: rename the disk or the folder, or copy the backups to another place."
         else
             break
         fi
@@ -78,7 +80,9 @@ Choose their folder, or the disk that holds it." "Choose the folder" "Cancel" ||
     done
 
     day="$(printf '%s\n' "$days" | head -n 1)"
-    if ! ask "Restore the last backup, made on $day?" "Restore it" "Choose an earlier day"; then
+    if ! ask "Restore the last backup, made on $day?
+
+From: $backups" "Restore it" "Choose an earlier day"; then
         old_ifs="$IFS"
         IFS='
 '
@@ -119,7 +123,15 @@ To bring their data here instead, cancel, then install again and choose Restore 
             problem="There is already a folder \"CyBreath backups\" here, with files in it. Choose another place."
         fi
         [ -d "$chosen" ] && [ -w "$chosen" ] || problem="CyBreath cannot write in $chosen. Choose another place."
-        [ -n "$problem" ] || break
+        [[ "$backups" != *"'"* ]] ||
+            problem="CyBreath cannot use a place with a quote (') in its path: rename the disk or the folder, or choose another place."
+        if [ -z "$problem" ]; then
+            # The window opens on the home folder: OK there puts the backups on the disk of the data.
+            same_disk "$chosen" "$data" || break
+            ask "These backups would be on the same disk as the data of CyBreath: they help after a mistake, not when the disk breaks. Another disk is safer, for example an external one." \
+                "Keep this place" "Choose another place" && break
+            continue
+        fi
         say "$problem"
     done
     key="$HOME/cybreath-backup-key.txt"  # on this computer, never on the disk of the backups
