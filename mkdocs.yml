@@ -1,6 +1,7 @@
 # The documentation of CyBreath - fastEIT Studio, built as fastEIT's (MkDocs + Material) so the two carry the same
-# signature. Read it locally: `.venv/bin/mkdocs serve` (with the search), or `.venv/bin/mkdocs build` and open
-# site/index.html (everything but the search). Nothing is taken from the internet: no Google Fonts, no CDN.
+# signature. Online: https://kernel236.github.io/cybreath-fastEIT-studio/ (the last release, .github/workflows/docs.yml).
+# Locally: `.venv/bin/mkdocs serve` (with the search), or `.venv/bin/mkdocs build` and open site/index.html
+# (everything but the search). Nothing is taken from the internet: no Google Fonts, no CDN.
 site_name: CyBreath - fastEIT Studio
 site_description: A web app to analyse EIT studies with fastEIT, from the recordings to tables ready for statistical analysis
 copyright: Research use only - not a medical device

@@ -1,10 +1,16 @@
 """The Segment page of a recording: where its phases and exclusions are drawn on the timeline."""
 
+import re
+
 import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
 
 from cybreath.models import Segment, Study
+
+# A script, a style or an image loaded from another site (a CDN). Not "cdn" anywhere: the random CSRF token can hold
+# those letters (it did once, in the CI).
+LOADED_FROM_OUTSIDE = re.compile(r'<(?:script|link|img)\b[^>]*\b(?:src|href)="(?:https?:)?//', re.I)
 
 pytestmark = pytest.mark.django_db
 
@@ -33,7 +39,7 @@ def test_the_page_of_a_recording(client, member, study, file_recording):
     content = response.content.decode()
     assert 'id="segment-data"' in content
     assert "cybreath/plotly-3.0.1.min.js" in content
-    assert "cdn" not in content.lower()  # works without the internet
+    assert not LOADED_FROM_OUTSIDE.search(content)  # works without the internet
 
 
 def test_the_saved_segments_and_the_missing_inputs_are_in_the_page(client, member, study, file_recording):

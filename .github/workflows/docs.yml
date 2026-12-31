@@ -1,0 +1,51 @@
+# The documentation site on GitHub Pages, https://kernel236.github.io/cybreath-fastEIT-studio/: the documentation of
+# the last release, built from main at every push (a release merged) or by hand (Run workflow). The tests already build
+# it with --strict at every push and pull request (tests/test_docs.py).
+# https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages
+
+name: docs
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+# The job reads the repository and writes only to Pages.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0
+
+      - name: Install the tools of the documentation
+        # The reference reads the code without importing it: the libraries of the app are not needed.
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python --group docs
+
+      - name: Build
+        run: .venv/bin/mkdocs build --strict
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

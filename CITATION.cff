@@ -15,6 +15,7 @@ authors:
     orcid: "https://orcid.org/0009-0003-0177-4008"
 license: Apache-2.0
 repository-code: "https://github.com/Kernel236/cybreath-fastEIT-studio"
+url: "https://kernel236.github.io/cybreath-fastEIT-studio/"
 keywords:
   - electrical impedance tomography
   - mechanical ventilation
